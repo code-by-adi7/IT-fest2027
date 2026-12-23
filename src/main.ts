@@ -174,6 +174,23 @@ app.innerHTML = `
     </div>
   </div>
 
+  <!-- End-of-Road Parked Footer Frame with Watermark -->
+  <footer class="end-footer" id="end-footer">
+    <div class="footer-watermark">TECHFIESTA 26-27 • LEONIDA</div>
+    <div class="footer-content">
+      <div>
+        <div class="footer-kicker">FINAL DESTINATION • CAR PARKED</div>
+        <h3 class="footer-heading">${REGISTER_TEXT.heading}</h3>
+        <p class="footer-sub">${CONTACT_DATA.venue} • ${CONTACT_DATA.email}</p>
+        <p class="footer-copy">${CONTACT_DATA.footer}</p>
+      </div>
+      <div class="footer-actions">
+        <button class="btn-primary" id="footer-reg-btn">REGISTER NOW</button>
+        <button class="btn-secondary" id="footer-top-btn">DRIVE TO START</button>
+      </div>
+    </div>
+  </footer>
+
   <!-- Registration Modal -->
   <div class="modal-backdrop" id="register-modal">
     <div class="modal-panel">
@@ -316,6 +333,7 @@ const zoneLabel = document.getElementById('zone-label')!;
 const gpsPct = document.getElementById('gps-pct')!;
 const regModal = document.getElementById('register-modal')!;
 const regEventSelect = document.getElementById('reg-event') as HTMLSelectElement;
+const endFooter = document.getElementById('end-footer')!;
 
 let currentStopIndex = 0;
 let activeConsoleStopId: string | null = null;
@@ -349,6 +367,13 @@ const world = new LeonidaWorld(canvas, {
       heroOverlay.classList.add('hidden');
     } else {
       heroOverlay.classList.remove('hidden');
+    }
+
+    if (progress >= 0.945) {
+      endFooter.classList.add('visible');
+      eventConsole.classList.remove('visible');
+    } else {
+      endFooter.classList.remove('visible');
     }
 
     if (stop) {
@@ -574,6 +599,8 @@ document.getElementById('btn-prev-stop')!.addEventListener('click', goPrevStop);
 document.getElementById('btn-next-stop')!.addEventListener('click', goNextStop);
 
 document.getElementById('brand-home')!.addEventListener('click', () => scrollToT(0.015));
+document.getElementById('footer-top-btn')!.addEventListener('click', () => scrollToT(0.015));
+document.getElementById('footer-reg-btn')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-register-top')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-hero-register')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-hero-explore')!.addEventListener('click', () => scrollToT(0.30));

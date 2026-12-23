@@ -61,6 +61,7 @@ export class LeonidaWorld {
   private prevMph = 0;
   private baseLaneOffset = 2.45;
   private laneOffset = 2.45;
+  private overtakeTargetLane: number | null = null;
   private steerInput = 0;
   private activeStopId: string | null = 'hero';
   private focusSideYaw = 0;
@@ -1296,24 +1297,44 @@ export class LeonidaWorld {
       );
     }
 
-    // Check ahead/beside for any NPC car ONLY when player is actively moving (prevents jitter when stopped!)
-    let desiredLane = this.baseLaneOffset;
-    let overtakeRoll = 0;
-
-    if (Math.abs(this.velocity) > 0.004) {
-      for (const npc of this.npcCars) {
-        const tDiff = Math.abs(this.currentT - npc.t);
-        const laneDiff = Math.abs(this.laneOffset - npc.laneOffset);
-        if (tDiff < 0.036 && laneDiff < 2.2) {
-          desiredLane = npc.laneOffset > 0 ? -0.9 : 1.1;
-          overtakeRoll = npc.laneOffset > 0 ? 0.045 : -0.045;
-          break;
+    // Latched, jitter-free overtaking: only trigger when moving and hold target lane until fully clear
+    const isParkedAtEnd = this.currentT >= 0.945;
+    if (isParkedAtEnd) {
+      this.overtakeTargetLane = null;
+    } else if (Math.abs(this.velocity) > 0.004) {
+      if (this.overtakeTargetLane === null) {
+        for (const npc of this.npcCars) {
+          const tDiff = Math.abs(this.currentT - npc.t);
+          const laneDiff = Math.abs(this.baseLaneOffset - npc.laneOffset);
+          if (tDiff < 0.042 && laneDiff < 2.0) {
+            this.overtakeTargetLane = npc.laneOffset > 0 ? -0.9 : 1.1;
+            break;
+          }
+        }
+      } else {
+        const stillNearAny = this.npcCars.some(
+          (npc) =>
+            Math.abs(this.currentT - npc.t) < 0.058 &&
+            Math.abs(this.baseLaneOffset - npc.laneOffset) < 2.0
+        );
+        if (!stillNearAny) {
+          this.overtakeTargetLane = null;
         }
       }
+    } else {
+      this.overtakeTargetLane = null;
     }
 
+    const desiredLane = isParkedAtEnd
+      ? 3.6
+      : this.overtakeTargetLane !== null
+      ? this.overtakeTargetLane
+      : this.baseLaneOffset;
+    const overtakeRoll =
+      this.overtakeTargetLane !== null ? (this.overtakeTargetLane < 0 ? 0.035 : -0.035) : 0;
+
     const prevLane = this.laneOffset;
-    this.laneOffset = THREE.MathUtils.lerp(this.laneOffset, desiredLane, 0.1);
+    this.laneOffset = THREE.MathUtils.lerp(this.laneOffset, desiredLane, 0.065);
     const lateralSpeed = (this.laneOffset - prevLane) / Math.max(dt, 0.008);
 
     const roadPos = this.roadCurve.getPointAt(this.currentT);
@@ -1325,14 +1346,15 @@ export class LeonidaWorld {
     const playerPos = roadPos.clone().addScaledVector(right, this.laneOffset);
     const laneNextPos = nextRoadPos.clone().addScaledVector(right, this.laneOffset);
 
-    const mph = Math.min(165, Math.round(Math.abs(this.velocity) * 2400));
+    const mph = isParkedAtEnd ? 0 : Math.min(165, Math.round(Math.abs(this.velocity) * 2400));
     const dir: 'DRIVE' | 'REVERSE' | 'PARK' =
-      mph < 2 ? 'PARK' : this.velocity >= 0 ? 'DRIVE' : 'REVERSE';
+      isParkedAtEnd || mph < 2 ? 'PARK' : this.velocity >= 0 ? 'DRIVE' : 'REVERSE';
     this.callbacks.onSpeedChange(mph, dir);
 
     this.carGroup.position.copy(playerPos);
     this.carGroup.lookAt(laneNextPos);
-    this.carBody.rotation.y = Math.PI;
+    const parkYaw = isParkedAtEnd ? -0.35 : 0;
+    this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI + parkYaw, 0.08);
     this.carBody.rotation.z = THREE.MathUtils.lerp(
       this.carBody.rotation.z,
       overtakeRoll - this.steerInput * 0.045,
