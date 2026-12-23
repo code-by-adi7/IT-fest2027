@@ -443,11 +443,11 @@ export class LeonidaWorld {
 
     const texLoader = new THREE.TextureLoader();
 
-    // Real web grass terrain texture
-    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 65, 65);
+    // Real web grass terrain texture (extended far past horizon so no cut-off edge)
+    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 80, 80);
     grassTex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(820, 820),
+      new THREE.PlaneGeometry(1100, 1100),
       new THREE.MeshStandardMaterial({
         map: grassTex,
         color: 0xc2d8b8,
@@ -455,15 +455,15 @@ export class LeonidaWorld {
       })
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.1, -210);
+    ground.position.set(0, -0.1, -260);
     this.scene.add(ground);
 
-    // Ocean with real web water normal map + visible turquoise-blue shimmer
+    // Ocean extended past horizon
     const oceanPBR = this.createOceanPBR();
     this.oceanMap = oceanPBR.map;
-    this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 18, 32);
+    this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 24, 42);
     const ocean = new THREE.Mesh(
-      new THREE.PlaneGeometry(360, 640),
+      new THREE.PlaneGeometry(520, 960),
       new THREE.MeshStandardMaterial({
         map: this.oceanMap,
         color: 0x2a80b9,
@@ -474,19 +474,64 @@ export class LeonidaWorld {
       })
     );
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(205, -0.04, -210);
+    ocean.position.set(275, -0.04, -260);
     this.scene.add(ocean);
 
     // Real web photographic sand texture
-    const sandTex = this.configureTex(texLoader.load('/textures/sand.jpg'), 4, 42);
+    const sandTex = this.configureTex(texLoader.load('/textures/sand.jpg'), 4, 58);
     sandTex.colorSpace = THREE.SRGBColorSpace;
     const sand = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 640),
+      new THREE.PlaneGeometry(26, 960),
       new THREE.MeshStandardMaterial({ map: sandTex, color: 0xe6c8a2, roughness: 0.94 })
     );
     sand.rotation.x = -Math.PI / 2;
-    sand.position.set(29, -0.06, -210);
+    sand.position.set(29, -0.06, -260);
     this.scene.add(sand);
+
+    // Scenic Waterfront Finale Plaza at the end of the highway (z = -420)
+    const endPt = this.roadCurve.getPointAt(1.0);
+    const plaza = new THREE.Group();
+    plaza.position.copy(endPt);
+
+    const plazaPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(18, 18, 0.22, 32),
+      new THREE.MeshStandardMaterial({ color: 0x262133, roughness: 0.75 })
+    );
+    plazaPad.position.y = 0.02;
+    plaza.add(plazaPad);
+
+    const plazaRing = new THREE.Mesh(
+      new THREE.RingGeometry(15.2, 16.0, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff2e93, side: THREE.DoubleSide })
+    );
+    plazaRing.rotation.x = -Math.PI / 2;
+    plazaRing.position.y = 0.15;
+    plaza.add(plazaRing);
+
+    // Overhead Finale Gantry Archway
+    const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
+    const gL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 8.5, 0.8), gantryMat);
+    gL.position.set(-7.5, 4.25, 4);
+    const gR = gL.clone();
+    gR.position.x = 7.5;
+    const gTop = new THREE.Mesh(new THREE.BoxGeometry(16.2, 1.4, 1.0), gantryMat);
+    gTop.position.set(0, 8.2, 4);
+
+    const neonBar = new THREE.Mesh(
+      new THREE.BoxGeometry(15.0, 0.25, 1.08),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+    );
+    neonBar.position.set(0, 7.5, 4);
+
+    // Seawall / overlook barrier at the far end of the plaza
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(24, 1.1, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x332c44, roughness: 0.8 })
+    );
+    wall.position.set(0, 0.55, -15.5);
+
+    plaza.add(gL, gR, gTop, neonBar, wall);
+    this.scene.add(plaza);
   }
 
   private buildRoadAndSidewalks() {
@@ -1416,17 +1461,18 @@ export class LeonidaWorld {
     });
 
     const isMobile = window.innerWidth < 768;
-    const camBack = isMobile ? 9.6 : 8.2;
-    const camHeight = isMobile ? 3.8 : 3.1;
+    const camBack = isParkedAtEnd ? (isMobile ? 8.0 : 6.8) : isMobile ? 9.6 : 8.2;
+    const camHeight = isParkedAtEnd ? 2.55 : isMobile ? 3.8 : 3.1;
+    const parkSideCam = isParkedAtEnd ? -3.4 : 0;
 
     const highwayCamPos = playerPos
       .clone()
       .addScaledVector(tangent, -camBack)
-      .addScaledVector(right, -this.focusSideYaw * 7)
+      .addScaledVector(right, -this.focusSideYaw * 7 + parkSideCam)
       .add(new THREE.Vector3(0, camHeight, 0));
     const highwayCamLook = playerPos
       .clone()
-      .addScaledVector(tangent, 12)
+      .addScaledVector(tangent, isParkedAtEnd ? 4 : 12)
       .addScaledVector(right, this.focusSideYaw * 12)
       .add(new THREE.Vector3(0, 1.35, 0));
 

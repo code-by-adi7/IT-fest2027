@@ -174,20 +174,21 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- End-of-Road Parked Footer Frame with Watermark -->
+  <!-- End-of-Road Cinematic GTA Finale Card + Watermark Strip -->
   <footer class="end-footer" id="end-footer">
-    <div class="footer-watermark">TECHFIESTA 26-27 • LEONIDA</div>
-    <div class="footer-content">
-      <div>
-        <div class="footer-kicker">FINAL DESTINATION • CAR PARKED</div>
-        <h3 class="footer-heading">${REGISTER_TEXT.heading}</h3>
-        <p class="footer-sub">${CONTACT_DATA.venue} • ${CONTACT_DATA.email}</p>
-        <p class="footer-copy">${CONTACT_DATA.footer}</p>
-      </div>
+    <div class="finale-card">
+      <div class="finale-badge">MISSION COMPLETE • LEONIDA PLAZA</div>
+      <h3 class="footer-heading">${REGISTER_TEXT.heading}</h3>
+      <p class="footer-sub">${REGISTER_TEXT.subtext}</p>
+      <p class="footer-meta">${CONTACT_DATA.venue} • ${CONTACT_DATA.email}</p>
       <div class="footer-actions">
         <button class="btn-primary" id="footer-reg-btn">REGISTER NOW</button>
         <button class="btn-secondary" id="footer-top-btn">DRIVE TO START</button>
       </div>
+    </div>
+    <div class="footer-strip">
+      <span class="footer-copy">${CONTACT_DATA.footer}</span>
+      <span class="footer-watermark-tag">TECHFIESTA 26-27 • LEONIDA</span>
     </div>
   </footer>
 
