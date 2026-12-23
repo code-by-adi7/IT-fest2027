@@ -154,12 +154,12 @@ app.innerHTML = `
       </svg>
       <div class="minimap-track">
         ${ROAD_STOPS.map(
-          (s) => `
+  (s) => `
           <button class="minimap-stop" data-stop-id="${s.id}" data-t="${s.t}">
             <span class="blip"></span>
             <span>${s.label}</span>
           </button>`
-        ).join('')}
+).join('')}
       </div>
     </div>
 
@@ -251,12 +251,12 @@ app.innerHTML = `
           <div class="missions-checklist">
             <div class="missions-phase-header">PHASE 1: LEONIDA EVENTS</div>
             ${EVENTS.map(
-              (ev, idx) => `
+  (ev, idx) => `
               <label class="mission-check-item">
                 <input type="checkbox" name="reg-missions" value="${ev.id}" ${idx === 0 ? 'checked' : ''} />
                 <span>${ev.name}</span>
               </label>`
-            ).join('')}
+).join('')}
           </div>
         </div>
 
@@ -345,7 +345,7 @@ btnEnterLeonida.addEventListener('click', () => {
   radio.playEngineStart();
   setTimeout(() => radio.start(), 850);
   if (document.documentElement.requestFullscreen) {
-    document.documentElement.requestFullscreen().catch(() => {});
+    document.documentElement.requestFullscreen().catch(() => { });
   }
   loadingScreen.classList.add('hidden');
 });
