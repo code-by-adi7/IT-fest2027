@@ -53,6 +53,8 @@ export class LeonidaWorld {
   private luciaSpot: THREE.Group | null = null;
   private luciaModel: THREE.Object3D | null = null;
   private luciaBasePos = new THREE.Vector3();
+  private sunLight!: THREE.DirectionalLight;
+  private sunTarget = new THREE.Object3D();
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
@@ -96,7 +98,8 @@ export class LeonidaWorld {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    this.renderer.shadowMap.enabled = false;
+    this.renderer.shadowMap.enabled = !isLowEnd;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
@@ -182,20 +185,40 @@ export class LeonidaWorld {
         `,
       })
     );
-    envScene.add(envSky);
+    // Bright sunset + golden sun disc in PMREM cubemap for realistic car paint & glass reflections
+    const envSun = new THREE.Mesh(
+      new THREE.SphereGeometry(8, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffd2a6 })
+    );
+    envSun.position.set(12, 10, -35);
+    envScene.add(envSky, envSun);
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xffa680, 0x1c1033, 1.05);
+    const hemi = new THREE.HemisphereLight(0xffb894, 0x24163d, 1.2);
     this.scene.add(hemi);
 
-    const sunLight = new THREE.DirectionalLight(0xff9a5c, 2.3);
-    sunLight.position.set(40, 48, -320);
-    this.scene.add(sunLight);
+    this.sunLight = new THREE.DirectionalLight(0xffa46b, 2.6);
+    this.sunLight.position.set(22, 34, -40);
+    this.sunLight.target = this.sunTarget;
+    this.scene.add(this.sunLight, this.sunTarget);
 
-    const coolBounce = new THREE.DirectionalLight(0x38bdf8, 0.55);
-    coolBounce.position.set(-35, 22, 50);
-    this.scene.add(coolBounce);
+    if (window.innerWidth >= 768) {
+      this.sunLight.castShadow = true;
+      this.sunLight.shadow.mapSize.set(1024, 1024);
+      this.sunLight.shadow.camera.near = 2;
+      this.sunLight.shadow.camera.far = 120;
+      const d = 28;
+      this.sunLight.shadow.camera.left = -d;
+      this.sunLight.shadow.camera.right = d;
+      this.sunLight.shadow.camera.top = d;
+      this.sunLight.shadow.camera.bottom = -d;
+      this.sunLight.shadow.bias = -0.0005;
+    }
+
+    const rearFill = new THREE.DirectionalLight(0x7dd3fc, 1.05);
+    rearFill.position.set(-20, 18, 35);
+    this.scene.add(rearFill);
   }
 
   private configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
@@ -552,6 +575,7 @@ export class LeonidaWorld {
       new THREE.CylinderGeometry(18, 18, 0.06, 32),
       new THREE.MeshStandardMaterial({ color: 0x262133, roughness: 0.75 })
     );
+    plazaPad.receiveShadow = true;
     plazaPad.position.y = 0.025;
     plaza.add(plazaPad);
 
@@ -827,6 +851,7 @@ export class LeonidaWorld {
         metalness: 0.04,
       })
     );
+    roadMesh.receiveShadow = true;
     roadMesh.position.y = 0.015;
     this.scene.add(roadMesh);
 
@@ -1423,6 +1448,7 @@ export class LeonidaWorld {
       model.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
           const m = child as THREE.Mesh;
+          m.castShadow = true;
           if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
             m.material = playerPaint;
           }
@@ -1457,9 +1483,10 @@ export class LeonidaWorld {
       applyNpcAndShowCars();
     });
 
-    // 2. Load Lamborghini Reventon & De Tomaso P900 for NPC Traffic + Plaza Show Cars
+    // 2. Load Lamborghini Reventon, De Tomaso P900 & 1975 Porsche 911 Turbo for NPCs + Plaza Show Cars
     let lamboScene: THREE.Group | null = null;
     let p900Scene: THREE.Group | null = null;
+    let porscheScene: THREE.Group | null = null;
     let ferrariScene: THREE.Group | null = null;
 
     const applyNpcAndShowCars = () => {
@@ -1491,28 +1518,18 @@ export class LeonidaWorld {
         npc.group.add(norm);
       });
 
-      const showColors = [0xff2e93, 0x00f0ff, 0xffb800];
       this.plazaShowCars.forEach((slot, idx) => {
+        const isPorsche = idx === 0 && porscheScene;
         const isLambo = idx === 1 && lamboScene;
         const isP900 = idx === 2 && p900Scene;
-        const src = isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
+        const src = isPorsche ? porscheScene : isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
         if (!src) return;
-        const norm = this.normalizeCarModel(src, 4.5, Boolean(isLambo || isP900));
-        if (!isLambo && !isP900) {
-          const showPaint = new THREE.MeshStandardMaterial({
-            color: showColors[idx % showColors.length],
-            metalness: 0.9,
-            roughness: 0.14,
-          });
-          norm.traverse((child) => {
-            if ((child as THREE.Mesh).isMesh) {
-              const m = child as THREE.Mesh;
-              if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
-                m.material = showPaint;
-              }
-            }
-          });
-        }
+        const norm = this.normalizeCarModel(src, 4.5, Boolean(isPorsche || isLambo || isP900));
+        norm.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            (child as THREE.Mesh).castShadow = true;
+          }
+        });
         slot.clear();
         slot.add(norm);
       });
@@ -1525,6 +1542,11 @@ export class LeonidaWorld {
 
     loader.load('/models/2023_de_tomaso_p900.glb', (gltf) => {
       p900Scene = gltf.scene;
+      applyNpcAndShowCars();
+    });
+
+    loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf) => {
+      porscheScene = gltf.scene;
       applyNpcAndShowCars();
     });
   }
@@ -1912,6 +1934,10 @@ export class LeonidaWorld {
     this.carGroup.lookAt(laneNextPos);
     this.carBody.position.y = mph > 2 ? Math.sin(this.currentT * 900) * 0.014 : 0;
     this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI, 0.08);
+
+    // Keep tight sun shadow frustum centered on the player car
+    this.sunTarget.position.copy(playerPos);
+    this.sunLight.position.set(playerPos.x + 18, 28, playerPos.z - 22);
     this.carBody.rotation.z = THREE.MathUtils.lerp(
       this.carBody.rotation.z,
       overtakeRoll - this.steerInput * 0.045,
