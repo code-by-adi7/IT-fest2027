@@ -394,7 +394,7 @@ const world = new LeonidaWorld(canvas, {
 
     // Scroll-driven 3D fly-through zoom so the car drives straight through the hero title
     const heroT = Math.min(1, Math.max(0, (progress - 0.015) / 0.075));
-    if (heroT >= 1) {
+    if (heroT >= 0.85) {
       heroOverlay.classList.add('hidden');
       heroOverlay.style.opacity = '0';
       heroOverlay.style.transform = 'scale(2.8)';

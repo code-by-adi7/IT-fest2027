@@ -587,7 +587,13 @@ body {
 
 #hero-overlay.hidden {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+}
+
+#hero-overlay.hidden .hero-actions,
+#hero-overlay.hidden * {
+  pointer-events: none !important;
 }
 
 .hero-kicker {
