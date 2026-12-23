@@ -49,6 +49,7 @@ export class LeonidaWorld {
   private npcCars: NpcCar[] = [];
   private plazaShowCars: THREE.Group[] = [];
   private pedestrians: NpcPedestrian[] = [];
+  private luciaMixer: THREE.AnimationMixer | null = null;
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
@@ -567,6 +568,64 @@ export class LeonidaWorld {
     spotRing.rotation.x = -Math.PI / 2;
     spotRing.position.set(finalCarPt.x, 0.07, finalCarPt.z);
     this.scene.add(spotRing);
+
+    // Lucia waiting for Jason right beside the center spotlight in the plaza
+    const luciaSpot = new THREE.Group();
+    luciaSpot.position.set(finalCarPt.x + 2.8, 0.06, finalCarPt.z - 1.2);
+    luciaSpot.lookAt(finalCarPt.x, 0.06, finalCarPt.z + 4);
+    this.scene.add(luciaSpot);
+
+    const tagCanvas = document.createElement('canvas');
+    tagCanvas.width = 256;
+    tagCanvas.height = 64;
+    const tctx = tagCanvas.getContext('2d')!;
+    tctx.fillStyle = 'rgba(10, 5, 22, 0.85)';
+    tctx.fillRect(16, 8, 224, 48);
+    tctx.strokeStyle = '#ff2e93';
+    tctx.lineWidth = 4;
+    tctx.strokeRect(16, 8, 224, 48);
+    tctx.fillStyle = '#ffffff';
+    tctx.font = 'bold 28px monospace';
+    tctx.textAlign = 'center';
+    tctx.fillText('LUCIA ♥', 128, 42);
+    const tagTex = new THREE.CanvasTexture(tagCanvas);
+    const tagSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true }));
+    tagSprite.position.set(0, 2.25, 0);
+    tagSprite.scale.set(1.6, 0.4, 1);
+    luciaSpot.add(tagSprite);
+
+    const luciaLoader = new GLTFLoader();
+    luciaLoader.load('/models/michelle.glb', (gltf) => {
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const h = Math.max(0.01, box.max.y - box.min.y);
+      const luciaModel = SkeletonUtils.clone(gltf.scene);
+      luciaModel.scale.setScalar(1.72 / h);
+      luciaModel.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const m = child as THREE.Mesh;
+          if (m.material && !Array.isArray(m.material)) {
+            const mat = m.material.clone() as THREE.MeshStandardMaterial;
+            if (mat.color) mat.color.multiply(new THREE.Color(0xffb8d9));
+            m.material = mat;
+          }
+        }
+      });
+      luciaSpot.add(luciaModel);
+
+      const idleClip =
+        gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
+      if (idleClip) {
+        this.luciaMixer = new THREE.AnimationMixer(luciaModel);
+        const action = this.luciaMixer.clipAction(idleClip);
+        // If only a Walk clip is embedded, hold a relaxed standing pose
+        if (!idleClip.name.toLowerCase().includes('idle')) {
+          action.timeScale = 0.0;
+          action.time = 0.15;
+        }
+        action.play();
+        this.luciaMixer.update(0.01);
+      }
+    });
 
     // Overhead Finale Gantry Archway at the plaza entrance (z = +14, well before the parking stall)
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
@@ -1684,6 +1743,8 @@ export class LeonidaWorld {
       ped.group.lookAt(pos.clone().addScaledVector(tan, walkDir * 3));
       ped.mixer?.update(dt);
     }
+
+    this.luciaMixer?.update(dt);
 
     // Player Car movement & smooth NPC Overtake Logic
     const prevT = this.currentT;
