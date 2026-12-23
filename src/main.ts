@@ -21,8 +21,23 @@ app.innerHTML = `
   <canvas id="scene-canvas"></canvas>
   <div class="vignette-overlay"></div>
 
-  <!-- GTA 6 Loading Screen -->
+  <!-- GTA 6 Loading Screen (Cycling College Event Artwork Animation) -->
   <div id="loading-screen">
+    <div class="loading-slides">
+      <div class="loading-slide active" style="--slide-accent: #00f0ff; --slide-grad: radial-gradient(circle at 72% 28%, rgba(0, 240, 255, 0.42), transparent 52%), radial-gradient(circle at 18% 80%, rgba(180, 76, 255, 0.35), transparent 50%);">
+        <div class="slide-artwork-tag">MISSION 01 // WEB DESIGNING</div>
+        <div class="slide-artwork-quote">“FIX IT. BUILD IT. PRESENT IT.”</div>
+      </div>
+      <div class="loading-slide" style="--slide-accent: #ff2e93; --slide-grad: radial-gradient(circle at 75% 24%, rgba(255, 46, 147, 0.45), transparent 52%), radial-gradient(circle at 20% 78%, rgba(255, 107, 53, 0.38), transparent 50%);">
+        <div class="slide-artwork-tag">MISSION 02 // LEONIDA LAUNCHPAD</div>
+        <div class="slide-artwork-quote">“PITCH IT. SELL IT. WIN LEONIDA.”</div>
+      </div>
+      <div class="loading-slide" style="--slide-accent: #ffb800; --slide-grad: radial-gradient(circle at 70% 26%, rgba(255, 184, 0, 0.42), transparent 52%), radial-gradient(circle at 22% 76%, rgba(255, 46, 147, 0.35), transparent 50%);">
+        <div class="slide-artwork-tag">MISSION 03 // CTF CYBER SECURITY</div>
+        <div class="slide-artwork-quote">“HACK THE CITY. FIND THE FLAGS.”</div>
+      </div>
+    </div>
+
     <div class="loading-palm-bg"></div>
     <div class="loading-top">
       <span class="loading-college">SHREE DEVI COLLEGE OF INFORMATION SCIENCE</span>
@@ -43,13 +58,14 @@ app.innerHTML = `
         </div>
       </div>
 
-      <div class="loading-art-card">
+      <div class="loading-art-card" id="loading-art-card">
         <div class="art-card-header">LEONIDA DOSSIER</div>
-        <div class="art-card-title">3 FLAGSHIP MISSIONS</div>
+        <div class="art-card-title" id="art-card-title">WEB DESIGNING</div>
+        <p id="art-card-desc" style="font-size:0.88rem; color:#d8d0ec; margin-bottom:0.85rem;">Fix it. Build it. Present it. Debug broken sites and build from scratch.</p>
         <ul class="art-card-list">
-          <li><span>01</span> Web Designing — Fix it. Build it. Present it.</li>
-          <li><span>02</span> Leonida Launchpad — Pitch it. Sell it. Win Leonida.</li>
-          <li><span>03</span> CTF Cyber — Hack the city. Find the flags.</li>
+          <li><span>01</span> Web Designing — Debugging &amp; Build</li>
+          <li><span>02</span> Leonida Launchpad — Product Pitch</li>
+          <li><span>03</span> CTF Cyber — Capture The Flag</li>
         </ul>
       </div>
     </div>
@@ -63,7 +79,10 @@ app.innerHTML = `
         <div class="loading-bar-fill" id="loading-bar"></div>
       </div>
       <div class="loading-status-row">
-        <span id="loading-status-text">INITIALIZING LEONIDA HIGHWAY...</span>
+        <span style="display:inline-flex; align-items:center; gap:0.5rem;">
+          <span class="gta-spinner"></span>
+          <span id="loading-status-text">INITIALIZING LEONIDA HIGHWAY...</span>
+        </span>
         <span id="loading-pct">0%</span>
       </div>
     </div>
@@ -287,27 +306,47 @@ const loadingTip = document.getElementById('loading-tip')!;
 const enterWrap = document.getElementById('enter-wrap')!;
 const btnEnterLeonida = document.getElementById('btn-enter-leonida')!;
 
+const loadingSlides = document.querySelectorAll<HTMLDivElement>('.loading-slide');
+const artCardTitle = document.getElementById('art-card-title')!;
+const artCardDesc = document.getElementById('art-card-desc')!;
+
+const slideMeta = [
+  { title: 'WEB DESIGNING', desc: 'Fix it. Build it. Present it. Debug broken sites and build from scratch.' },
+  { title: 'LEONIDA LAUNCHPAD', desc: 'Pitch it. Sell it. Win Leonida. Inter-collegiate product launch.' },
+  { title: 'CTF – CAPTURE THE FLAG', desc: 'Hack the city. Find the flags. Solve cybersecurity challenges.' },
+];
+
+let slideIdx = 0;
+const slideTimer = setInterval(() => {
+  loadingSlides[slideIdx]?.classList.remove('active');
+  slideIdx = (slideIdx + 1) % loadingSlides.length;
+  loadingSlides[slideIdx]?.classList.add('active');
+  artCardTitle.textContent = slideMeta[slideIdx].title;
+  artCardDesc.textContent = slideMeta[slideIdx].desc;
+}, 2200);
+
 let tipIdx = 0;
 const tipTimer = setInterval(() => {
   tipIdx = (tipIdx + 1) % LOADING_TIPS.length;
   loadingTip.textContent = LOADING_TIPS[tipIdx].replace('Tip: ', '');
-}, 1100);
+}, 1400);
 
 let loadPct = 0;
 const statusText = document.getElementById('loading-status-text')!;
 const loadTimer = setInterval(() => {
-  loadPct = Math.min(100, loadPct + 18);
+  loadPct = Math.min(100, loadPct + 16);
   loadingBar.style.width = `${loadPct}%`;
   loadingPct.textContent = `${loadPct}%`;
   if (loadPct >= 100) {
     clearInterval(loadTimer);
-    clearInterval(tipTimer);
     statusText.textContent = 'READY TO DRIVE';
     enterWrap.style.display = 'block';
   }
-}, 110);
+}, 150);
 
 btnEnterLeonida.addEventListener('click', () => {
+  clearInterval(slideTimer);
+  clearInterval(tipTimer);
   audioUnlocked = true;
   radio.playEngineStart();
   setTimeout(() => radio.start(), 650);

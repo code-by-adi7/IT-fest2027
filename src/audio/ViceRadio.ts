@@ -11,6 +11,13 @@ export class ViceRadio {
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private isPlaying = false;
+  private useYouTube = true;
+  private ytPlayer: {
+    playVideo: () => void;
+    pauseVideo: () => void;
+    setVolume: (v: number) => void;
+  } | null = null;
+  private ytReady = false;
   private step = 0;
   private timerId: number | null = null;
   private onStateChange?: (playing: boolean) => void;
@@ -30,6 +37,56 @@ export class ViceRadio {
 
   constructor(onStateChange?: (playing: boolean) => void) {
     this.onStateChange = onStateChange;
+    this.initYouTubePlayer();
+  }
+
+  private initYouTubePlayer() {
+    if (typeof window === 'undefined') return;
+    const container = document.createElement('div');
+    container.id = 'yt-bg-music';
+    container.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;left:-9999px;top:-9999px;';
+    document.body.appendChild(container);
+
+    const w = window as unknown as {
+      YT?: { Player: new (id: string, opts: Record<string, unknown>) => unknown };
+      onYouTubeIframeAPIReady?: () => void;
+    };
+
+    const createPlayer = () => {
+      if (!w.YT?.Player) return;
+      this.ytPlayer = new w.YT.Player('yt-bg-music', {
+        videoId: '1CC4ucdhM5c',
+        playerVars: {
+          autoplay: 0,
+          controls: 0,
+          loop: 1,
+          playlist: '1CC4ucdhM5c',
+          playsinline: 1,
+        },
+        events: {
+          onReady: () => {
+            this.ytReady = true;
+            this.ytPlayer?.setVolume(55);
+            if (this.isPlaying && this.useYouTube) {
+              this.ytPlayer?.playVideo();
+            }
+          },
+          onError: () => {
+            this.useYouTube = false;
+            if (this.isPlaying) this.startSynthLoop();
+          },
+        },
+      }) as typeof this.ytPlayer;
+    };
+
+    if (w.YT?.Player) {
+      createPlayer();
+    } else {
+      w.onYouTubeIframeAPIReady = createPlayer;
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(tag);
+    }
   }
 
   private ensureContext() {
@@ -157,42 +214,46 @@ export class ViceRadio {
     this.isPlaying = true;
     this.onStateChange?.(true);
 
+    if (this.useYouTube && this.ytPlayer && this.ytReady) {
+      this.ytPlayer.playVideo();
+      return;
+    }
+    if (!this.useYouTube) {
+      this.startSynthLoop();
+    }
+  }
+
+  private startSynthLoop() {
+    if (this.timerId !== null) return;
     const stepMs = 128; // ~117 BPM driving highway pulse
     this.timerId = window.setInterval(() => {
       if (!this.ctx || !this.masterGain || !this.isPlaying) return;
       const now = this.ctx.currentTime;
       const chordIdx = Math.floor(this.step / 16) % this.bassProg.length;
 
-      // Driving 8th-note bassline
       if (this.step % 2 === 0) {
         this.playBass(this.bassProg[chordIdx], now, 0.2);
       }
-
-      // Warm analog Juno pad on chord change
       if (this.step % 16 === 0) {
         this.padChords[chordIdx].forEach((freq) => this.playPad(freq, now, 1.9));
       }
-
-      // Lead synth hook
       const leadFreq = this.leadHook[this.step % this.leadHook.length];
       if (leadFreq > 0 && this.step % 2 === 0) {
         this.playLead(leadFreq, now, 0.22);
       }
-
-      // Kick & gated snare
       if (this.step % 4 === 0) {
         this.playKick(now);
       }
       if (this.step % 8 === 4) {
         this.playSnare(now);
       }
-
       this.step = (this.step + 1) % 64;
     }, stepMs);
   }
 
   public stop() {
     this.isPlaying = false;
+    this.ytPlayer?.pauseVideo();
     if (this.timerId !== null) {
       clearInterval(this.timerId);
       this.timerId = null;
