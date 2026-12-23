@@ -205,24 +205,22 @@ app.innerHTML = `
       <form class="reg-form" id="reg-form" novalidate>
         <div class="form-row">
           <div class="form-field">
-            <label for="reg-p1">PARTICIPANT NAME</label>
+            <label for="reg-p1">NAME</label>
             <input id="reg-p1" type="text" placeholder="Your full name" required />
           </div>
           <div class="form-field">
-            <label for="reg-college">COLLEGE NAME</label>
-            <input id="reg-college" type="text" placeholder="e.g. Shree Devi College" required />
+            <label for="reg-regno">REGISTER NO</label>
+            <input id="reg-regno" type="text" placeholder="e.g. U05IS24S001" required />
           </div>
         </div>
 
-        <div class="form-row">
-          <div class="form-field">
-            <label for="reg-email">EMAIL ADDRESS</label>
-            <input id="reg-email" type="email" placeholder="you@college.edu" required />
-          </div>
-          <div class="form-field">
-            <label for="reg-phone">PHONE NUMBER</label>
-            <input id="reg-phone" type="tel" placeholder="10-digit mobile number" required />
-          </div>
+        <div class="form-field">
+          <label for="reg-year">YEAR</label>
+          <select id="reg-year" required>
+            <option value="1">1st Year</option>
+            <option value="2">2nd Year</option>
+            <option value="3">3rd Year</option>
+          </select>
         </div>
 
         <div class="teammate-box">
@@ -233,11 +231,11 @@ app.innerHTML = `
           <div class="form-row" id="teammate-fields">
             <div class="form-field">
               <label for="reg-p2">TEAMMATE NAME</label>
-              <input id="reg-p2" type="text" placeholder="e.g. Lucia / Jason" />
+              <input id="reg-p2" type="text" placeholder="Teammate full name" />
             </div>
             <div class="form-field">
-              <label for="reg-team">TEAM NAME</label>
-              <input id="reg-team" type="text" placeholder="e.g. Vice Coders" />
+              <label for="reg-p2-regno">TEAMMATE REGISTER NO</label>
+              <input id="reg-p2-regno" type="text" placeholder="e.g. U05IS24S002" />
             </div>
           </div>
         </div>
@@ -701,32 +699,35 @@ regForm.addEventListener('submit', async (e) => {
     document.querySelectorAll<HTMLInputElement>('input[name="reg-missions"]:checked')
   ).map((cb) => cb.value);
 
-  const team = (document.getElementById('reg-team') as HTMLInputElement).value.trim();
-  const college = (document.getElementById('reg-college') as HTMLInputElement).value.trim();
   const p1 = (document.getElementById('reg-p1') as HTMLInputElement).value.trim();
+  const regNo = (document.getElementById('reg-regno') as HTMLInputElement).value.trim().toUpperCase();
+  const year = (document.getElementById('reg-year') as HTMLSelectElement).value;
   const p2 = hasTeammateCheck.checked
     ? (document.getElementById('reg-p2') as HTMLInputElement).value.trim()
     : '';
-  const email = (document.getElementById('reg-email') as HTMLInputElement).value.trim().toLowerCase();
-  const phone = (document.getElementById('reg-phone') as HTMLInputElement).value.replace(/\D/g, '');
+  const p2RegNo = hasTeammateCheck.checked
+    ? (document.getElementById('reg-p2-regno') as HTMLInputElement).value.trim().toUpperCase()
+    : '';
   const agreed = (document.getElementById('reg-agree') as HTMLInputElement).checked;
 
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  const phoneValid = /^\d{10}$/.test(phone);
-  const launchpadNeedsTwo = selectedMissions.includes('leonida-launchpad') && !p2;
+  const regNoValid = /^U05IS[A-Z0-9]{4,}$/.test(regNo);
+  const p2RegValid = !hasTeammateCheck.checked || (!p2 && !p2RegNo) || (!!p2 && /^U05IS[A-Z0-9]{4,}$/.test(p2RegNo));
+  const launchpadNeedsTwo =
+    selectedMissions.includes('leonida-launchpad') && (!p2 || !/^U05IS[A-Z0-9]{4,}$/.test(p2RegNo));
 
   if (
     selectedMissions.length === 0 ||
-    !college ||
     !p1 ||
-    !emailValid ||
-    !phoneValid ||
+    !regNoValid ||
+    !p2RegValid ||
     !agreed ||
     launchpadNeedsTwo
   ) {
     regStatus.classList.add('error');
     regStatus.textContent = launchpadNeedsTwo
-      ? `${REGISTER_TEXT.error} (Leonida Launchpad requires exactly 2 participants.)`
+      ? `${REGISTER_TEXT.error} (Leonida Launchpad requires 2 participants with valid U05IS register numbers.)`
+      : !regNoValid
+      ? `${REGISTER_TEXT.error} (Register No must start with U05IS.)`
       : REGISTER_TEXT.error;
     return;
   }
@@ -739,12 +740,11 @@ regForm.addEventListener('submit', async (e) => {
     const rows = selectedMissions.map((eventId, idx) => ({
       registration_code: selectedMissions.length > 1 ? `${baseCode}-${idx + 1}` : baseCode,
       event_id: eventId,
-      team_name: team || p1,
-      college_name: college,
-      participant_1: p1,
-      participant_2: p2 || null,
-      email,
-      phone,
+      participant_name: p1,
+      register_no: regNo,
+      year: parseInt(year, 10),
+      teammate_name: p2 || null,
+      teammate_reg_no: p2RegNo || null,
       agreed_rules: agreed,
     }));
 

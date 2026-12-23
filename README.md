@@ -34,19 +34,17 @@ create table public.registrations (
   id uuid primary key default gen_random_uuid(),
   registration_code text not null unique,
   event_id text not null check (event_id in ('web-designing', 'leonida-launchpad', 'ctf')),
-  team_name text not null,
-  college_name text not null,
-  participant_1 text not null,
-  participant_2 text,
-  email text not null,
-  phone text not null,
+  participant_name text not null,
+  register_no text not null,
+  year int not null check (year in (1, 2, 3)),
+  teammate_name text,
+  teammate_reg_no text,
   agreed_rules boolean not null default false,
   created_at timestamptz not null default now()
 );
 
--- Prevent duplicate registrations per event by email or phone
-create unique index unique_event_email on public.registrations (event_id, lower(email));
-create unique index unique_event_phone on public.registrations (event_id, phone);
+-- Prevent duplicate registrations per event by register_no
+create unique index unique_event_regno on public.registrations (event_id, upper(register_no));
 ```
 
 ### 2. Row Level Security (RLS) Policies
