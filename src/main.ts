@@ -548,6 +548,17 @@ function renderEventConsole(stop: RoadStop) {
         html: `<ul>${CONTACT_DATA.coordinators.map((c) => `<li>${c}</li>`).join('')}<li>${CONTACT_DATA.email}</li><li>${CONTACT_DATA.venue}</li></ul>`,
       },
     ]);
+  } else if (stop.id === 'upcoming-event') {
+    consoleKicker.textContent = `${sideText} • COMING SOON`;
+    consoleTitle.textContent = 'Upcoming Competition';
+    consoleTagline.textContent = 'Details dropping soon in Leonida.';
+    consoleRegBtn.style.display = 'none';
+    setConsoleTabs([
+      {
+        label: 'TEASER',
+        html: `<p>A new competition is being prepared for Techfiesta 26-27. Rules, format, and registration will be announced soon!</p>`,
+      },
+    ]);
   } else if (stop.id === 'crew') {
     consoleKicker.textContent = `${sideText} • CHARACTERS`;
     consoleTitle.textContent = 'Meet the Crew';

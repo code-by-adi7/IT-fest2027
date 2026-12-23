@@ -91,13 +91,13 @@ export class LeonidaWorld {
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x28103a, 0.0058);
+    this.scene.fog = new THREE.FogExp2(0x28103a, 0.0046);
 
     this.camera = new THREE.PerspectiveCamera(
       55,
       window.innerWidth / window.innerHeight,
       0.1,
-      540
+      820
     );
 
     this.roadCurve = this.createRoadCurve();
@@ -125,13 +125,16 @@ export class LeonidaWorld {
   private createRoadCurve(): THREE.CatmullRomCurve3 {
     const pts = [
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(3, 0, -55),
-      new THREE.Vector3(-11, 0, -115),
-      new THREE.Vector3(12, 0, -175),
-      new THREE.Vector3(-14, 0, -235),
-      new THREE.Vector3(11, 0, -295),
-      new THREE.Vector3(-7, 0, -355),
-      new THREE.Vector3(0, 0, -420),
+      new THREE.Vector3(4, 0, -65),
+      new THREE.Vector3(-12, 0, -135),
+      new THREE.Vector3(14, 0, -205),
+      new THREE.Vector3(-15, 0, -275),
+      new THREE.Vector3(12, 0, -345),
+      new THREE.Vector3(-10, 0, -415),
+      new THREE.Vector3(11, 0, -485),
+      new THREE.Vector3(-8, 0, -555),
+      new THREE.Vector3(4, 0, -620),
+      new THREE.Vector3(0, 0, -680),
     ];
     return new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
   }
@@ -402,7 +405,7 @@ export class LeonidaWorld {
   }
 
   private buildSkyAndOcean() {
-    const skyGeo = new THREE.SphereGeometry(500, 32, 24);
+    const skyGeo = new THREE.SphereGeometry(760, 32, 24);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -435,19 +438,19 @@ export class LeonidaWorld {
     this.scene.add(new THREE.Mesh(skyGeo, skyMat));
 
     const sun = new THREE.Mesh(
-      new THREE.CircleGeometry(48, 48),
+      new THREE.CircleGeometry(68, 48),
       new THREE.MeshBasicMaterial({ color: 0xffb26b, fog: false })
     );
-    sun.position.set(18, 34, -460);
+    sun.position.set(18, 46, -720);
     this.scene.add(sun);
 
     const texLoader = new THREE.TextureLoader();
 
     // Real web grass terrain texture (extended far past horizon so no cut-off edge)
-    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 80, 80);
+    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 110, 110);
     grassTex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(1100, 1100),
+      new THREE.PlaneGeometry(1600, 1600),
       new THREE.MeshStandardMaterial({
         map: grassTex,
         color: 0xc2d8b8,
@@ -455,15 +458,15 @@ export class LeonidaWorld {
       })
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, 0.0, -260);
+    ground.position.set(0, 0.0, -360);
     this.scene.add(ground);
 
     // Ocean extended past horizon
     const oceanPBR = this.createOceanPBR();
     this.oceanMap = oceanPBR.map;
-    this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 24, 42);
+    this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 30, 56);
     const ocean = new THREE.Mesh(
-      new THREE.PlaneGeometry(520, 960),
+      new THREE.PlaneGeometry(660, 1400),
       new THREE.MeshStandardMaterial({
         map: this.oceanMap,
         color: 0x2a80b9,
@@ -474,18 +477,18 @@ export class LeonidaWorld {
       })
     );
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(275, 0.01, -260);
+    ocean.position.set(345, 0.01, -360);
     this.scene.add(ocean);
 
     // Real web photographic sand texture
-    const sandTex = this.configureTex(texLoader.load('/textures/sand.jpg'), 4, 58);
+    const sandTex = this.configureTex(texLoader.load('/textures/sand.jpg'), 4, 85);
     sandTex.colorSpace = THREE.SRGBColorSpace;
     const sand = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 960),
+      new THREE.PlaneGeometry(28, 1400),
       new THREE.MeshStandardMaterial({ map: sandTex, color: 0xe6c8a2, roughness: 0.94 })
     );
     sand.rotation.x = -Math.PI / 2;
-    sand.position.set(29, 0.005, -260);
+    sand.position.set(29, 0.005, -360);
     this.scene.add(sand);
 
     // Scenic Waterfront Finale Plaza at the end of the highway (z = -420)
@@ -544,7 +547,7 @@ export class LeonidaWorld {
   }
 
   private buildRoadAndSidewalks() {
-    const segments = 260;
+    const segments = 380;
     const roadHalfWidth = 5.8;
 
     const positions: number[] = [];
@@ -732,8 +735,8 @@ export class LeonidaWorld {
     const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
 
-    for (let i = 2; i < 54; i++) {
-      const t = i / 56;
+    for (let i = 2; i < 86; i++) {
+      const t = i / 88;
       const p = this.roadCurve.getPointAt(t);
       const tan = this.roadCurve.getTangentAt(t).normalize();
       const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
