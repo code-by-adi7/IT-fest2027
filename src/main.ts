@@ -744,7 +744,7 @@ regForm.addEventListener('submit', async (e) => {
   regSubmitBtn.textContent = 'SUBMITTING...';
 
   try {
-    const baseCode = `TF26-${Math.floor(1000 + Math.random() * 9000)}`;
+    const baseCode = `TF26-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     const rows = selectedMissions.map((eventId, idx) => ({
       registration_code: selectedMissions.length > 1 ? `${baseCode}-${idx + 1}` : baseCode,
       event_id: eventId,
