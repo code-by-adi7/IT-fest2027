@@ -803,9 +803,9 @@ export class LeonidaWorld {
     }
 
     const texLoader = new THREE.TextureLoader();
-    const asphaltDiff = this.configureTex(texLoader.load('/textures/asphalt.jpg'), 1.5, 95);
+    const asphaltDiff = this.configureTex(texLoader.load('/textures/asphalt.jpg'), 3.5, 160);
     asphaltDiff.colorSpace = THREE.SRGBColorSpace;
-    const asphaltNm = this.configureTex(texLoader.load('/textures/asphalt-nm.jpg'), 1.5, 95);
+    const asphaltNm = this.configureTex(texLoader.load('/textures/asphalt-nm.jpg'), 3.5, 160);
 
     const roadGeo = new THREE.BufferGeometry();
     roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -818,10 +818,10 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(1.4, 1.4),
-        color: 0x6e6e7a,
-        roughness: 0.42,
-        metalness: 0.2,
+        normalScale: new THREE.Vector2(3.2, 3.2),
+        color: 0x62626d,
+        roughness: 0.9,
+        metalness: 0.04,
       })
     );
     roadMesh.position.y = 0.015;
@@ -1819,6 +1819,7 @@ export class LeonidaWorld {
 
     this.carGroup.position.copy(playerPos);
     this.carGroup.lookAt(laneNextPos);
+    this.carBody.position.y = mph > 2 ? Math.sin(this.currentT * 900) * 0.014 : 0;
     this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI, 0.08);
     this.carBody.rotation.z = THREE.MathUtils.lerp(
       this.carBody.rotation.z,
