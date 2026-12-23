@@ -440,33 +440,34 @@ export class LeonidaWorld {
 
     const texLoader = new THREE.TextureLoader();
 
-    // Real web grass terrain texture
-    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 28, 28);
+    // Real web grass terrain texture (bright & crisp)
+    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 65, 65);
     grassTex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(820, 820),
       new THREE.MeshStandardMaterial({
         map: grassTex,
-        color: 0x4f6b56,
-        roughness: 0.92,
+        color: 0xc2d8b8,
+        roughness: 0.88,
       })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.1, -210);
     this.scene.add(ground);
 
-    // Ocean with real web water normal map + animated wave shimmer
+    // Ocean with real web water normal map + visible turquoise-blue shimmer
     const oceanPBR = this.createOceanPBR();
     this.oceanMap = oceanPBR.map;
-    this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 14, 26);
+    this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 18, 32);
     const ocean = new THREE.Mesh(
       new THREE.PlaneGeometry(360, 640),
       new THREE.MeshStandardMaterial({
         map: this.oceanMap,
+        color: 0x2a80b9,
         normalMap: this.oceanBump,
-        normalScale: new THREE.Vector2(0.85, 0.85),
-        roughness: 0.12,
-        metalness: 0.88,
+        normalScale: new THREE.Vector2(1.4, 1.4),
+        roughness: 0.14,
+        metalness: 0.72,
       })
     );
     ocean.rotation.x = -Math.PI / 2;
@@ -1024,8 +1025,7 @@ export class LeonidaWorld {
             }
           }
         });
-        // Rotate clone so it aligns with NPC lookAt direction
-        clone.rotation.y = Math.PI;
+        // ferrari.glb already faces -Z just like createCarMesh, so keep rotation.y = 0
         npc.group.clear();
         npc.group.add(clone);
       });

@@ -135,7 +135,7 @@ app.innerHTML = `
         <span>LEONIDA GPS MAP</span>
         <span id="gps-pct">0%</span>
       </div>
-      <svg viewBox="0 0 180 120" style="width:100%; height:92px; border-radius:8px; background:#0d1326 url('/textures/miami-map.png') center/cover no-repeat; margin-bottom:0.4rem; border:1px solid rgba(255,255,255,0.1);">
+      <svg viewBox="0 0 180 120" style="width:100%; height:92px; border-radius:8px; background:#0d1326 url('/textures/miami-map.jpg') center/cover no-repeat; margin-bottom:0.4rem; border:1px solid rgba(255,255,255,0.18);">
         <!-- Ocean & Beach -->
         <rect x="125" y="0" width="55" height="120" fill="#0a2b4a" />
         <rect x="115" y="0" width="10" height="120" fill="#4f3e38" />
