@@ -1374,9 +1374,23 @@ export class LeonidaWorld {
     const box2 = new THREE.Box3().setFromObject(model);
     const center2 = new THREE.Vector3();
     box2.getCenter(center2);
-    model.position.set(-center2.x, -box2.min.y, -center2.z);
+    // Seat tires flush onto the road/plaza surface
+    model.position.set(-center2.x, -box2.min.y + 0.01, -center2.z);
 
-    wrapper.add(model);
+    // Grounded contact shadow under every GLB car so it never looks floating
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.65, 4.95),
+      new THREE.MeshBasicMaterial({
+        map: this.createContactShadowTexture(),
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.075;
+
+    wrapper.add(shadow, model);
     return wrapper;
   }
 
@@ -1404,6 +1418,8 @@ export class LeonidaWorld {
       this.frontWheels = [];
       this.taillights = [];
 
+      // Pre-compile scene shaders while loading screen is up to avoid 1-2s pop-in
+      this.renderer.compile(this.scene, this.camera);
       this.callbacks.onCarReady?.();
     });
 
