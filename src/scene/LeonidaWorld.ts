@@ -1184,26 +1184,60 @@ export class LeonidaWorld {
       });
     }
 
-    // Load single lightweight rigged human GLB with realistic PBR textures & Walk animation
+    const outfitTints = [0xffffff, 0xff9ec7, 0x99f6ff, 0xffe49e, 0xd8b4fe, 0xffb38a, 0xa7f3d0];
     const loader = new GLTFLoader();
-    loader.load('/models/human.glb', (gltf) => {
+
+    const attachPedestrianModel = (
+      gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] },
+      indices: number[],
+      extraRotY: number
+    ) => {
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const modelHeight = Math.max(0.01, box.max.y - box.min.y);
+      const baseScale = 1.78 / modelHeight;
       const walkClip =
         gltf.animations.find((a) => a.name.toLowerCase().includes('walk')) || gltf.animations[0];
 
-      this.pedestrians.forEach((ped, idx) => {
+      indices.forEach((pedIdx, k) => {
+        const ped = this.pedestrians[pedIdx];
         const clone = SkeletonUtils.clone(gltf.scene);
-        clone.scale.setScalar(1.05);
-        clone.rotation.y = Math.PI;
+        const heightVar = 0.94 + (pedIdx % 4) * 0.05;
+        clone.scale.setScalar(baseScale * heightVar);
+        clone.rotation.y = extraRotY;
+
+        // Give each NPC a distinct outfit tint
+        const tint = outfitTints[(pedIdx + k) % outfitTints.length];
+        clone.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const m = child as THREE.Mesh;
+            if (m.material && !Array.isArray(m.material)) {
+              const matClone = m.material.clone() as THREE.MeshStandardMaterial;
+              if (matClone.color) {
+                matClone.color.multiply(new THREE.Color(tint));
+              }
+              m.material = matClone;
+            }
+          }
+        });
+
         ped.group.add(clone);
 
         if (walkClip) {
           const mixer = new THREE.AnimationMixer(clone);
           const action = mixer.clipAction(walkClip);
           action.play();
-          mixer.update(idx * 0.35);
+          mixer.update(pedIdx * 0.37);
           ped.mixer = mixer;
         }
       });
+    };
+
+    // Load two distinct human models (male & female) and vary their heights & outfit tints
+    loader.load('/models/human.glb', (gltf) => {
+      attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
+    });
+    loader.load('/models/michelle.glb', (gltf) => {
+      attachPedestrianModel(gltf, [1, 3, 5, 7, 9, 11, 13], 0);
     });
   }
 
