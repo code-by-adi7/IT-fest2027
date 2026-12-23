@@ -455,7 +455,7 @@ export class LeonidaWorld {
       })
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.1, -260);
+    ground.position.set(0, 0.0, -260);
     this.scene.add(ground);
 
     // Ocean extended past horizon
@@ -474,7 +474,7 @@ export class LeonidaWorld {
       })
     );
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(275, -0.04, -260);
+    ocean.position.set(275, 0.01, -260);
     this.scene.add(ocean);
 
     // Real web photographic sand texture
@@ -485,7 +485,7 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({ map: sandTex, color: 0xe6c8a2, roughness: 0.94 })
     );
     sand.rotation.x = -Math.PI / 2;
-    sand.position.set(29, -0.06, -260);
+    sand.position.set(29, 0.005, -260);
     this.scene.add(sand);
 
     // Scenic Waterfront Finale Plaza at the end of the highway (z = -420)
@@ -494,10 +494,10 @@ export class LeonidaWorld {
     plaza.position.copy(endPt);
 
     const plazaPad = new THREE.Mesh(
-      new THREE.CylinderGeometry(18, 18, 0.22, 32),
+      new THREE.CylinderGeometry(18, 18, 0.06, 32),
       new THREE.MeshStandardMaterial({ color: 0x262133, roughness: 0.75 })
     );
-    plazaPad.position.y = 0.02;
+    plazaPad.position.y = 0.025;
     plaza.add(plazaPad);
 
     const plazaRing = new THREE.Mesh(
@@ -505,8 +505,17 @@ export class LeonidaWorld {
       new THREE.MeshBasicMaterial({ color: 0xff2e93, side: THREE.DoubleSide })
     );
     plazaRing.rotation.x = -Math.PI / 2;
-    plazaRing.position.y = 0.15;
+    plazaRing.position.y = 0.065;
     plaza.add(plazaRing);
+
+    // Painted parking stall lines on the right side of the plaza
+    const stallMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const stallL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 5.2), stallMat);
+    stallL.position.set(3.2, 0.06, -1.5);
+    stallL.rotation.y = -0.45;
+    const stallR = stallL.clone();
+    stallR.position.set(6.0, 0.06, -0.2);
+    plaza.add(stallL, stallR);
 
     // Overhead Finale Gantry Archway
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
@@ -560,18 +569,26 @@ export class LeonidaWorld {
       uvs.push(0, t * 55);
       uvs.push(1, t * 55);
 
+      // Solid 3D sidewalk + inner & outer vertical curbs (zero gaps!)
       const swLIn = p.clone().addScaledVector(right, -roadHalfWidth);
       const swLOut = p.clone().addScaledVector(right, -(roadHalfWidth + 3.2));
       const swRIn = p.clone().addScaledVector(right, roadHalfWidth);
       const swROut = p.clone().addScaledVector(right, roadHalfWidth + 3.2);
 
       swPositions.push(
-        swLOut.x, 0.14, swLOut.z,
-        swLIn.x, 0.14, swLIn.z,
-        swRIn.x, 0.14, swRIn.z,
-        swROut.x, 0.14, swROut.z
+        swLOut.x, 0.0, swLOut.z,   // 0: left outer bottom
+        swLOut.x, 0.16, swLOut.z,  // 1: left outer top
+        swLIn.x, 0.16, swLIn.z,    // 2: left inner top
+        swLIn.x, 0.0, swLIn.z,     // 3: left inner bottom
+        swRIn.x, 0.0, swRIn.z,     // 4: right inner bottom
+        swRIn.x, 0.16, swRIn.z,    // 5: right inner top
+        swROut.x, 0.16, swROut.z,  // 6: right outer top
+        swROut.x, 0.0, swROut.z    // 7: right outer bottom
       );
-      swUvs.push(0, t * 55, 1, t * 55, 0, t * 55, 1, t * 55);
+      swUvs.push(
+        0, t * 55, 0.2, t * 55, 0.8, t * 55, 1, t * 55,
+        0, t * 55, 0.2, t * 55, 0.8, t * 55, 1, t * 55
+      );
 
       if (i < segments) {
         const a = i * 2;
@@ -580,14 +597,24 @@ export class LeonidaWorld {
         const d = (i + 1) * 2 + 1;
         indices.push(a, b, c, b, d, c);
 
-        const s = i * 4;
-        const ns = (i + 1) * 4;
+        const s = i * 8;
+        const ns = (i + 1) * 8;
+        // Left outer wall, top, inner curb
         swIndices.push(s, s + 1, ns, s + 1, ns + 1, ns);
+        swIndices.push(s + 1, s + 2, ns + 1, s + 2, ns + 2, ns + 1);
         swIndices.push(s + 2, s + 3, ns + 2, s + 3, ns + 3, ns + 2);
+        // Right inner curb, top, outer wall
+        swIndices.push(s + 4, s + 5, ns + 4, s + 5, ns + 5, ns + 4);
+        swIndices.push(s + 5, s + 6, ns + 5, s + 6, ns + 6, ns + 5);
+        swIndices.push(s + 6, s + 7, ns + 6, s + 7, ns + 7, ns + 6);
       }
     }
 
-    const asphalt = this.createAsphaltPBR();
+    const texLoader = new THREE.TextureLoader();
+    const asphaltDiff = this.configureTex(texLoader.load('/textures/asphalt.jpg'), 2, 70);
+    asphaltDiff.colorSpace = THREE.SRGBColorSpace;
+    const asphaltNm = this.configureTex(texLoader.load('/textures/asphalt-nm.jpg'), 2, 70);
+
     const roadGeo = new THREE.BufferGeometry();
     roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
@@ -597,16 +624,28 @@ export class LeonidaWorld {
     const roadMesh = new THREE.Mesh(
       roadGeo,
       new THREE.MeshStandardMaterial({
-        map: asphalt.map,
-        bumpMap: asphalt.bumpMap,
-        bumpScale: 0.06,
-        roughnessMap: asphalt.roughnessMap,
-        roughness: 0.45,
-        metalness: 0.25,
+        map: asphaltDiff,
+        normalMap: asphaltNm,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        color: 0x858594,
+        roughness: 0.58,
+        metalness: 0.15,
       })
     );
-    roadMesh.receiveShadow = true;
+    roadMesh.position.y = 0.015;
     this.scene.add(roadMesh);
+
+    // Crisp double-yellow center line + white edge lines along the curve
+    const centerLinePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 140; i++) {
+      const p = this.roadCurve.getPointAt(i / 140);
+      centerLinePts.push(new THREE.Vector3(p.x, 0.032, p.z));
+    }
+    const centerTube = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(centerLinePts), 140, 0.09, 4, false),
+      new THREE.MeshBasicMaterial({ color: 0xeab308 })
+    );
+    this.scene.add(centerTube);
 
     const swPBR = this.createSidewalkPBR();
     const swGeo = new THREE.BufferGeometry();
@@ -1388,7 +1427,7 @@ export class LeonidaWorld {
     }
 
     const desiredLane = isParkedAtEnd
-      ? 3.6
+      ? 4.6
       : this.overtakeTargetLane !== null
       ? this.overtakeTargetLane
       : this.baseLaneOffset;
@@ -1415,7 +1454,7 @@ export class LeonidaWorld {
 
     this.carGroup.position.copy(playerPos);
     this.carGroup.lookAt(laneNextPos);
-    const parkYaw = isParkedAtEnd ? -0.35 : 0;
+    const parkYaw = isParkedAtEnd ? -0.45 : 0;
     this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI + parkYaw, 0.08);
     this.carBody.rotation.z = THREE.MathUtils.lerp(
       this.carBody.rotation.z,
@@ -1461,9 +1500,9 @@ export class LeonidaWorld {
     });
 
     const isMobile = window.innerWidth < 768;
-    const camBack = isParkedAtEnd ? (isMobile ? 8.0 : 6.8) : isMobile ? 9.6 : 8.2;
-    const camHeight = isParkedAtEnd ? 2.55 : isMobile ? 3.8 : 3.1;
-    const parkSideCam = isParkedAtEnd ? -3.4 : 0;
+    const camBack = isParkedAtEnd ? (isMobile ? 7.6 : 6.2) : isMobile ? 9.6 : 8.2;
+    const camHeight = isParkedAtEnd ? 2.35 : isMobile ? 3.8 : 3.1;
+    const parkSideCam = isParkedAtEnd ? -4.2 : 0;
 
     const highwayCamPos = playerPos
       .clone()
