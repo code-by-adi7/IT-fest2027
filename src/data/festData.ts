@@ -252,7 +252,7 @@ export const ROAD_STOPS: RoadStop[] = [
   { id: 'leonida-launchpad', label: 'LAUNCHPAD', t: 0.38, side: 'right' },
   { id: 'ctf', label: 'CTF CYBER', t: 0.52, side: 'left' },
   { id: 'upcoming-event', label: 'NEW EVENT [TBA]', t: 0.66, side: 'right' },
-  { id: 'crew', label: 'MEET THE CREW', t: 0.78, side: 'left' },
-  { id: 'rules', label: 'INSTRUCTIONS', t: 0.87, side: 'right' },
+  { id: 'rules', label: 'INSTRUCTIONS', t: 0.78, side: 'left' },
+  { id: 'crew', label: 'MEET THE CREW', t: 0.87, side: 'right' },
   { id: 'register', label: 'JOIN THE HEIST', t: 0.96, side: 'center' },
 ];

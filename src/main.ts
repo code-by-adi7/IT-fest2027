@@ -82,9 +82,9 @@ app.innerHTML = `
 
     <nav class="nav-pills">
       <button class="nav-pill" data-jump="web-designing">MISSIONS</button>
-      <button class="nav-pill" data-jump="crew">CREW</button>
       <button class="nav-pill" data-jump="rules">RULES</button>
       <button class="nav-pill" data-jump="about">CONTACT</button>
+      <button class="nav-pill" data-jump="crew">CREW</button>
     </nav>
 
     <div class="top-right-actions">
