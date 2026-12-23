@@ -166,12 +166,24 @@ export class ViceRadio {
     this.engineGain.gain.setTargetAtTime(targetVol, now, 0.09);
   }
 
-  public start() {
+  public start(fadeDelayMs = 0) {
     if (this.isPlaying) return;
     this.ensureContext();
     this.isPlaying = true;
     this.onStateChange?.(true);
-    this.bgAudio?.play().catch(() => {});
+
+    if (this.bgAudio) {
+      // Must call play() synchronously inside user gesture for iOS/Android!
+      this.bgAudio.volume = fadeDelayMs > 0 ? 0.02 : 0.24;
+      this.bgAudio.play().catch(() => {});
+      if (fadeDelayMs > 0) {
+        setTimeout(() => {
+          if (this.bgAudio && this.isPlaying) {
+            this.bgAudio.volume = 0.24;
+          }
+        }, fadeDelayMs);
+      }
+    }
   }
 
   public stop() {

@@ -273,7 +273,14 @@ const btnRadio = document.getElementById('btn-radio')!;
 const radioLabel = document.getElementById('radio-label')!;
 const radio = new ViceRadio((playing) => {
   btnRadio.classList.toggle('playing', playing);
-  radioLabel.textContent = playing ? 'VICE FM • PLAYING' : 'FLOWER IN A HURRICANE';
+  const isPhone = window.innerWidth <= 768;
+  radioLabel.textContent = playing
+    ? isPhone
+      ? 'MUSIC ON'
+      : 'VICE FM • PLAYING'
+    : isPhone
+    ? 'MUSIC'
+    : 'FLOWER IN A HURRICANE';
 });
 
 let audioUnlocked = false;
@@ -282,9 +289,11 @@ const unlockAudioOnce = () => {
   audioUnlocked = true;
   radio.start();
   window.removeEventListener('pointerdown', unlockAudioOnce);
+  window.removeEventListener('touchstart', unlockAudioOnce);
   window.removeEventListener('keydown', unlockAudioOnce);
 };
 window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+window.addEventListener('touchstart', unlockAudioOnce, { passive: true });
 window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
 btnRadio.addEventListener('click', (e) => {

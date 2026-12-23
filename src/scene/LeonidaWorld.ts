@@ -1987,37 +1987,38 @@ export class LeonidaWorld {
     const dirSign = 1 - 2 * this.reverseCamBlend; // +1 forward (behind car), -1 reverse (in front looking at front)
 
     const isMobile = window.innerWidth < 768;
+    const isPortrait = window.innerHeight > window.innerWidth;
     let highwayCamPos: THREE.Vector3;
     let highwayCamLook: THREE.Vector3;
 
     if (isParkedAtEnd) {
       // Cinematic 360° GTA-style showcase orbit around the car in the center of the plaza
       this.finaleOrbitAngle += dt * 0.35;
-      const orbitRadius = isMobile ? 9.2 : 7.6;
+      const orbitRadius = isMobile ? 8.4 : 7.6;
       highwayCamPos = new THREE.Vector3(
         playerPos.x + Math.sin(this.finaleOrbitAngle) * orbitRadius,
-        isMobile ? 3.2 : 2.6,
+        isMobile ? 2.85 : 2.6,
         playerPos.z + Math.cos(this.finaleOrbitAngle) * orbitRadius
       );
       highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
     } else {
       this.finaleOrbitAngle = 0;
-      const camBack = isMobile ? 7.2 : 6.0;
-      const camHeight = isMobile ? 2.75 : 2.35;
+      const camBack = isMobile ? 6.4 : 6.0;
+      const camHeight = isMobile ? 2.55 : 2.35;
       highwayCamPos = playerPos
         .clone()
         .addScaledVector(tangent, -camBack * dirSign)
-        .addScaledVector(right, -this.focusSideYaw * 5)
+        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.2 : 5))
         .add(new THREE.Vector3(0, camHeight, 0));
       highwayCamLook = playerPos
         .clone()
         .addScaledVector(tangent, 10 * dirSign)
-        .addScaledVector(right, this.focusSideYaw * 10)
+        .addScaledVector(right, this.focusSideYaw * (isMobile ? 6 : 10))
         .add(new THREE.Vector3(0, 1.15, 0));
     }
 
-    // Keep FOV steady (no jarring zoom-out while scrolling!)
-    const targetFov = 48;
+    // Wider FOV (55) on portrait phones so both road sides & event billboards fit cleanly
+    const targetFov = isPortrait ? 55 : 48;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.1);
       this.camera.updateProjectionMatrix();
