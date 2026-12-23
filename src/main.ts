@@ -369,6 +369,15 @@ const regModal = document.getElementById('register-modal')!;
 const endFooter = document.getElementById('end-footer')!;
 const hasTeammateCheck = document.getElementById('reg-has-teammate') as HTMLInputElement;
 const teammateFields = document.getElementById('teammate-fields')!;
+const regYearSelect = document.getElementById('reg-year') as HTMLSelectElement;
+const regNoInput = document.getElementById('reg-regno') as HTMLInputElement;
+
+const updateRegNoPlaceholder = () => {
+  const prefix = regYearSelect.value === '3' ? 'U05IS24S0' : 'U05IS25S0';
+  regNoInput.placeholder = `e.g. ${prefix}001`;
+};
+regYearSelect.addEventListener('change', updateRegNoPlaceholder);
+updateRegNoPlaceholder();
 
 hasTeammateCheck.addEventListener('change', () => {
   teammateFields.style.display = hasTeammateCheck.checked ? 'grid' : 'none';
@@ -715,21 +724,24 @@ regForm.addEventListener('submit', async (e) => {
     ? (document.getElementById('reg-p2-regno') as HTMLInputElement).value.trim().toUpperCase()
     : '';
 
-  const regNoValid = /^U05IS[A-Z0-9]{4,}$/.test(regNo);
+  const expectedPrefix = year === '3' ? 'U05IS24S0' : 'U05IS25S0';
+  const regNoValid = new RegExp(`^${expectedPrefix}\\d{3}$`).test(regNo);
   const phoneValid = /^\d{10}$/.test(phone);
-  const p2RegValid = !hasTeammateCheck.checked || (!p2 && !p2RegNo) || (!!p2 && /^U05IS[A-Z0-9]{4,}$/.test(p2RegNo));
+  const teammateRegRegex = /^U05IS(24|25)S0\d{3}$/;
+  const p2RegValid =
+    !hasTeammateCheck.checked || (!p2 && !p2RegNo) || (!!p2 && teammateRegRegex.test(p2RegNo));
   const launchpadNeedsTwo =
-    selectedMissions.includes('leonida-launchpad') && (!p2 || !/^U05IS[A-Z0-9]{4,}$/.test(p2RegNo));
+    selectedMissions.includes('leonida-launchpad') && (!p2 || !teammateRegRegex.test(p2RegNo));
 
   const missing: string[] = [];
   if (!p1) missing.push('Name');
   if (!regNo) missing.push('Register No');
-  else if (!regNoValid) missing.push('valid Register No (must start with U05IS)');
+  else if (!regNoValid) missing.push(`valid Register No (${expectedPrefix}XXX)`);
   if (!phone) missing.push('Phone No');
   else if (!phoneValid) missing.push('valid 10-digit Phone No');
   if (selectedMissions.length === 0) missing.push('at least one Event');
-  if (launchpadNeedsTwo) missing.push('Teammate Name & Register No (required for Launchpad)');
-  else if (!p2RegValid) missing.push('valid Teammate Name & Register No (U05IS...)');
+  if (launchpadNeedsTwo) missing.push(`Teammate Name & Register No (U05IS24S0XXX / U05IS25S0XXX, required for Launchpad)`);
+  else if (!p2RegValid) missing.push('valid Teammate Name & Register No (U05IS24S0XXX / U05IS25S0XXX)');
 
   if (missing.length > 0) {
     regStatus.classList.add('error');
