@@ -1542,11 +1542,11 @@ export class LeonidaWorld {
       });
     };
 
-    // Load two distinct human models (male & female) and vary their heights & outfit tints
+    // Load two distinct sidewalk crowd models (human & xbot), keeping michelle.glb exclusive to Lucia!
     loader.load('/models/human.glb', (gltf) => {
       attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
     });
-    loader.load('/models/michelle.glb', (gltf) => {
+    loader.load('/models/xbot.glb', (gltf) => {
       attachPedestrianModel(gltf, [1, 3, 5, 7, 9, 11, 13], 0);
     });
   }
