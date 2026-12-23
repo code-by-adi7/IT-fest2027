@@ -863,6 +863,15 @@ export class LeonidaWorld {
     const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
 
+    // Shared geometries/materials for dense Miami Art-Deco storefronts, hedges & beach props
+    const hedgeGeo = new THREE.BoxGeometry(1.2, 0.85, 8.5);
+    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x164227, roughness: 0.9 });
+    const pastelColors = [0xff85c0, 0x7dd3fc, 0xfde68a, 0xc4b5fd, 0xfdba74];
+    const umbrellaPoleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 6);
+    const umbrellaTopGeo = new THREE.ConeGeometry(1.6, 0.65, 8);
+    const towerBaseGeo = new THREE.BoxGeometry(2.6, 2.2, 2.6);
+    const towerRoofGeo = new THREE.ConeGeometry(2.2, 1.1, 4);
+
     // Soft radial glow sprite texture for zero-cost realistic streetlight halos
     const glowCanvas = document.createElement('canvas');
     glowCanvas.width = 64;
@@ -949,6 +958,70 @@ export class LeonidaWorld {
           );
           crown.position.set(bldg.position.x, h + 1.1, bldg.position.z);
           this.scene.add(crown);
+        }
+
+        // Dense street-level Miami Art-Deco storefronts & hedges on left side
+        if (dir === -1 && i % 3 === 0) {
+          const pastel = pastelColors[i % pastelColors.length];
+          const sh = 5.5 + (i % 4) * 1.4;
+          const store = new THREE.Mesh(
+            new THREE.BoxGeometry(6.5, sh, 8.2),
+            new THREE.MeshStandardMaterial({ color: 0x1e1730, roughness: 0.6 })
+          );
+          store.position.copy(p).addScaledVector(right, -15.5);
+          store.position.y = sh / 2;
+          store.lookAt(p.clone().addScaledVector(tan, 5));
+
+          const neonTrim = new THREE.Mesh(
+            new THREE.BoxGeometry(6.6, 0.24, 8.3),
+            new THREE.MeshBasicMaterial({ color: pastel })
+          );
+          neonTrim.position.copy(store.position);
+          neonTrim.position.y = sh - 0.2;
+          neonTrim.rotation.copy(store.rotation);
+          this.scene.add(store, neonTrim);
+        }
+
+        // Tropical roadside hedges along outer sidewalk
+        if (i % 2 === 1) {
+          const hedge = new THREE.Mesh(hedgeGeo, hedgeMat);
+          hedge.position.copy(p).addScaledVector(right, dir * 10.1);
+          hedge.position.y = 0.42;
+          hedge.lookAt(p.clone().addScaledVector(right, dir * 10.1).add(tan));
+          this.scene.add(hedge);
+        }
+
+        // Beach umbrellas & lifeguard towers on the right ocean beach side
+        if (dir === 1 && i % 2 === 0) {
+          const umbColor = pastelColors[i % pastelColors.length];
+          const umb = new THREE.Group();
+          umb.position.copy(p).addScaledVector(right, 19 + (i % 3) * 3.2);
+          const uPole = new THREE.Mesh(umbrellaPoleGeo, poleMat);
+          uPole.position.y = 1.15;
+          const uTop = new THREE.Mesh(
+            umbrellaTopGeo,
+            new THREE.MeshStandardMaterial({ color: umbColor, roughness: 0.7 })
+          );
+          uTop.position.y = 2.25;
+          umb.add(uPole, uTop);
+          this.scene.add(umb);
+        }
+
+        if (dir === 1 && i % 12 === 0) {
+          const tower = new THREE.Group();
+          tower.position.copy(p).addScaledVector(right, 23);
+          const tBase = new THREE.Mesh(
+            towerBaseGeo,
+            new THREE.MeshStandardMaterial({ color: pastelColors[(i + 1) % pastelColors.length], roughness: 0.6 })
+          );
+          tBase.position.y = 2.1;
+          const tRoof = new THREE.Mesh(towerRoofGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }));
+          tRoof.position.y = 3.7;
+          tRoof.rotation.y = Math.PI / 4;
+          const tPost = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 2.2), poleMat);
+          tPost.position.y = 0.6;
+          tower.add(tPost, tBase, tRoof);
+          this.scene.add(tower);
         }
       });
     }
@@ -1260,7 +1333,7 @@ export class LeonidaWorld {
       this.taillights = [bL, bR];
 
       // Upgrade NPC cars to real 3D GLB models in varied colors too!
-      const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed];
+      const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed, 0xff2e93, 0x00f0ff, 0xf59e0b, 0x3b82f6, 0xec4899, 0x22c55e];
       this.npcCars.forEach((npc, idx) => {
         const clone = gltf.scene.clone(true);
         clone.scale.setScalar(0.95);
@@ -1309,16 +1382,22 @@ export class LeonidaWorld {
 
   private spawnNpcTraffic() {
     const npcFleet: { color: number; variant: 'mustang' | 'ferrari' | 'porsche' | 'bmw-m3' }[] = [
-      { color: 0xdc2626, variant: 'ferrari' },  // Rosso Corsa Ferrari
-      { color: 0x1d4ed8, variant: 'mustang' },  // Grabber Blue Mustang
-      { color: 0xfacc15, variant: 'ferrari' },  // Giallo Modena Ferrari
-      { color: 0xe2e8f0, variant: 'porsche' },  // Chalk White Porsche
-      { color: 0x111827, variant: 'mustang' },  // Dark Horse Mustang
-      { color: 0x10b981, variant: 'porsche' },  // Emerald Porsche
-      { color: 0xb91c1c, variant: 'mustang' },  // Race Red Mustang
-      { color: 0xf97316, variant: 'ferrari' },  // Sunset Orange Ferrari
-      { color: 0x64748b, variant: 'bmw-m3' },   // Brooklyn Grey M3
-      { color: 0x7c3aed, variant: 'mustang' },  // Mischievous Purple Mustang
+      { color: 0xdc2626, variant: 'ferrari' },
+      { color: 0x1d4ed8, variant: 'mustang' },
+      { color: 0xfacc15, variant: 'ferrari' },
+      { color: 0xe2e8f0, variant: 'porsche' },
+      { color: 0x111827, variant: 'mustang' },
+      { color: 0x10b981, variant: 'porsche' },
+      { color: 0xb91c1c, variant: 'mustang' },
+      { color: 0xf97316, variant: 'ferrari' },
+      { color: 0x64748b, variant: 'bmw-m3' },
+      { color: 0x7c3aed, variant: 'mustang' },
+      { color: 0xff2e93, variant: 'ferrari' },
+      { color: 0x00f0ff, variant: 'porsche' },
+      { color: 0xf59e0b, variant: 'mustang' },
+      { color: 0x3b82f6, variant: 'bmw-m3' },
+      { color: 0xec4899, variant: 'porsche' },
+      { color: 0x22c55e, variant: 'ferrari' },
     ];
 
     for (let i = 0; i < npcFleet.length; i++) {
