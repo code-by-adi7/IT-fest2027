@@ -20,7 +20,9 @@ interface NpcCar {
   group: THREE.Group;
   t: number;
   speed: number;
+  baseLane: number;
   laneOffset: number;
+  avoidLane: number | null;
 }
 
 interface NpcPedestrian {
@@ -441,7 +443,7 @@ export class LeonidaWorld {
 
     const texLoader = new THREE.TextureLoader();
 
-    // Real web grass terrain texture (bright & crisp)
+    // Real web grass terrain texture
     const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 65, 65);
     grassTex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(
@@ -475,16 +477,12 @@ export class LeonidaWorld {
     ocean.position.set(205, -0.04, -210);
     this.scene.add(ocean);
 
-    // Beach sand with PBR ripple bump
-    const sandPBR = this.createTerrainPBR('#735b4c', '#a88870', 6, 48);
+    // Real web photographic sand texture
+    const sandTex = this.configureTex(texLoader.load('/textures/sand.jpg'), 4, 42);
+    sandTex.colorSpace = THREE.SRGBColorSpace;
     const sand = new THREE.Mesh(
       new THREE.PlaneGeometry(26, 640),
-      new THREE.MeshStandardMaterial({
-        map: sandPBR.map,
-        bumpMap: sandPBR.bumpMap,
-        bumpScale: 0.14,
-        roughness: 0.95,
-      })
+      new THREE.MeshStandardMaterial({ map: sandTex, color: 0xe6c8a2, roughness: 0.94 })
     );
     sand.rotation.x = -Math.PI / 2;
     sand.position.set(29, -0.06, -210);
@@ -638,6 +636,9 @@ export class LeonidaWorld {
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x30303e, metalness: 0.85, roughness: 0.25 });
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe0b2 });
 
+    const texLoader = new THREE.TextureLoader();
+    const brickTex = this.configureTex(texLoader.load('/textures/brick.jpg'), 2, 4);
+    brickTex.colorSpace = THREE.SRGBColorSpace;
     const bldgCyan = this.createBuildingPBR('#00f0ff');
     const bldgPink = this.createBuildingPBR('#ff2e93');
 
@@ -686,14 +687,17 @@ export class LeonidaWorld {
         if (i % 2 === 0 && dir === -1) {
           const h = 20 + Math.random() * 40;
           const w = 7.5 + Math.random() * 8;
+          const useBrick = i % 4 === 0;
           const bTex = Math.random() > 0.5 ? bldgCyan : bldgPink;
           const bldg = new THREE.Mesh(
             new THREE.BoxGeometry(w, h, w),
-            new THREE.MeshStandardMaterial({
-              map: bTex.map,
-              roughnessMap: bTex.roughnessMap,
-              metalness: 0.5,
-            })
+            useBrick
+              ? new THREE.MeshStandardMaterial({ map: brickTex, color: 0x9b8888, roughness: 0.85 })
+              : new THREE.MeshStandardMaterial({
+                  map: bTex.map,
+                  roughnessMap: bTex.roughnessMap,
+                  metalness: 0.5,
+                })
           );
           bldg.position.copy(p).addScaledVector(right, -(24 + Math.random() * 24));
           bldg.position.y = h / 2 - 0.1;
@@ -1056,7 +1060,7 @@ export class LeonidaWorld {
       const t = 0.08 + (i / npcFleet.length) * 0.88;
 
       this.scene.add(built.root);
-      this.npcCars.push({ group: built.root, t, speed, laneOffset });
+      this.npcCars.push({ group: built.root, t, speed, baseLane: laneOffset, laneOffset, avoidLane: null });
     }
   }
 
@@ -1244,11 +1248,24 @@ export class LeonidaWorld {
     this.oceanMap.offset.y -= dt * 0.09;
     this.oceanBump.offset.y -= dt * 0.14;
 
-    // Update NPC Traffic Cars
+    // Update NPC Traffic Cars with latched player-avoidance (never ghost through player!)
     for (const npc of this.npcCars) {
       npc.t += npc.speed * dt;
       if (npc.t > 0.98) npc.t = 0.02;
       if (npc.t < 0.02) npc.t = 0.98;
+
+      const tDist = Math.abs(npc.t - this.currentT);
+      const lDist = Math.abs(npc.baseLane - this.laneOffset);
+      if (npc.avoidLane === null) {
+        if (tDist < 0.048 && lDist < 2.25) {
+          npc.avoidLane = this.laneOffset >= 0 ? -2.7 : 2.7;
+        }
+      } else if (tDist > 0.065 || lDist > 2.8) {
+        npc.avoidLane = null;
+      }
+
+      const targetNpcLane = npc.avoidLane !== null ? npc.avoidLane : npc.baseLane;
+      npc.laneOffset = THREE.MathUtils.lerp(npc.laneOffset, targetNpcLane, 0.08);
 
       const p = this.roadCurve.getPointAt(npc.t);
       const tan = this.roadCurve.getTangentAt(npc.t).normalize();
