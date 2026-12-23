@@ -70,6 +70,7 @@ export class LeonidaWorld {
   private activeStopId: string | null = 'hero';
   private focusSideYaw = 0;
   private reverseCamBlend = 0;
+  private finaleOrbitAngle = 0;
   private callbacks: WorldCallbacks;
   private clock = new THREE.Clock();
   private rafId = 0;
@@ -557,19 +558,14 @@ export class LeonidaWorld {
     plazaRing.position.y = 0.065;
     plaza.add(plazaRing);
 
-    // Painted parking stall lines right where the car parks (inside the plaza, past the gantry)
-    const stallMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
-    const stallGroup = new THREE.Group();
-    stallGroup.position.set(2.4, 0.065, -2.5);
-    stallGroup.rotation.y = -0.45;
-    const stallL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 5.2), stallMat);
-    stallL.position.set(-1.45, 0, 0);
-    const stallR = stallL.clone();
-    stallR.position.set(1.45, 0, 0);
-    const stallFront = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.02, 0.14), stallMat);
-    stallFront.position.set(0, 0, -2.6);
-    stallGroup.add(stallL, stallR, stallFront);
-    plaza.add(stallGroup);
+    // Glowing center spotlight disc in the plaza for the cinematic 360° finale showcase
+    const spotRing = new THREE.Mesh(
+      new THREE.RingGeometry(3.2, 3.6, 32),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide })
+    );
+    spotRing.rotation.x = -Math.PI / 2;
+    spotRing.position.set(0, 0.07, -1.5);
+    plaza.add(spotRing);
 
     // Overhead Finale Gantry Archway at the plaza entrance (z = +14, well before the parking stall)
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
@@ -961,10 +957,10 @@ export class LeonidaWorld {
             useBrick
               ? new THREE.MeshStandardMaterial({ map: brickTex, color: 0x9b8888, roughness: 0.85 })
               : new THREE.MeshStandardMaterial({
-                  map: bTex.map,
-                  roughnessMap: bTex.roughnessMap,
-                  metalness: 0.55,
-                })
+                map: bTex.map,
+                roughnessMap: bTex.roughnessMap,
+                metalness: 0.55,
+              })
           );
           bldg.position.copy(p).addScaledVector(right, -(24 + Math.random() * 24));
           bldg.position.y = h / 2 - 0.1;
@@ -1736,10 +1732,10 @@ export class LeonidaWorld {
     const desiredLane = isParkedAtEnd
       ? 2.4
       : isApproachingPlaza
-      ? 0.0
-      : this.overtakeTargetLane !== null
-      ? this.overtakeTargetLane
-      : this.baseLaneOffset;
+        ? 0.0
+        : this.overtakeTargetLane !== null
+          ? this.overtakeTargetLane
+          : this.baseLaneOffset;
     const overtakeRoll =
       this.overtakeTargetLane !== null ? (this.overtakeTargetLane < 0 ? 0.035 : -0.035) : 0;
 
@@ -1763,8 +1759,7 @@ export class LeonidaWorld {
 
     this.carGroup.position.copy(playerPos);
     this.carGroup.lookAt(laneNextPos);
-    const parkYaw = isParkedAtEnd ? -0.45 : 0;
-    this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI + parkYaw, 0.08);
+    this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI, 0.08);
     this.carBody.rotation.z = THREE.MathUtils.lerp(
       this.carBody.rotation.z,
       overtakeRoll - this.steerInput * 0.045,
@@ -1814,20 +1809,34 @@ export class LeonidaWorld {
     const dirSign = 1 - 2 * this.reverseCamBlend; // +1 forward (behind car), -1 reverse (in front looking at front)
 
     const isMobile = window.innerWidth < 768;
-    const camBack = isParkedAtEnd ? (isMobile ? 8.2 : 6.6) : isMobile ? 9.6 : 8.2;
-    const camHeight = isParkedAtEnd ? 2.4 : isMobile ? 3.8 : 3.1;
-    const parkSideCam = isParkedAtEnd ? -4.8 : 0;
+    let highwayCamPos: THREE.Vector3;
+    let highwayCamLook: THREE.Vector3;
 
-    const highwayCamPos = playerPos
-      .clone()
-      .addScaledVector(tangent, -camBack * dirSign)
-      .addScaledVector(right, -this.focusSideYaw * 7 + parkSideCam)
-      .add(new THREE.Vector3(0, camHeight, 0));
-    const highwayCamLook = playerPos
-      .clone()
-      .addScaledVector(tangent, (isParkedAtEnd ? 2.5 : 12) * dirSign)
-      .addScaledVector(right, this.focusSideYaw * 12 + (isParkedAtEnd ? 1.2 : 0))
-      .add(new THREE.Vector3(0, 1.35, 0));
+    if (isParkedAtEnd) {
+      // Cinematic 360° GTA-style showcase orbit around the car in the center of the plaza
+      this.finaleOrbitAngle += dt * 0.35;
+      const orbitRadius = isMobile ? 9.2 : 7.6;
+      highwayCamPos = new THREE.Vector3(
+        playerPos.x + Math.sin(this.finaleOrbitAngle) * orbitRadius,
+        isMobile ? 3.2 : 2.6,
+        playerPos.z + Math.cos(this.finaleOrbitAngle) * orbitRadius
+      );
+      highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
+    } else {
+      this.finaleOrbitAngle = 0;
+      const camBack = isMobile ? 9.6 : 8.2;
+      const camHeight = isMobile ? 3.8 : 3.1;
+      highwayCamPos = playerPos
+        .clone()
+        .addScaledVector(tangent, -camBack * dirSign)
+        .addScaledVector(right, -this.focusSideYaw * 7)
+        .add(new THREE.Vector3(0, camHeight, 0));
+      highwayCamLook = playerPos
+        .clone()
+        .addScaledVector(tangent, 12 * dirSign)
+        .addScaledVector(right, this.focusSideYaw * 12)
+        .add(new THREE.Vector3(0, 1.35, 0));
+    }
 
     // Dynamic speed FOV boost (50 -> 58) for cinematic sense of speed
     const targetFov = 50 + Math.min(8, (mph / 140) * 8);
