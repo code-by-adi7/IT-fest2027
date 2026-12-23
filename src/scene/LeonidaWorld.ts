@@ -93,10 +93,10 @@ export class LeonidaWorld {
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x28103a, 0.0046);
+    this.scene.fog = new THREE.FogExp2(0x3a1842, 0.0038);
 
     this.camera = new THREE.PerspectiveCamera(
-      55,
+      50,
       window.innerWidth / window.innerHeight,
       0.1,
       820
@@ -422,14 +422,16 @@ export class LeonidaWorld {
   }
 
   private buildSkyAndOcean() {
+    // Cinematic GTA 6 Golden-Hour Sky Shader with soft sunset clouds & atmospheric sun glow
     const skyGeo = new THREE.SphereGeometry(760, 32, 24);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x070312) },
-        midColor: { value: new THREE.Color(0x3d1152) },
-        horizonColor: { value: new THREE.Color(0xff6b57) },
+        topColor: { value: new THREE.Color(0x0b051d) },
+        midColor: { value: new THREE.Color(0x5b1b66) },
+        horizonColor: { value: new THREE.Color(0xff7e5f) },
+        sunDir: { value: new THREE.Vector3(0.03, 0.07, -1.0).normalize() },
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -443,23 +445,48 @@ export class LeonidaWorld {
         uniform vec3 topColor;
         uniform vec3 midColor;
         uniform vec3 horizonColor;
+        uniform vec3 sunDir;
         varying vec3 vWorldPos;
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
         void main() {
-          float h = normalize(vWorldPos).y;
-          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.22, max(h, 0.0)));
-          col = mix(col, topColor, smoothstep(0.2, 0.72, max(h, 0.0)));
+          vec3 dir = normalize(vWorldPos);
+          float h = max(dir.y, 0.0);
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.24, h));
+          col = mix(col, topColor, smoothstep(0.22, 0.72, h));
+
+          // Sun disc + atmospheric corona
+          float sunDot = max(dot(dir, sunDir), 0.0);
+          col += vec3(1.0, 0.68, 0.38) * pow(sunDot, 12.0) * 0.45;
+          col += vec3(1.0, 0.92, 0.75) * smoothstep(0.996, 0.9985, sunDot) * 1.1;
+
+          // Soft procedural sunset clouds
+          if (dir.y > 0.03) {
+            vec2 uv = dir.xz / (dir.y + 0.18) * 1.6;
+            float c = noise(uv * 2.2) * 0.6 + noise(uv * 4.8) * 0.4;
+            float cloudMask = smoothstep(0.52, 0.82, c) * smoothstep(0.03, 0.22, dir.y);
+            vec3 cloudCol = mix(vec3(0.35, 0.12, 0.42), vec3(1.0, 0.65, 0.45), pow(sunDot, 2.0) * 0.8 + 0.2);
+            col = mix(col, cloudCol, cloudMask * 0.55);
+          }
+
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
     this.scene.add(new THREE.Mesh(skyGeo, skyMat));
-
-    const sun = new THREE.Mesh(
-      new THREE.CircleGeometry(68, 48),
-      new THREE.MeshBasicMaterial({ color: 0xffb26b, fog: false })
-    );
-    sun.position.set(18, 46, -720);
-    this.scene.add(sun);
 
     const texLoader = new THREE.TextureLoader();
 
@@ -478,7 +505,7 @@ export class LeonidaWorld {
     ground.position.set(0, 0.0, -360);
     this.scene.add(ground);
 
-    // Ocean extended past horizon
+    // Ocean extended past horizon with crisp sunset reflection
     const oceanPBR = this.createOceanPBR();
     this.oceanMap = oceanPBR.map;
     this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 30, 56);
@@ -486,11 +513,12 @@ export class LeonidaWorld {
       new THREE.PlaneGeometry(660, 1400),
       new THREE.MeshStandardMaterial({
         map: this.oceanMap,
-        color: 0x2a80b9,
+        color: 0x2679b5,
         normalMap: this.oceanBump,
-        normalScale: new THREE.Vector2(1.4, 1.4),
-        roughness: 0.14,
-        metalness: 0.72,
+        normalScale: new THREE.Vector2(1.5, 1.5),
+        roughness: 0.08,
+        metalness: 0.9,
+        envMapIntensity: 1.45,
       })
     );
     ocean.rotation.x = -Math.PI / 2;
@@ -752,6 +780,25 @@ export class LeonidaWorld {
     const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
 
+    // Soft radial glow sprite texture for zero-cost realistic streetlight halos
+    const glowCanvas = document.createElement('canvas');
+    glowCanvas.width = 64;
+    glowCanvas.height = 64;
+    const gctx = glowCanvas.getContext('2d')!;
+    const gGrad = gctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    gGrad.addColorStop(0, 'rgba(255, 224, 165, 0.95)');
+    gGrad.addColorStop(0.4, 'rgba(255, 160, 100, 0.35)');
+    gGrad.addColorStop(1, 'rgba(255, 120, 80, 0)');
+    gctx.fillStyle = gGrad;
+    gctx.fillRect(0, 0, 64, 64);
+    const glowTex = new THREE.CanvasTexture(glowCanvas);
+    const haloMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
     for (let i = 2; i < 86; i++) {
       const t = i / 88;
       const p = this.roadCurve.getPointAt(t);
@@ -761,6 +808,8 @@ export class LeonidaWorld {
       [-1, 1].forEach((dir) => {
         const palm = new THREE.Group();
         palm.position.copy(p).addScaledVector(right, dir * (8.4 + Math.random() * 1.2));
+        const palmScale = 0.85 + Math.random() * 0.35;
+        palm.scale.setScalar(palmScale);
         const trunk = new THREE.Mesh(trunkGeo, trunkMat);
         trunk.position.y = 3.25;
         trunk.rotation.z = dir * -0.09;
@@ -784,12 +833,15 @@ export class LeonidaWorld {
           arm.position.set(-dir * 0.65, 5.35, 0);
           const bulb = new THREE.Mesh(bulbGeo, bulbMat);
           bulb.position.set(-dir * 1.2, 5.28, 0);
-          lamp.add(post, arm, bulb);
+          const halo = new THREE.Sprite(haloMat);
+          halo.position.set(-dir * 1.2, 5.15, 0);
+          halo.scale.set(3.2, 3.2, 1);
+          lamp.add(post, arm, bulb, halo);
           this.scene.add(lamp);
         }
 
         if (i % 2 === 0 && dir === -1) {
-          const h = 20 + Math.random() * 40;
+          const h = 20 + Math.random() * 42;
           const w = 7.5 + Math.random() * 8;
           const useBrick = i % 4 === 0;
           const bTex = Math.random() > 0.5 ? bldgCyan : bldgPink;
@@ -800,12 +852,20 @@ export class LeonidaWorld {
               : new THREE.MeshStandardMaterial({
                   map: bTex.map,
                   roughnessMap: bTex.roughnessMap,
-                  metalness: 0.5,
+                  metalness: 0.55,
                 })
           );
           bldg.position.copy(p).addScaledVector(right, -(24 + Math.random() * 24));
           bldg.position.y = h / 2 - 0.1;
           this.scene.add(bldg);
+
+          // Rooftop penthouse / neon crown for realistic skyline silhouette
+          const crown = new THREE.Mesh(
+            new THREE.BoxGeometry(w * 0.65, 2.4, w * 0.65),
+            poleMat
+          );
+          crown.position.set(bldg.position.x, h + 1.1, bldg.position.z);
+          this.scene.add(crown);
         }
       });
     }
@@ -1568,6 +1628,13 @@ export class LeonidaWorld {
       .addScaledVector(tangent, (isParkedAtEnd ? 4 : 12) * dirSign)
       .addScaledVector(right, this.focusSideYaw * 12)
       .add(new THREE.Vector3(0, 1.35, 0));
+
+    // Dynamic speed FOV boost (50 -> 58) for cinematic sense of speed
+    const targetFov = 50 + Math.min(8, (mph / 140) * 8);
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.08);
+      this.camera.updateProjectionMatrix();
+    }
 
     this.camera.position.lerp(highwayCamPos, 0.12);
     this.camera.lookAt(highwayCamLook);
