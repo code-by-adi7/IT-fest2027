@@ -1322,10 +1322,47 @@ body {
     height: 800vh;
   }
 
+  .top-hud {
+    padding: 0.55rem 0.75rem;
+    gap: 0.4rem;
+  }
+
+  .brand-pill {
+    padding: 0.36rem 0.6rem;
+  }
+
+  .brand-logo {
+    font-size: 1.12rem;
+  }
+
+  .radio-pill {
+    padding: 0.38rem 0.58rem;
+    font-size: 0.64rem;
+  }
+
+  .hud-cta {
+    font-size: 0.95rem;
+    padding: 0.42rem 0.8rem;
+  }
+
   .nav-pills,
   .minimap-box,
   .brand-sub {
     display: none;
+  }
+
+  .hero-title {
+    font-size: clamp(3.2rem, 15vw, 5.2rem);
+  }
+
+  .hero-actions {
+    gap: 0.55rem;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    font-size: 1.05rem;
+    padding: 0.6rem 1.25rem;
   }
 
   .mobile-drive-controls {
@@ -1336,11 +1373,11 @@ body {
   .event-console.side-right {
     left: 50%;
     right: auto;
-    top: 4.1rem;
+    top: 3.65rem;
     bottom: auto;
     transform: translate(-50%, -14px);
     width: 94vw;
-    padding: 0.6rem 0.8rem;
+    padding: 0.55rem 0.75rem;
     touch-action: pan-y;
   }
 
@@ -1349,21 +1386,47 @@ body {
   }
 
   .console-title {
-    font-size: 1.28rem;
+    font-size: 1.24rem;
   }
 
   .console-tagline {
-    font-size: 0.74rem;
-    margin: 0.1rem 0 0.35rem;
+    font-size: 0.72rem;
+    margin: 0.1rem 0 0.32rem;
   }
 
   /* Let touch swipes over the card body scroll the 3D road effortlessly */
   .console-body {
     max-height: none;
     overflow: visible;
-    font-size: 0.78rem;
-    margin-bottom: 0.5rem;
+    font-size: 0.76rem;
+    margin-bottom: 0.45rem;
     pointer-events: none;
+  }
+
+  .bottom-hud {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(0.7rem + env(safe-area-inset-bottom));
+  }
+
+  .speedo-box {
+    min-width: 98px;
+    padding: 0.4rem 0.6rem;
+  }
+
+  .speed-val {
+    font-size: 1.55rem;
+  }
+
+  .reg-tactical-panel {
+    padding: 1.15rem 1rem;
+    max-height: 90dvh;
+  }
+
+  /* 16px prevents iOS Safari auto-zoom when tapping form inputs */
+  .form-field input,
+  .form-field select {
+    font-size: 16px;
   }
 
   .event-console.collapsed .console-tagline,

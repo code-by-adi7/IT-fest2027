@@ -352,7 +352,8 @@ btnEnterLeonida.addEventListener('click', () => {
   clearInterval(tipTimer);
   audioUnlocked = true;
   radio.playEngineStart();
-  setTimeout(() => radio.start(), 850);
+  // Call start() synchronously in click handler so mobile browsers allow autoplay!
+  radio.start(850);
   if (document.documentElement.requestFullscreen) {
     document.documentElement.requestFullscreen().catch(() => { });
   }
