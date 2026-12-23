@@ -717,22 +717,22 @@ regForm.addEventListener('submit', async (e) => {
   const launchpadNeedsTwo =
     selectedMissions.includes('leonida-launchpad') && (!p2 || !/^U05IS[A-Z0-9]{4,}$/.test(p2RegNo));
 
-  if (
-    selectedMissions.length === 0 ||
-    !p1 ||
-    !regNoValid ||
-    !phoneValid ||
-    !p2RegValid ||
-    launchpadNeedsTwo
-  ) {
+  const missing: string[] = [];
+  if (!p1) missing.push('Name');
+  if (!regNo) missing.push('Register No');
+  else if (!regNoValid) missing.push('valid Register No (must start with U05IS)');
+  if (!phone) missing.push('Phone No');
+  else if (!phoneValid) missing.push('valid 10-digit Phone No');
+  if (selectedMissions.length === 0) missing.push('at least one Event');
+  if (launchpadNeedsTwo) missing.push('Teammate Name & Register No (required for Launchpad)');
+  else if (!p2RegValid) missing.push('valid Teammate Name & Register No (U05IS...)');
+
+  if (missing.length > 0) {
     regStatus.classList.add('error');
-    regStatus.textContent = launchpadNeedsTwo
-      ? `${REGISTER_TEXT.error} (Leonida Launchpad requires 2 participants with valid U05IS register numbers.)`
-      : !regNoValid
-      ? `${REGISTER_TEXT.error} (Register No must start with U05IS.)`
-      : !phoneValid
-      ? `${REGISTER_TEXT.error} (Enter a valid 10-digit phone number.)`
-      : REGISTER_TEXT.error;
+    regStatus.textContent =
+      !p1 && !regNo && !phone
+        ? 'Please fill in all required fields before submitting.'
+        : `Please fill in the missing details: ${missing.join(', ')}.`;
     return;
   }
 
