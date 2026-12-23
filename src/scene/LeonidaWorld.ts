@@ -1374,10 +1374,10 @@ export class LeonidaWorld {
     const box2 = new THREE.Box3().setFromObject(model);
     const center2 = new THREE.Vector3();
     box2.getCenter(center2);
-    // Seat tires flush onto the road/plaza surface
-    model.position.set(-center2.x, -box2.min.y + 0.01, -center2.z);
+    // Seat tires directly on the road surface (zero extra lift)
+    model.position.set(-center2.x, -box2.min.y, -center2.z);
 
-    // Grounded contact shadow under every GLB car so it never looks floating
+    // Grounded contact shadow flush with the road
     const shadow = new THREE.Mesh(
       new THREE.PlaneGeometry(2.65, 4.95),
       new THREE.MeshBasicMaterial({
@@ -1388,7 +1388,7 @@ export class LeonidaWorld {
       })
     );
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.075;
+    shadow.position.y = 0.022;
 
     wrapper.add(shadow, model);
     return wrapper;
@@ -1408,22 +1408,56 @@ export class LeonidaWorld {
     const loader = new GLTFLoader();
     loader.setDRACOLoader(draco);
 
-    // 1. Load 1975 Porsche 911 (930) Turbo as the Main Player Car
-    loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf) => {
-      const porsche = this.normalizeCarModel(gltf.scene, 4.45, true);
+    // 1. Load Ferrari as the Main Player Car (fast 1.68 MB, grounded tires & spinning wheels)
+    loader.load('/models/ferrari.glb', (gltf) => {
+      const model = gltf.scene;
+      model.scale.setScalar(0.95);
+
+      const playerPaint = new THREE.MeshStandardMaterial({
+        color: 0x162d59,
+        metalness: 0.9,
+        roughness: 0.14,
+      });
+
+      const realWheels: THREE.Mesh[] = [];
+      model.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const m = child as THREE.Mesh;
+          if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+            m.material = playerPaint;
+          }
+          if (m.name.startsWith('wheel_')) {
+            realWheels.push(m);
+          }
+        }
+      });
+
+      const shadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 4.8),
+        new THREE.MeshBasicMaterial({
+          map: this.createContactShadowTexture(),
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+        })
+      );
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.022;
 
       this.carBody.clear();
-      this.carBody.add(porsche);
-      this.allWheels = [];
+      this.carBody.add(shadow, model);
+      this.allWheels = realWheels;
       this.frontWheels = [];
       this.taillights = [];
 
-      // Pre-compile scene shaders while loading screen is up to avoid 1-2s pop-in
       this.renderer.compile(this.scene, this.camera);
       this.callbacks.onCarReady?.();
+
+      ferrariScene = gltf.scene;
+      applyNpcAndShowCars();
     });
 
-    // 2. Load Lamborghini Reventon, De Tomaso P900 & Ferrari for NPC Traffic + Plaza Show Cars
+    // 2. Load Lamborghini Reventon & De Tomaso P900 for NPC Traffic + Plaza Show Cars
     let lamboScene: THREE.Group | null = null;
     let p900Scene: THREE.Group | null = null;
     let ferrariScene: THREE.Group | null = null;
@@ -1491,11 +1525,6 @@ export class LeonidaWorld {
 
     loader.load('/models/2023_de_tomaso_p900.glb', (gltf) => {
       p900Scene = gltf.scene;
-      applyNpcAndShowCars();
-    });
-
-    loader.load('/models/ferrari.glb', (gltf) => {
-      ferrariScene = gltf.scene;
       applyNpcAndShowCars();
     });
   }
