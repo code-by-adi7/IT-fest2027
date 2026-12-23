@@ -254,11 +254,6 @@ app.innerHTML = `
           </div>
         </div>
 
-        <label class="checkbox-row">
-          <input type="checkbox" id="reg-agree" />
-          <span>${REGISTER_TEXT.checkbox}</span>
-        </label>
-
         <div class="form-status" id="reg-status"></div>
 
         <button type="submit" class="btn-angled-submit">${REGISTER_TEXT.button}</button>
@@ -708,7 +703,6 @@ regForm.addEventListener('submit', async (e) => {
   const p2RegNo = hasTeammateCheck.checked
     ? (document.getElementById('reg-p2-regno') as HTMLInputElement).value.trim().toUpperCase()
     : '';
-  const agreed = (document.getElementById('reg-agree') as HTMLInputElement).checked;
 
   const regNoValid = /^U05IS[A-Z0-9]{4,}$/.test(regNo);
   const p2RegValid = !hasTeammateCheck.checked || (!p2 && !p2RegNo) || (!!p2 && /^U05IS[A-Z0-9]{4,}$/.test(p2RegNo));
@@ -720,7 +714,6 @@ regForm.addEventListener('submit', async (e) => {
     !p1 ||
     !regNoValid ||
     !p2RegValid ||
-    !agreed ||
     launchpadNeedsTwo
   ) {
     regStatus.classList.add('error');
@@ -745,7 +738,7 @@ regForm.addEventListener('submit', async (e) => {
       year: parseInt(year, 10),
       teammate_name: p2 || null,
       teammate_reg_no: p2RegNo || null,
-      agreed_rules: agreed,
+      agreed_rules: true,
     }));
 
     const { error } = await supabase.from('registrations').insert(rows);
