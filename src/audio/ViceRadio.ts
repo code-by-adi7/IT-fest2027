@@ -76,6 +76,64 @@ export class ViceRadio {
     this.engineOsc2.start();
   }
 
+  public playEngineStart() {
+    this.ensureContext();
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Starter motor crank pulses (0.0s - 0.35s)
+    for (let i = 0; i < 3; i++) {
+      const t = now + i * 0.11;
+      const crank = this.ctx.createOscillator();
+      const cGain = this.ctx.createGain();
+      crank.type = 'sawtooth';
+      crank.frequency.setValueAtTime(95, t);
+      crank.frequency.linearRampToValueAtTime(125, t + 0.08);
+      cGain.gain.setValueAtTime(0.18, t);
+      cGain.gain.exponentialRampToValueAtTime(0.01, t + 0.09);
+      crank.connect(cGain);
+      cGain.connect(this.masterGain);
+      crank.start(t);
+      crank.stop(t + 0.1);
+    }
+
+    // 2. Engine catch + aggressive sports car rev (0.34s - 1.45s)
+    const revOsc1 = this.ctx.createOscillator();
+    const revOsc2 = this.ctx.createOscillator();
+    const revFilter = this.ctx.createBiquadFilter();
+    const revGain = this.ctx.createGain();
+
+    revOsc1.type = 'sawtooth';
+    revOsc2.type = 'triangle';
+    const catchTime = now + 0.34;
+    revOsc1.frequency.setValueAtTime(55, catchTime);
+    revOsc1.frequency.exponentialRampToValueAtTime(215, catchTime + 0.28);
+    revOsc1.frequency.exponentialRampToValueAtTime(62, catchTime + 1.05);
+
+    revOsc2.frequency.setValueAtTime(27.5, catchTime);
+    revOsc2.frequency.exponentialRampToValueAtTime(107.5, catchTime + 0.28);
+    revOsc2.frequency.exponentialRampToValueAtTime(31, catchTime + 1.05);
+
+    revFilter.type = 'lowpass';
+    revFilter.frequency.setValueAtTime(220, catchTime);
+    revFilter.frequency.exponentialRampToValueAtTime(1150, catchTime + 0.28);
+    revFilter.frequency.exponentialRampToValueAtTime(220, catchTime + 1.05);
+
+    revGain.gain.setValueAtTime(0.01, catchTime);
+    revGain.gain.linearRampToValueAtTime(0.38, catchTime + 0.18);
+    revGain.gain.exponentialRampToValueAtTime(0.001, catchTime + 1.15);
+
+    revOsc1.connect(revFilter);
+    revOsc2.connect(revFilter);
+    revFilter.connect(revGain);
+    revGain.connect(this.masterGain);
+
+    revOsc1.start(catchTime);
+    revOsc2.start(catchTime);
+    revOsc1.stop(catchTime + 1.18);
+    revOsc2.stop(catchTime + 1.18);
+  }
+
   public updateEngine(mph: number, isDecelerating: boolean) {
     if (!this.ctx || !this.engineOsc1 || !this.engineOsc2 || !this.engineFilter || !this.engineGain) {
       return;

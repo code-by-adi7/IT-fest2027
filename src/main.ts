@@ -23,27 +23,47 @@ app.innerHTML = `
 
   <!-- GTA 6 Loading Screen -->
   <div id="loading-screen">
+    <div class="loading-palm-bg"></div>
     <div class="loading-top">
-      <span>SHREE DEVI COLLEGE OF INFORMATION SCIENCE</span>
-      <span>LEONIDA BUILD // 26-27</span>
+      <span class="loading-college">SHREE DEVI COLLEGE OF INFORMATION SCIENCE</span>
+      <span class="loading-build">LEONIDA // EDITION 26-27</span>
     </div>
-    <div class="loading-center">
-      <div class="loading-badge">ANNUAL TECHNICAL FEST</div>
-      <h1 class="loading-title">${HERO_DATA.title}</h1>
-      <p class="loading-subtitle">${HERO_DATA.subtitle}</p>
-      <div id="enter-wrap" style="margin-top:1.5rem; display:none;">
-        <button class="btn-primary" id="btn-enter-leonida" style="font-size:1.35rem; padding:0.85rem 2.2rem; box-shadow: 0 0 28px rgba(255,46,147,0.6);">
-          ENTER LEONIDA (FULLSCREEN)
-        </button>
+
+    <div class="loading-stage">
+      <div class="loading-left">
+        <div class="loading-badge">GRAND TECHNICAL FEST</div>
+        <h1 class="loading-title">TECHFIESTA<span>26-27</span></h1>
+        <p class="loading-subtitle">${HERO_DATA.subtitle}</p>
+        <div id="enter-wrap" class="enter-wrap" style="display:none;">
+          <button class="btn-enter-gta" id="btn-enter-leonida">
+            <span class="btn-enter-dot"></span>
+            START ENGINE &amp; ENTER LEONIDA
+          </button>
+          <div class="enter-hint">Opens Fullscreen • Starts Engine &amp; Vice FM</div>
+        </div>
+      </div>
+
+      <div class="loading-art-card">
+        <div class="art-card-header">LEONIDA DOSSIER</div>
+        <div class="art-card-title">3 FLAGSHIP MISSIONS</div>
+        <ul class="art-card-list">
+          <li><span>01</span> Web Designing — Fix it. Build it. Present it.</li>
+          <li><span>02</span> Leonida Launchpad — Pitch it. Sell it. Win Leonida.</li>
+          <li><span>03</span> CTF Cyber — Hack the city. Find the flags.</li>
+        </ul>
       </div>
     </div>
+
     <div class="loading-bottom">
-      <div class="loading-tip" id="loading-tip">${LOADING_TIPS[0]}</div>
+      <div class="loading-tip-row">
+        <span class="tip-pill">TIP</span>
+        <span class="loading-tip" id="loading-tip">${LOADING_TIPS[0].replace('Tip: ', '')}</span>
+      </div>
       <div class="loading-bar-wrap">
         <div class="loading-bar-fill" id="loading-bar"></div>
       </div>
       <div class="loading-status-row">
-        <span>LOADING LEONIDA HIGHWAY...</span>
+        <span id="loading-status-text">INITIALIZING LEONIDA HIGHWAY...</span>
         <span id="loading-pct">0%</span>
       </div>
     </div>
@@ -252,10 +272,11 @@ const btnEnterLeonida = document.getElementById('btn-enter-leonida')!;
 let tipIdx = 0;
 const tipTimer = setInterval(() => {
   tipIdx = (tipIdx + 1) % LOADING_TIPS.length;
-  loadingTip.textContent = LOADING_TIPS[tipIdx];
-}, 850);
+  loadingTip.textContent = LOADING_TIPS[tipIdx].replace('Tip: ', '');
+}, 1100);
 
 let loadPct = 0;
+const statusText = document.getElementById('loading-status-text')!;
 const loadTimer = setInterval(() => {
   loadPct = Math.min(100, loadPct + 18);
   loadingBar.style.width = `${loadPct}%`;
@@ -263,13 +284,15 @@ const loadTimer = setInterval(() => {
   if (loadPct >= 100) {
     clearInterval(loadTimer);
     clearInterval(tipTimer);
+    statusText.textContent = 'READY TO DRIVE';
     enterWrap.style.display = 'block';
   }
 }, 110);
 
 btnEnterLeonida.addEventListener('click', () => {
   audioUnlocked = true;
-  radio.start();
+  radio.playEngineStart();
+  setTimeout(() => radio.start(), 650);
   if (document.documentElement.requestFullscreen) {
     document.documentElement.requestFullscreen().catch(() => {});
   }
