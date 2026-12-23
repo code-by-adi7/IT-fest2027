@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { EVENTS, ROAD_STOPS, RoadStop } from '../data/festData';
 
 export interface WorldCallbacks {
@@ -28,14 +29,10 @@ interface NpcCar {
 
 interface NpcPedestrian {
   group: THREE.Group;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
+  mixer?: THREE.AnimationMixer;
   baseT: number;
   sideOffset: number;
   walkSpeed: number;
-  phase: number;
 }
 
 export class LeonidaWorld {
@@ -1174,52 +1171,40 @@ export class LeonidaWorld {
   }
 
   private spawnNpcPedestrians() {
-    const shirtColors = [0xff2e93, 0x00f0ff, 0xfbbf24, 0xffffff, 0xa855f7, 0xf97316];
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99b78, roughness: 0.7 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
-
-    for (let i = 0; i < 24; i++) {
+    const count = 14;
+    for (let i = 0; i < count; i++) {
       const group = new THREE.Group();
-      const shirtMat = new THREE.MeshStandardMaterial({
-        color: shirtColors[i % shirtColors.length],
-        roughness: 0.65,
-      });
-
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.24), shirtMat);
-      torso.position.y = 1.08;
-      torso.castShadow = true;
-
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), skinMat);
-      head.position.y = 1.52;
-
-      const legGeo = new THREE.BoxGeometry(0.15, 0.58, 0.16);
-      const leftLeg = new THREE.Mesh(legGeo, pantsMat);
-      leftLeg.position.set(-0.11, 0.45, 0);
-      const rightLeg = new THREE.Mesh(legGeo, pantsMat);
-      rightLeg.position.set(0.11, 0.45, 0);
-
-      const armGeo = new THREE.BoxGeometry(0.12, 0.48, 0.12);
-      const leftArm = new THREE.Mesh(armGeo, skinMat);
-      leftArm.position.set(-0.29, 1.05, 0);
-      const rightArm = new THREE.Mesh(armGeo, skinMat);
-      rightArm.position.set(0.29, 1.05, 0);
-
-      group.add(torso, head, leftLeg, rightLeg, leftArm, rightArm);
       this.scene.add(group);
-
       const sideSign = i % 2 === 0 ? -1 : 1;
       this.pedestrians.push({
         group,
-        leftLeg,
-        rightLeg,
-        leftArm,
-        rightArm,
-        baseT: 0.05 + (i / 24) * 0.9,
+        baseT: 0.06 + (i / count) * 0.88,
         sideOffset: sideSign * (7.1 + (i % 3) * 0.55),
-        walkSpeed: (i % 2 === 0 ? 1 : -1) * (0.002 + Math.random() * 0.0015),
-        phase: Math.random() * Math.PI * 2,
+        walkSpeed: (i % 2 === 0 ? 1 : -1) * (0.0018 + Math.random() * 0.0012),
       });
     }
+
+    // Load single lightweight rigged human GLB with realistic PBR textures & Walk animation
+    const loader = new GLTFLoader();
+    loader.load('/models/human.glb', (gltf) => {
+      const walkClip =
+        gltf.animations.find((a) => a.name.toLowerCase().includes('walk')) || gltf.animations[0];
+
+      this.pedestrians.forEach((ped, idx) => {
+        const clone = SkeletonUtils.clone(gltf.scene);
+        clone.scale.setScalar(1.05);
+        clone.rotation.y = Math.PI;
+        ped.group.add(clone);
+
+        if (walkClip) {
+          const mixer = new THREE.AnimationMixer(clone);
+          const action = mixer.clipAction(walkClip);
+          action.play();
+          mixer.update(idx * 0.35);
+          ped.mixer = mixer;
+        }
+      });
+    });
   }
 
   private createSignTexture(title: string, subtitle: string, accent: string): THREE.CanvasTexture {
@@ -1391,7 +1376,7 @@ export class LeonidaWorld {
       npc.group.lookAt(pos.clone().addScaledVector(tan, lookDir * 5));
     }
 
-    // Update NPC Pedestrians
+    // Update Realistic Animated Human Pedestrians
     for (const ped of this.pedestrians) {
       ped.baseT += ped.walkSpeed * dt;
       if (ped.baseT > 0.97) ped.baseT = 0.03;
@@ -1401,17 +1386,12 @@ export class LeonidaWorld {
       const tan = this.roadCurve.getTangentAt(ped.baseT).normalize();
       const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
       const pos = p.clone().addScaledVector(right, ped.sideOffset);
-      pos.y = 0.14;
+      pos.y = 0.16;
       ped.group.position.copy(pos);
 
       const walkDir = ped.walkSpeed >= 0 ? 1 : -1;
       ped.group.lookAt(pos.clone().addScaledVector(tan, walkDir * 3));
-
-      const swing = Math.sin(elapsed * 6.5 + ped.phase) * 0.45;
-      ped.leftLeg.rotation.x = swing;
-      ped.rightLeg.rotation.x = -swing;
-      ped.leftArm.rotation.x = -swing * 0.7;
-      ped.rightArm.rotation.x = swing * 0.7;
+      ped.mixer?.update(dt);
     }
 
     // Player Car movement & smooth NPC Overtake Logic
