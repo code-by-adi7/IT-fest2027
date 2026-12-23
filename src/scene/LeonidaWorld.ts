@@ -558,14 +558,15 @@ export class LeonidaWorld {
     plazaRing.position.y = 0.065;
     plaza.add(plazaRing);
 
-    // Glowing center spotlight disc in the plaza for the cinematic 360° finale showcase
+    // Glowing center spotlight disc placed directly at the car's final stopping point
+    const finalCarPt = this.roadCurve.getPointAt(this.PLAYER_MAX_T);
     const spotRing = new THREE.Mesh(
       new THREE.RingGeometry(3.2, 3.6, 32),
       new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide })
     );
     spotRing.rotation.x = -Math.PI / 2;
-    spotRing.position.set(0, 0.07, -1.5);
-    plaza.add(spotRing);
+    spotRing.position.set(finalCarPt.x, 0.07, finalCarPt.z);
+    this.scene.add(spotRing);
 
     // Overhead Finale Gantry Archway at the plaza entrance (z = +14, well before the parking stall)
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
