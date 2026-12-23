@@ -37,6 +37,7 @@ create table public.registrations (
   participant_name text not null,
   register_no text not null,
   year int not null check (year in (1, 2, 3)),
+  phone text not null,
   teammate_name text,
   teammate_reg_no text,
   agreed_rules boolean not null default false,

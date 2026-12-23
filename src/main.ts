@@ -214,13 +214,19 @@ app.innerHTML = `
           </div>
         </div>
 
-        <div class="form-field">
-          <label for="reg-year">YEAR</label>
-          <select id="reg-year" required>
-            <option value="1">1st Year</option>
-            <option value="2">2nd Year</option>
-            <option value="3">3rd Year</option>
-          </select>
+        <div class="form-row">
+          <div class="form-field">
+            <label for="reg-year">YEAR</label>
+            <select id="reg-year" required>
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="reg-phone">PHONE NO</label>
+            <input id="reg-phone" type="tel" placeholder="10-digit mobile number" required />
+          </div>
         </div>
 
         <div class="teammate-box">
@@ -697,6 +703,7 @@ regForm.addEventListener('submit', async (e) => {
   const p1 = (document.getElementById('reg-p1') as HTMLInputElement).value.trim();
   const regNo = (document.getElementById('reg-regno') as HTMLInputElement).value.trim().toUpperCase();
   const year = (document.getElementById('reg-year') as HTMLSelectElement).value;
+  const phone = (document.getElementById('reg-phone') as HTMLInputElement).value.replace(/\D/g, '');
   const p2 = hasTeammateCheck.checked
     ? (document.getElementById('reg-p2') as HTMLInputElement).value.trim()
     : '';
@@ -705,6 +712,7 @@ regForm.addEventListener('submit', async (e) => {
     : '';
 
   const regNoValid = /^U05IS[A-Z0-9]{4,}$/.test(regNo);
+  const phoneValid = /^\d{10}$/.test(phone);
   const p2RegValid = !hasTeammateCheck.checked || (!p2 && !p2RegNo) || (!!p2 && /^U05IS[A-Z0-9]{4,}$/.test(p2RegNo));
   const launchpadNeedsTwo =
     selectedMissions.includes('leonida-launchpad') && (!p2 || !/^U05IS[A-Z0-9]{4,}$/.test(p2RegNo));
@@ -713,6 +721,7 @@ regForm.addEventListener('submit', async (e) => {
     selectedMissions.length === 0 ||
     !p1 ||
     !regNoValid ||
+    !phoneValid ||
     !p2RegValid ||
     launchpadNeedsTwo
   ) {
@@ -721,6 +730,8 @@ regForm.addEventListener('submit', async (e) => {
       ? `${REGISTER_TEXT.error} (Leonida Launchpad requires 2 participants with valid U05IS register numbers.)`
       : !regNoValid
       ? `${REGISTER_TEXT.error} (Register No must start with U05IS.)`
+      : !phoneValid
+      ? `${REGISTER_TEXT.error} (Enter a valid 10-digit phone number.)`
       : REGISTER_TEXT.error;
     return;
   }
@@ -736,6 +747,7 @@ regForm.addEventListener('submit', async (e) => {
       participant_name: p1,
       register_no: regNo,
       year: parseInt(year, 10),
+      phone,
       teammate_name: p2 || null,
       teammate_reg_no: p2RegNo || null,
       agreed_rules: true,
