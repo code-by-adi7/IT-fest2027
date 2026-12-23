@@ -1,8 +1,8 @@
 import { supabase } from './lib/supabase';
 
 const COLUMNS = [
-  'registration_code', 'event_id', 'team_name', 'college_name',
-  'participant_1', 'participant_2', 'email', 'phone', 'created_at',
+  'registration_code', 'event_id', 'participant_name', 'register_no','phone',
+  'year', 'teammate_name', 'teammate_reg_no', 'created_at',
 ] as const;
 type Row = Record<(typeof COLUMNS)[number], string | null>;
 
