@@ -11,86 +11,17 @@ export class ViceRadio {
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private isPlaying = false;
-  private useYouTube = true;
-  private ytPlayer: {
-    playVideo: () => void;
-    pauseVideo: () => void;
-    setVolume: (v: number) => void;
-    seekTo: (seconds: number, allowSeekAhead: boolean) => void;
-  } | null = null;
-  private ytReady = false;
-  private step = 0;
-  private timerId: number | null = null;
+  private bgAudio: HTMLAudioElement | null = null;
   private onStateChange?: (playing: boolean) => void;
-
-  // Driving GTA 6-style A - E - F#m - D progression (Hz)
-  private readonly bassProg = [110.0, 82.41, 92.5, 73.42];
-  private readonly padChords = [
-    [220.0, 277.18, 329.63], // A major
-    [164.81, 207.65, 246.94], // E major
-    [185.0, 220.0, 277.18], // F#m
-    [146.83, 185.0, 220.0], // D major
-  ];
-  private readonly leadHook = [
-    440, 0, 554.37, 659.25, 554.37, 0, 440, 329.63,
-    493.88, 0, 440, 329.63, 293.66, 0, 329.63, 440,
-  ];
 
   constructor(onStateChange?: (playing: boolean) => void) {
     this.onStateChange = onStateChange;
-    this.initYouTubePlayer();
-  }
-
-  private initYouTubePlayer() {
-    if (typeof window === 'undefined') return;
-    const container = document.createElement('div');
-    container.id = 'yt-bg-music';
-    // Keep 2x2 inside viewport so Chrome never throttles audio playback
-    container.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0.01;pointer-events:none;right:0;bottom:0;z-index:0;';
-    document.body.appendChild(container);
-
-    const w = window as unknown as {
-      YT?: { Player: new (id: string, opts: Record<string, unknown>) => unknown };
-      onYouTubeIframeAPIReady?: () => void;
-    };
-
-    const createPlayer = () => {
-      if (!w.YT?.Player) return;
-      this.ytPlayer = new w.YT.Player('yt-bg-music', {
-        videoId: '1CC4ucdhM5c',
-        playerVars: {
-          autoplay: 0,
-          controls: 0,
-          start: 52,
-          loop: 1,
-          playlist: '1CC4ucdhM5c',
-          playsinline: 1,
-        },
-        events: {
-          onReady: () => {
-            this.ytReady = true;
-            // Keep background music subtle (16/100) so car engine sound stays louder
-            this.ytPlayer?.setVolume(16);
-            if (this.isPlaying && this.useYouTube) {
-              this.ytPlayer?.seekTo(52, true);
-              this.ytPlayer?.playVideo();
-            }
-          },
-          onError: () => {
-            this.useYouTube = false;
-            if (this.isPlaying) this.startSynthLoop();
-          },
-        },
-      }) as typeof this.ytPlayer;
-    };
-
-    if (w.YT?.Player) {
-      createPlayer();
-    } else {
-      w.onYouTubeIframeAPIReady = createPlayer;
-      const tag = document.createElement('script');
-      tag.src = 'https://www.youtube.com/iframe_api';
-      document.head.appendChild(tag);
+    if (typeof window !== 'undefined') {
+      this.bgAudio = new Audio('/audio/flower-in-a-hurricane.mp3');
+      this.bgAudio.loop = true;
+      // Keep background music subtle (0.22) so car engine sound stays louder
+      this.bgAudio.volume = 0.22;
+      this.bgAudio.preload = 'auto';
     }
   }
 
@@ -240,51 +171,12 @@ export class ViceRadio {
     this.ensureContext();
     this.isPlaying = true;
     this.onStateChange?.(true);
-
-    if (this.useYouTube && this.ytPlayer && this.ytReady) {
-      this.ytPlayer.playVideo();
-      return;
-    }
-    if (!this.useYouTube) {
-      this.startSynthLoop();
-    }
-  }
-
-  private startSynthLoop() {
-    if (this.timerId !== null) return;
-    const stepMs = 128; // ~117 BPM driving highway pulse
-    this.timerId = window.setInterval(() => {
-      if (!this.ctx || !this.masterGain || !this.isPlaying) return;
-      const now = this.ctx.currentTime;
-      const chordIdx = Math.floor(this.step / 16) % this.bassProg.length;
-
-      if (this.step % 2 === 0) {
-        this.playBass(this.bassProg[chordIdx], now, 0.2);
-      }
-      if (this.step % 16 === 0) {
-        this.padChords[chordIdx].forEach((freq) => this.playPad(freq, now, 1.9));
-      }
-      const leadFreq = this.leadHook[this.step % this.leadHook.length];
-      if (leadFreq > 0 && this.step % 2 === 0) {
-        this.playLead(leadFreq, now, 0.22);
-      }
-      if (this.step % 4 === 0) {
-        this.playKick(now);
-      }
-      if (this.step % 8 === 4) {
-        this.playSnare(now);
-      }
-      this.step = (this.step + 1) % 64;
-    }, stepMs);
+    this.bgAudio?.play().catch(() => {});
   }
 
   public stop() {
     this.isPlaying = false;
-    this.ytPlayer?.pauseVideo();
-    if (this.timerId !== null) {
-      clearInterval(this.timerId);
-      this.timerId = null;
-    }
+    this.bgAudio?.pause();
     this.onStateChange?.(false);
   }
 
