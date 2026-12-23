@@ -47,6 +47,7 @@ export class LeonidaWorld {
   private taillights: THREE.Mesh[] = [];
   private landmarks: Landmark[] = [];
   private npcCars: NpcCar[] = [];
+  private plazaShowCars: THREE.Group[] = [];
   private pedestrians: NpcPedestrian[] = [];
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
@@ -580,14 +581,96 @@ export class LeonidaWorld {
     );
     neonBar.position.set(0, 7.5, 11);
 
-    // Seawall / overlook barrier at the far end of the plaza
+    // Seawall / overlook barrier with neon rail at the far end of the plaza
     const wall = new THREE.Mesh(
-      new THREE.BoxGeometry(24, 1.1, 0.8),
+      new THREE.BoxGeometry(28, 1.1, 0.8),
       new THREE.MeshStandardMaterial({ color: 0x332c44, roughness: 0.8 })
     );
-    wall.position.set(0, 0.55, -15.5);
+    wall.position.set(0, 0.55, -16.5);
+    const wallNeon = new THREE.Mesh(
+      new THREE.BoxGeometry(28.2, 0.14, 0.9),
+      new THREE.MeshBasicMaterial({ color: 0xff2e93 })
+    );
+    wallNeon.position.set(0, 1.15, -16.5);
 
-    plaza.add(gL, gR, gTop, neonBar, wall);
+    // Gantry overhead sign banner
+    const gSignTex = this.createSignTexture('TECHFIESTA 26-27', 'LEONIDA WATERFRONT FINALE', '#00f0ff');
+    const gSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(14.5, 2.8),
+      new THREE.MeshBasicMaterial({ map: gSignTex, side: THREE.DoubleSide })
+    );
+    gSign.position.set(0, 8.2, 10.4);
+
+    // Check-in / Stage Booth on the left side of the plaza
+    const booth = new THREE.Group();
+    booth.position.set(-10.5, 0, -4.5);
+    booth.rotation.y = 0.45;
+    const boothBase = new THREE.Mesh(
+      new THREE.BoxGeometry(6.5, 3.6, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0x1a122b, metalness: 0.5, roughness: 0.4 })
+    );
+    boothBase.position.y = 1.8;
+    const boothScreenTex = this.createSignTexture('JOIN THE HEIST', 'REGISTRATION DESK • FREE ENTRY', '#ff2e93');
+    const boothScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.8, 2.6),
+      new THREE.MeshBasicMaterial({ map: boothScreenTex })
+    );
+    boothScreen.position.set(0, 2.0, 1.62);
+    booth.add(boothBase, boothScreen);
+
+    // Ring the plaza with palm trees & glowing bollards
+    const pTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2720, roughness: 0.9 });
+    const pLeafMat = new THREE.MeshStandardMaterial({ color: 0x1d4a32, roughness: 0.58 });
+    const pTrunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 6.2, 6);
+    const pFrondGeo = new THREE.ConeGeometry(0.6, 3.0, 4);
+    const bollardGeo = new THREE.CylinderGeometry(0.14, 0.16, 1.0, 8);
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0x1f1930, roughness: 0.4 });
+    const bollardCapMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+
+    for (let a = 0; a < 8; a++) {
+      const ang = (a / 8) * Math.PI * 2;
+      if (Math.cos(ang) > -0.2 && Math.sin(ang) > 0.45) continue; // Keep entrance open
+      const px = Math.cos(ang) * 15.8;
+      const pz = Math.sin(ang) * 15.8;
+
+      const bollard = new THREE.Mesh(bollardGeo, bollardMat);
+      bollard.position.set(px, 0.5, pz);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.26), bollardCapMat);
+      cap.position.set(px, 1.05, pz);
+      plaza.add(bollard, cap);
+
+      if (a % 2 === 0) {
+        const palm = new THREE.Group();
+        palm.position.set(px * 1.12, 0, pz * 1.12);
+        const tr = new THREE.Mesh(pTrunkGeo, pTrunkMat);
+        tr.position.y = 3.1;
+        palm.add(tr);
+        for (let f = 0; f < 5; f++) {
+          const fr = new THREE.Mesh(pFrondGeo, pLeafMat);
+          fr.position.set(0, 6.0, 0);
+          fr.rotation.z = Math.PI / 2.4;
+          fr.rotation.y = (f / 5) * Math.PI * 2;
+          palm.add(fr);
+        }
+        plaza.add(palm);
+      }
+    }
+
+    // Create 3 show-car slots in the plaza (populated with ferrari.glb once loaded)
+    const showCarPositions: [number, number, number][] = [
+      [-6.5, -10.5, 0.55],
+      [7.8, -9.8, -0.65],
+      [-11.2, 2.2, 1.15],
+    ];
+    showCarPositions.forEach(([sx, sz, srot]) => {
+      const slot = new THREE.Group();
+      slot.position.set(sx, 0.05, sz);
+      slot.rotation.y = srot;
+      plaza.add(slot);
+      this.plazaShowCars.push(slot);
+    });
+
+    plaza.add(gL, gR, gTop, neonBar, gSign, wall, wallNeon, booth);
     this.scene.add(plaza);
   }
 
@@ -1197,6 +1280,27 @@ export class LeonidaWorld {
         // ferrari.glb already faces -Z just like createCarMesh, so keep rotation.y = 0
         npc.group.clear();
         npc.group.add(clone);
+      });
+
+      // Populate finale plaza show cars (car meet!)
+      const showColors = [0xff2e93, 0x00f0ff, 0xffb800];
+      this.plazaShowCars.forEach((slot, idx) => {
+        const showClone = gltf.scene.clone(true);
+        showClone.scale.setScalar(0.95);
+        const showPaint = new THREE.MeshStandardMaterial({
+          color: showColors[idx % showColors.length],
+          metalness: 0.9,
+          roughness: 0.14,
+        });
+        showClone.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const m = child as THREE.Mesh;
+            if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+              m.material = showPaint;
+            }
+          }
+        });
+        slot.add(showClone);
       });
 
       this.callbacks.onCarReady?.();
