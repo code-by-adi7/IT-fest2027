@@ -439,12 +439,13 @@ body {
   padding: 1.5rem;
   background: radial-gradient(circle at 50% 48%, rgba(8, 3, 18, 0.72) 0%, rgba(8, 3, 18, 0.28) 65%, transparent 100%);
   pointer-events: none;
-  transition: opacity 0.35s ease, transform 0.35s ease;
+  transform-origin: center center;
+  will-change: transform, opacity;
 }
 
 #hero-overlay.hidden {
   opacity: 0;
-  transform: translateY(-20px);
+  pointer-events: none;
 }
 
 .hero-kicker {

@@ -364,10 +364,18 @@ const world = new LeonidaWorld(canvas, {
       dot.setAttribute('cy', y.toFixed(1));
     }
 
-    if (progress > 0.06) {
+    // Scroll-driven 3D fly-through zoom so the car drives straight through the hero title
+    const heroT = Math.min(1, Math.max(0, (progress - 0.015) / 0.075));
+    if (heroT >= 1) {
       heroOverlay.classList.add('hidden');
+      heroOverlay.style.opacity = '0';
+      heroOverlay.style.transform = 'scale(2.8)';
     } else {
       heroOverlay.classList.remove('hidden');
+      const scale = 1 + heroT * 1.8;
+      const opacity = 1 - Math.pow(heroT, 1.35);
+      heroOverlay.style.opacity = opacity.toFixed(3);
+      heroOverlay.style.transform = `scale(${scale.toFixed(3)})`;
     }
 
     if (progress >= 0.945) {
