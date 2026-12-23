@@ -210,7 +210,7 @@ app.innerHTML = `
           </div>
           <div class="form-field">
             <label for="reg-regno">REGISTER NO</label>
-            <input id="reg-regno" type="text" placeholder="e.g. U05IS24S001" required />
+            <input id="reg-regno" type="text" placeholder="e.g. U05IS25S001" required />
           </div>
         </div>
 
@@ -241,7 +241,7 @@ app.innerHTML = `
             </div>
             <div class="form-field">
               <label for="reg-p2-regno">TEAMMATE REGISTER NO</label>
-              <input id="reg-p2-regno" type="text" placeholder="e.g. U05IS24S002" />
+              <input id="reg-p2-regno" type="text" placeholder="e.g. U05IS25S002" />
             </div>
           </div>
         </div>
@@ -377,6 +377,7 @@ hasTeammateCheck.addEventListener('change', () => {
 let currentStopIndex = 0;
 let activeConsoleStopId: string | null = null;
 let prevMph = 0;
+let lastHeroT = -1;
 
 const world = new LeonidaWorld(canvas, {
   onCarReady: () => {
@@ -409,18 +410,21 @@ const world = new LeonidaWorld(canvas, {
       dot.setAttribute('cy', y.toFixed(1));
     }
 
-    // Scroll-driven 3D fly-through zoom so the car drives straight through the hero title
+    // Scroll-driven 3D fly-through zoom (GPU-friendly scale & cached DOM updates)
     const heroT = Math.min(1, Math.max(0, (progress - 0.015) / 0.075));
-    if (heroT >= 0.85) {
-      heroOverlay.classList.add('hidden');
-      heroOverlay.style.opacity = '0';
-      heroOverlay.style.transform = 'scale(2.8)';
-    } else {
-      heroOverlay.classList.remove('hidden');
-      const scale = 1 + heroT * 1.8;
-      const opacity = 1 - Math.pow(heroT, 1.35);
-      heroOverlay.style.opacity = opacity.toFixed(3);
-      heroOverlay.style.transform = `scale(${scale.toFixed(3)})`;
+    if (Math.abs(heroT - lastHeroT) > 0.004) {
+      lastHeroT = heroT;
+      if (heroT >= 0.85) {
+        heroOverlay.classList.add('hidden');
+        heroOverlay.style.opacity = '0';
+        heroOverlay.style.transform = 'translate3d(0,0,0) scale(1.55)';
+      } else {
+        heroOverlay.classList.remove('hidden');
+        const scale = 1 + heroT * 0.55;
+        const opacity = 1 - Math.pow(heroT, 1.35);
+        heroOverlay.style.opacity = opacity.toFixed(3);
+        heroOverlay.style.transform = `translate3d(0,0,0) scale(${scale.toFixed(3)})`;
+      }
     }
 
     if (progress >= 0.945) {

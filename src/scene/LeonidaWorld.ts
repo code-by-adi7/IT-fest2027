@@ -51,6 +51,7 @@ export class LeonidaWorld {
   private pedestrians: NpcPedestrian[] = [];
   private luciaMixer: THREE.AnimationMixer | null = null;
   private luciaSpot: THREE.Group | null = null;
+  private luciaModel: THREE.Object3D | null = null;
   private luciaBasePos = new THREE.Vector3();
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
@@ -59,6 +60,7 @@ export class LeonidaWorld {
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
 
+  private readonly USE_GLB_WORLD = false;
   private readonly PLAYER_MIN_T = 0.21;
   private readonly PLAYER_MAX_T = 0.996;
 
@@ -101,7 +103,7 @@ export class LeonidaWorld {
     this.scene.fog = new THREE.FogExp2(0x3a1842, 0.0038);
 
     this.camera = new THREE.PerspectiveCamera(
-      50,
+      48,
       window.innerWidth / window.innerHeight,
       0.1,
       820
@@ -599,21 +601,23 @@ export class LeonidaWorld {
     luciaSpot.add(tagSprite);
 
     const luciaLoader = new GLTFLoader();
-    luciaLoader.load('/models/michelle.glb', (gltf) => {
-      const box = new THREE.Box3().setFromObject(gltf.scene);
-      const h = Math.max(0.01, box.max.y - box.min.y);
-      const luciaModel = SkeletonUtils.clone(gltf.scene);
-      luciaModel.scale.setScalar(1.72 / h);
-      luciaModel.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const m = child as THREE.Mesh;
-          if (m.material && !Array.isArray(m.material)) {
-            const mat = m.material.clone() as THREE.MeshStandardMaterial;
-            if (mat.color) mat.color.multiply(new THREE.Color(0xffb8d9));
-            m.material = mat;
-          }
-        }
-      });
+    const draco = new DRACOLoader();
+    draco.setDecoderPath('/draco/');
+    luciaLoader.setDRACOLoader(draco);
+
+    luciaLoader.load('/models/gta_6_lucia.glb', (gltf) => {
+      const luciaModel = gltf.scene;
+      const box = new THREE.Box3().setFromObject(luciaModel);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = 1.72 / Math.max(0.01, size.y);
+      luciaModel.scale.setScalar(scale);
+
+      const scaledBox = new THREE.Box3().setFromObject(luciaModel);
+      const center = new THREE.Vector3();
+      scaledBox.getCenter(center);
+      luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
+      this.luciaModel = luciaModel;
       luciaSpot.add(luciaModel);
 
       const idleClip =
@@ -1006,7 +1010,7 @@ export class LeonidaWorld {
           this.scene.add(lamp);
         }
 
-        if (i % 2 === 0 && dir === -1) {
+        if (!this.USE_GLB_WORLD && i % 2 === 0 && dir === -1) {
           const h = 20 + Math.random() * 42;
           const w = 7.5 + Math.random() * 8;
           const useBrick = i % 4 === 0;
@@ -1034,8 +1038,8 @@ export class LeonidaWorld {
           this.scene.add(crown);
         }
 
-        // Dense street-level Miami Art-Deco storefronts & hedges on left side
-        if (dir === -1 && i % 3 === 0) {
+        // Dense street-level Miami Art-Deco storefronts on left side
+        if (!this.USE_GLB_WORLD && dir === -1 && i % 3 === 0) {
           const pastel = pastelColors[i % pastelColors.length];
           const sh = 5.5 + (i % 4) * 1.4;
           const store = new THREE.Mesh(
@@ -1345,8 +1349,39 @@ export class LeonidaWorld {
     return { root, wheels, frontPivots, taillights };
   }
 
+  private normalizeCarModel(raw: THREE.Object3D, targetLen = 4.55, flip180 = false): THREE.Group {
+    const wrapper = new THREE.Group();
+    const model = raw.clone(true);
+
+    const box0 = new THREE.Box3().setFromObject(model);
+    const size0 = new THREE.Vector3();
+    box0.getSize(size0);
+
+    // If model's length is along X instead of Z, rotate 90 deg so length aligns with Z
+    if (size0.x > size0.z * 1.15) {
+      model.rotation.y = Math.PI / 2;
+    }
+    if (flip180) {
+      model.rotation.y += Math.PI;
+    }
+
+    const box1 = new THREE.Box3().setFromObject(model);
+    const size1 = new THREE.Vector3();
+    box1.getSize(size1);
+    const scale = targetLen / Math.max(0.01, size1.z);
+    model.scale.setScalar(scale);
+
+    const box2 = new THREE.Box3().setFromObject(model);
+    const center2 = new THREE.Vector3();
+    box2.getCenter(center2);
+    model.position.set(-center2.x, -box2.min.y, -center2.z);
+
+    wrapper.add(model);
+    return wrapper;
+  }
+
   private buildRealisticCar() {
-    // Immediate placeholder while GLB loads
+    // Immediate placeholder while GLBs load
     const built = this.createCarMesh(0x162d59, 'bmw-m3');
     this.carBody.add(built.root);
     this.allWheels = built.wheels;
@@ -1354,95 +1389,98 @@ export class LeonidaWorld {
     this.taillights = built.taillights;
     this.carGroup.add(this.carBody);
 
-    // Load real high-detail 3D GLB supercar model
     const draco = new DRACOLoader();
     draco.setDecoderPath('/draco/');
     const loader = new GLTFLoader();
     loader.setDRACOLoader(draco);
 
-    loader.load('/models/ferrari.glb', (gltf) => {
-      const model = gltf.scene;
-      model.scale.setScalar(0.95);
+    // 1. Load 1975 Porsche 911 (930) Turbo as the Main Player Car
+    loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf) => {
+      const porsche = this.normalizeCarModel(gltf.scene, 4.45, true);
 
-      const playerPaint = new THREE.MeshStandardMaterial({
-        color: 0x162d59,
-        metalness: 0.9,
-        roughness: 0.14,
-      });
-
-      const realWheels: THREE.Mesh[] = [];
-      model.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const m = child as THREE.Mesh;
-          if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
-            m.material = playerPaint;
-          }
-          if (m.name.startsWith('wheel_')) {
-            realWheels.push(m);
-          }
-        }
-      });
-
-      // Add dynamic brake lights at the rear of the real car
-      const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff1e3c });
-      const bL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.06), brakeMat);
-      bL.position.set(-0.62, 0.72, 2.15);
-      const bR = bL.clone();
-      bR.position.x = 0.62;
-      model.add(bL, bR);
-
-      // Replace placeholder with real 3D car
       this.carBody.clear();
-      this.carBody.add(model);
-      this.allWheels = realWheels;
+      this.carBody.add(porsche);
+      this.allWheels = [];
       this.frontWheels = [];
-      this.taillights = [bL, bR];
-
-      // Upgrade NPC cars to real 3D GLB models in varied colors too!
-      const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed, 0xff2e93, 0x00f0ff, 0xf59e0b, 0x3b82f6, 0xec4899, 0x22c55e];
-      this.npcCars.forEach((npc, idx) => {
-        const clone = gltf.scene.clone(true);
-        clone.scale.setScalar(0.95);
-        const npcPaint = new THREE.MeshStandardMaterial({
-          color: npcColors[idx % npcColors.length],
-          metalness: 0.88,
-          roughness: 0.16,
-        });
-        clone.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const m = child as THREE.Mesh;
-            if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
-              m.material = npcPaint;
-            }
-          }
-        });
-        // ferrari.glb already faces -Z just like createCarMesh, so keep rotation.y = 0
-        npc.group.clear();
-        npc.group.add(clone);
-      });
-
-      // Populate finale plaza show cars (car meet!)
-      const showColors = [0xff2e93, 0x00f0ff, 0xffb800];
-      this.plazaShowCars.forEach((slot, idx) => {
-        const showClone = gltf.scene.clone(true);
-        showClone.scale.setScalar(0.95);
-        const showPaint = new THREE.MeshStandardMaterial({
-          color: showColors[idx % showColors.length],
-          metalness: 0.9,
-          roughness: 0.14,
-        });
-        showClone.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const m = child as THREE.Mesh;
-            if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
-              m.material = showPaint;
-            }
-          }
-        });
-        slot.add(showClone);
-      });
+      this.taillights = [];
 
       this.callbacks.onCarReady?.();
+    });
+
+    // 2. Load Lamborghini Reventon, De Tomaso P900 & Ferrari for NPC Traffic + Plaza Show Cars
+    let lamboScene: THREE.Group | null = null;
+    let p900Scene: THREE.Group | null = null;
+    let ferrariScene: THREE.Group | null = null;
+
+    const applyNpcAndShowCars = () => {
+      const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed, 0xff2e93, 0x00f0ff, 0xf59e0b, 0x3b82f6, 0xec4899, 0x22c55e];
+      this.npcCars.forEach((npc, idx) => {
+        const mod = idx % 3;
+        const isLambo = mod === 0 && lamboScene;
+        const isP900 = mod === 1 && p900Scene;
+        const src = isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
+        if (!src) return;
+
+        const norm = this.normalizeCarModel(src, 4.45, Boolean(isLambo || isP900));
+        if (!isLambo && !isP900) {
+          const npcPaint = new THREE.MeshStandardMaterial({
+            color: npcColors[idx % npcColors.length],
+            metalness: 0.88,
+            roughness: 0.16,
+          });
+          norm.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const m = child as THREE.Mesh;
+              if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+                m.material = npcPaint;
+              }
+            }
+          });
+        }
+        npc.group.clear();
+        npc.group.add(norm);
+      });
+
+      const showColors = [0xff2e93, 0x00f0ff, 0xffb800];
+      this.plazaShowCars.forEach((slot, idx) => {
+        const isLambo = idx === 1 && lamboScene;
+        const isP900 = idx === 2 && p900Scene;
+        const src = isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
+        if (!src) return;
+        const norm = this.normalizeCarModel(src, 4.5, Boolean(isLambo || isP900));
+        if (!isLambo && !isP900) {
+          const showPaint = new THREE.MeshStandardMaterial({
+            color: showColors[idx % showColors.length],
+            metalness: 0.9,
+            roughness: 0.14,
+          });
+          norm.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const m = child as THREE.Mesh;
+              if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+                m.material = showPaint;
+              }
+            }
+          });
+        }
+        slot.clear();
+        slot.add(norm);
+      });
+    };
+
+    loader.load('/models/2010_lamborghini_reventon_roadster.glb', (gltf) => {
+      lamboScene = gltf.scene;
+      applyNpcAndShowCars();
+    });
+
+    loader.load('/models/2023_de_tomaso_p900.glb', (gltf) => {
+      p900Scene = gltf.scene;
+      applyNpcAndShowCars();
+    });
+
+    loader.load('/models/ferrari.glb', (gltf) => {
+      ferrariScene = gltf.scene;
+      applyNpcAndShowCars();
     });
   }
 
@@ -1745,10 +1783,13 @@ export class LeonidaWorld {
 
     this.luciaMixer?.update(dt);
     if (this.luciaSpot) {
-      // Gentle pacing/waiting motion beside the spotlight so Lucia feels alive
-      this.luciaSpot.position.x = this.luciaBasePos.x + Math.sin(elapsed * 0.9) * 0.55;
-      this.luciaSpot.position.z = this.luciaBasePos.z + Math.cos(elapsed * 0.9) * 0.4;
-      this.luciaSpot.rotation.y = Math.sin(elapsed * 0.9) * 0.35 - 0.35;
+      // Gentle pacing, breathing bob, & look-around so Lucia feels alive
+      this.luciaSpot.position.x = this.luciaBasePos.x + Math.sin(elapsed * 0.9) * 0.5;
+      this.luciaSpot.position.z = this.luciaBasePos.z + Math.cos(elapsed * 0.9) * 0.35;
+      this.luciaSpot.rotation.y = Math.sin(elapsed * 0.9) * 0.38 - 0.35;
+      if (this.luciaModel) {
+        this.luciaModel.position.y = Math.abs(Math.sin(elapsed * 3.2)) * 0.035;
+      }
     }
 
     // Player Car movement & smooth NPC Overtake Logic
@@ -1890,28 +1931,29 @@ export class LeonidaWorld {
       highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
     } else {
       this.finaleOrbitAngle = 0;
-      const camBack = isMobile ? 9.6 : 8.2;
-      const camHeight = isMobile ? 3.8 : 3.1;
+      const camBack = isMobile ? 7.2 : 6.0;
+      const camHeight = isMobile ? 2.75 : 2.35;
       highwayCamPos = playerPos
         .clone()
         .addScaledVector(tangent, -camBack * dirSign)
-        .addScaledVector(right, -this.focusSideYaw * 7)
+        .addScaledVector(right, -this.focusSideYaw * 5)
         .add(new THREE.Vector3(0, camHeight, 0));
       highwayCamLook = playerPos
         .clone()
-        .addScaledVector(tangent, 12 * dirSign)
-        .addScaledVector(right, this.focusSideYaw * 12)
-        .add(new THREE.Vector3(0, 1.35, 0));
+        .addScaledVector(tangent, 10 * dirSign)
+        .addScaledVector(right, this.focusSideYaw * 10)
+        .add(new THREE.Vector3(0, 1.15, 0));
     }
 
-    // Dynamic speed FOV boost (50 -> 58) for cinematic sense of speed
-    const targetFov = 50 + Math.min(8, (mph / 140) * 8);
+    // Keep FOV steady (no jarring zoom-out while scrolling!)
+    const targetFov = 48;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.08);
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.1);
       this.camera.updateProjectionMatrix();
     }
 
-    this.camera.position.lerp(highwayCamPos, 0.12);
+    // High-stiffness follow (0.42) so the car never pulls far away from the camera while scrolling
+    this.camera.position.lerp(highwayCamPos, isParkedAtEnd ? 0.12 : 0.42);
     this.camera.lookAt(highwayCamLook);
 
     this.renderer.render(this.scene, this.camera);
