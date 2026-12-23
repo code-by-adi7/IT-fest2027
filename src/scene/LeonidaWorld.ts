@@ -57,8 +57,11 @@ export class LeonidaWorld {
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
 
-  private targetT = 0.015;
-  private currentT = 0.015;
+  private readonly PLAYER_MIN_T = 0.21;
+  private readonly PLAYER_MAX_T = 0.985;
+
+  private targetT = 0.22;
+  private currentT = 0.22;
   private velocity = 0;
   private prevMph = 0;
   private baseLaneOffset = 2.45;
@@ -123,8 +126,23 @@ export class LeonidaWorld {
     this.animate();
   }
 
+  private toRoadT(normProgress: number): number {
+    return this.PLAYER_MIN_T + normProgress * (this.PLAYER_MAX_T - this.PLAYER_MIN_T);
+  }
+
+  private toNormProgress(roadT: number): number {
+    return THREE.MathUtils.clamp(
+      (roadT - this.PLAYER_MIN_T) / (this.PLAYER_MAX_T - this.PLAYER_MIN_T),
+      0,
+      1
+    );
+  }
+
   private createRoadCurve(): THREE.CatmullRomCurve3 {
     const pts = [
+      new THREE.Vector3(-4, 0, 180),
+      new THREE.Vector3(3, 0, 115),
+      new THREE.Vector3(-2, 0, 55),
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(4, 0, -65),
       new THREE.Vector3(-12, 0, -135),
@@ -1241,8 +1259,9 @@ export class LeonidaWorld {
     ROAD_STOPS.forEach((stop) => {
       if (stop.id === 'hero') return;
 
-      const p = this.roadCurve.getPointAt(stop.t);
-      const tan = this.roadCurve.getTangentAt(stop.t).normalize();
+      const stopRoadT = this.toRoadT(stop.t);
+      const p = this.roadCurve.getPointAt(stopRoadT);
+      const tan = this.roadCurve.getTangentAt(stopRoadT).normalize();
       const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
 
       const sideMult = stop.side === 'left' ? -1 : stop.side === 'right' ? 1 : 0;
@@ -1288,7 +1307,11 @@ export class LeonidaWorld {
   }
 
   public setScrollProgress(progress: number) {
-    this.targetT = THREE.MathUtils.clamp(progress, 0.01, 0.985);
+    this.targetT = THREE.MathUtils.clamp(
+      this.toRoadT(progress),
+      this.PLAYER_MIN_T,
+      this.PLAYER_MAX_T
+    );
   }
 
   public setSteerInput(dir: number) {
@@ -1403,8 +1426,9 @@ export class LeonidaWorld {
     }
 
     // Latched, jitter-free overtaking: only trigger when moving and hold target lane until fully clear
-    const isApproachingPlaza = this.currentT >= 0.92;
-    const isParkedAtEnd = this.currentT >= 0.968;
+    const normProgress = this.toNormProgress(this.currentT);
+    const isApproachingPlaza = normProgress >= 0.92;
+    const isParkedAtEnd = normProgress >= 0.968;
     if (isApproachingPlaza) {
       this.overtakeTargetLane = null;
     } else if (Math.abs(this.velocity) > 0.004) {
@@ -1474,11 +1498,11 @@ export class LeonidaWorld {
       w.rotation.x -= deltaT * 190;
     });
 
-    // Nearest stop detection
+    // Nearest stop detection (mapped back to normalized 0..1 progress)
     let nearest: RoadStop | null = null;
     let minDist = Infinity;
     for (const stop of ROAD_STOPS) {
-      const d = Math.abs(this.currentT - stop.t);
+      const d = Math.abs(normProgress - stop.t);
       if (d < minDist) {
         minDist = d;
         nearest = stop;
@@ -1488,7 +1512,7 @@ export class LeonidaWorld {
     if ((active?.id ?? null) !== this.activeStopId) {
       this.activeStopId = active?.id ?? null;
     }
-    this.callbacks.onStopChange(active, this.currentT);
+    this.callbacks.onStopChange(active, normProgress);
 
     const desiredFocusYaw =
       active?.side === 'left' ? -0.18 : active?.side === 'right' ? 0.18 : 0;
