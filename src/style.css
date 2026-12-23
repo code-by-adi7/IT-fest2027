@@ -1221,6 +1221,10 @@ body {
 
 /* ================= MOBILE RESPONSIVE ================= */
 @media (max-width: 768px) {
+  #scroll-track {
+    height: 800vh;
+  }
+
   .nav-pills,
   .minimap-box,
   .brand-sub {
@@ -1239,7 +1243,7 @@ body {
     bottom: auto;
     transform: translate(-50%, -14px);
     width: 94vw;
-    padding: 0.7rem 0.85rem;
+    padding: 0.6rem 0.8rem;
     touch-action: pan-y;
   }
 
@@ -1248,18 +1252,21 @@ body {
   }
 
   .console-title {
-    font-size: 1.35rem;
+    font-size: 1.28rem;
   }
 
   .console-tagline {
-    font-size: 0.76rem;
-    margin: 0.15rem 0 0.45rem;
+    font-size: 0.74rem;
+    margin: 0.1rem 0 0.35rem;
   }
 
+  /* Let touch swipes over the card body scroll the 3D road effortlessly */
   .console-body {
-    max-height: 76px;
-    font-size: 0.8rem;
-    margin-bottom: 0.55rem;
+    max-height: none;
+    overflow: visible;
+    font-size: 0.78rem;
+    margin-bottom: 0.5rem;
+    pointer-events: none;
   }
 
   .event-console.collapsed .console-tagline,
