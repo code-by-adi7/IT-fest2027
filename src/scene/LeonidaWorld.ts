@@ -50,6 +50,8 @@ export class LeonidaWorld {
   private plazaShowCars: THREE.Group[] = [];
   private pedestrians: NpcPedestrian[] = [];
   private luciaMixer: THREE.AnimationMixer | null = null;
+  private luciaSpot: THREE.Group | null = null;
+  private luciaBasePos = new THREE.Vector3();
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
@@ -571,8 +573,10 @@ export class LeonidaWorld {
 
     // Lucia waiting for Jason right beside the center spotlight in the plaza
     const luciaSpot = new THREE.Group();
-    luciaSpot.position.set(finalCarPt.x + 2.8, 0.06, finalCarPt.z - 1.2);
+    this.luciaBasePos.set(finalCarPt.x + 2.8, 0.06, finalCarPt.z - 1.2);
+    luciaSpot.position.copy(this.luciaBasePos);
     luciaSpot.lookAt(finalCarPt.x, 0.06, finalCarPt.z + 4);
+    this.luciaSpot = luciaSpot;
     this.scene.add(luciaSpot);
 
     const tagCanvas = document.createElement('canvas');
@@ -617,13 +621,8 @@ export class LeonidaWorld {
       if (idleClip) {
         this.luciaMixer = new THREE.AnimationMixer(luciaModel);
         const action = this.luciaMixer.clipAction(idleClip);
-        // If only a Walk clip is embedded, hold a relaxed standing pose
-        if (!idleClip.name.toLowerCase().includes('idle')) {
-          action.timeScale = 0.0;
-          action.time = 0.15;
-        }
+        action.timeScale = idleClip.name.toLowerCase().includes('idle') ? 1.0 : 0.65;
         action.play();
-        this.luciaMixer.update(0.01);
       }
     });
 
@@ -1745,6 +1744,12 @@ export class LeonidaWorld {
     }
 
     this.luciaMixer?.update(dt);
+    if (this.luciaSpot) {
+      // Gentle pacing/waiting motion beside the spotlight so Lucia feels alive
+      this.luciaSpot.position.x = this.luciaBasePos.x + Math.sin(elapsed * 0.9) * 0.55;
+      this.luciaSpot.position.z = this.luciaBasePos.z + Math.cos(elapsed * 0.9) * 0.4;
+      this.luciaSpot.rotation.y = Math.sin(elapsed * 0.9) * 0.35 - 0.35;
+    }
 
     // Player Car movement & smooth NPC Overtake Logic
     const prevT = this.currentT;
