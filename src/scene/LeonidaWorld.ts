@@ -491,22 +491,22 @@ export class LeonidaWorld {
 
     const texLoader = new THREE.TextureLoader();
 
-    // Real web grass terrain texture (extended far past horizon so no cut-off edge)
+    // Real web grass terrain texture (natural dark-olive coastal ground)
     const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 110, 110);
     grassTex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(1600, 1600),
       new THREE.MeshStandardMaterial({
         map: grassTex,
-        color: 0xc2d8b8,
-        roughness: 0.88,
+        color: 0x526650,
+        roughness: 0.92,
       })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, 0.0, -360);
     this.scene.add(ground);
 
-    // Ocean extended past horizon with crisp sunset reflection
+    // Ocean starts at x = +38 (368 - 330) so sand & beach props stay 100% on dry land!
     const oceanPBR = this.createOceanPBR();
     this.oceanMap = oceanPBR.map;
     this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 30, 56);
@@ -523,18 +523,18 @@ export class LeonidaWorld {
       })
     );
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(345, 0.01, -360);
+    ocean.position.set(368, 0.01, -360);
     this.scene.add(ocean);
 
-    // Real web photographic sand texture
+    // Dry beach sand strip from x = +14 to x = +40 (sits cleanly above ocean at y = 0.02)
     const sandTex = this.configureTex(texLoader.load('/textures/sand.jpg'), 4, 85);
     sandTex.colorSpace = THREE.SRGBColorSpace;
     const sand = new THREE.Mesh(
-      new THREE.PlaneGeometry(28, 1400),
+      new THREE.PlaneGeometry(26, 1400),
       new THREE.MeshStandardMaterial({ map: sandTex, color: 0xe6c8a2, roughness: 0.94 })
     );
     sand.rotation.x = -Math.PI / 2;
-    sand.position.set(29, 0.005, -360);
+    sand.position.set(27, 0.02, -360);
     this.scene.add(sand);
 
     // Scenic Waterfront Finale Plaza at the end of the highway (z = -420)
@@ -742,9 +742,9 @@ export class LeonidaWorld {
     }
 
     const texLoader = new THREE.TextureLoader();
-    const asphaltDiff = this.configureTex(texLoader.load('/textures/asphalt.jpg'), 2, 70);
+    const asphaltDiff = this.configureTex(texLoader.load('/textures/asphalt.jpg'), 1.5, 95);
     asphaltDiff.colorSpace = THREE.SRGBColorSpace;
-    const asphaltNm = this.configureTex(texLoader.load('/textures/asphalt-nm.jpg'), 2, 70);
+    const asphaltNm = this.configureTex(texLoader.load('/textures/asphalt-nm.jpg'), 1.5, 95);
 
     const roadGeo = new THREE.BufferGeometry();
     roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -757,26 +757,42 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(1.1, 1.1),
-        color: 0x858594,
-        roughness: 0.58,
-        metalness: 0.15,
+        normalScale: new THREE.Vector2(1.4, 1.4),
+        color: 0x6e6e7a,
+        roughness: 0.42,
+        metalness: 0.2,
       })
     );
     roadMesh.position.y = 0.015;
     this.scene.add(roadMesh);
 
-    // Crisp double-yellow center line + white edge lines along the curve
+    // Crisp double-yellow center divider + white shoulder edge lines along the curve
     const centerLinePts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 140; i++) {
-      const p = this.roadCurve.getPointAt(i / 140);
+    const leftEdgePts: THREE.Vector3[] = [];
+    const rightEdgePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 160; i++) {
+      const t = i / 160;
+      const p = this.roadCurve.getPointAt(t);
+      const tan = this.roadCurve.getTangentAt(t).normalize();
+      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
       centerLinePts.push(new THREE.Vector3(p.x, 0.032, p.z));
+      leftEdgePts.push(p.clone().addScaledVector(right, -5.35).setY(0.032));
+      rightEdgePts.push(p.clone().addScaledVector(right, 5.35).setY(0.032));
     }
     const centerTube = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(centerLinePts), 140, 0.09, 4, false),
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(centerLinePts), 160, 0.08, 4, false),
       new THREE.MeshBasicMaterial({ color: 0xeab308 })
     );
-    this.scene.add(centerTube);
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    const leftEdgeTube = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftEdgePts), 160, 0.07, 4, false),
+      edgeMat
+    );
+    const rightEdgeTube = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightEdgePts), 160, 0.07, 4, false),
+      edgeMat
+    );
+    this.scene.add(centerTube, leftEdgeTube, rightEdgeTube);
 
     const swPBR = this.createSidewalkPBR();
     const swGeo = new THREE.BufferGeometry();
@@ -863,9 +879,7 @@ export class LeonidaWorld {
     const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
 
-    // Shared geometries/materials for dense Miami Art-Deco storefronts, hedges & beach props
-    const hedgeGeo = new THREE.BoxGeometry(1.2, 0.85, 8.5);
-    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x164227, roughness: 0.9 });
+    // Shared geometries/materials for Miami Art-Deco storefronts & beach props
     const pastelColors = [0xff85c0, 0x7dd3fc, 0xfde68a, 0xc4b5fd, 0xfdba74];
     const umbrellaPoleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 6);
     const umbrellaTopGeo = new THREE.ConeGeometry(1.6, 0.65, 8);
@@ -982,20 +996,12 @@ export class LeonidaWorld {
           this.scene.add(store, neonTrim);
         }
 
-        // Tropical roadside hedges along outer sidewalk
-        if (i % 2 === 1) {
-          const hedge = new THREE.Mesh(hedgeGeo, hedgeMat);
-          hedge.position.copy(p).addScaledVector(right, dir * 10.1);
-          hedge.position.y = 0.42;
-          hedge.lookAt(p.clone().addScaledVector(right, dir * 10.1).add(tan));
-          this.scene.add(hedge);
-        }
-
-        // Beach umbrellas & lifeguard towers on the right ocean beach side
+        // Beach umbrellas & lifeguard towers placed strictly on dry sand (world X = 21..31, well west of ocean at X = 38)
         if (dir === 1 && i % 2 === 0) {
           const umbColor = pastelColors[i % pastelColors.length];
           const umb = new THREE.Group();
-          umb.position.copy(p).addScaledVector(right, 19 + (i % 3) * 3.2);
+          const sandX = Math.max(p.x + 12, 20 + (i % 3) * 3.0);
+          umb.position.set(Math.min(33, sandX), 0.02, p.z);
           const uPole = new THREE.Mesh(umbrellaPoleGeo, poleMat);
           uPole.position.y = 1.15;
           const uTop = new THREE.Mesh(
@@ -1009,7 +1015,7 @@ export class LeonidaWorld {
 
         if (dir === 1 && i % 12 === 0) {
           const tower = new THREE.Group();
-          tower.position.copy(p).addScaledVector(right, 23);
+          tower.position.set(Math.min(32, Math.max(p.x + 13, 25)), 0.02, p.z);
           const tBase = new THREE.Mesh(
             towerBaseGeo,
             new THREE.MeshStandardMaterial({ color: pastelColors[(i + 1) % pastelColors.length], roughness: 0.6 })
@@ -1624,24 +1630,30 @@ export class LeonidaWorld {
     this.oceanMap.offset.y -= dt * 0.09;
     this.oceanBump.offset.y -= dt * 0.14;
 
-    // Update NPC Traffic Cars with latched player-avoidance (never ghost through player!)
+    // Update NPC Traffic Cars with latched avoidance + hard non-overlap clamp (never clip inside player car!)
     for (const npc of this.npcCars) {
       npc.t += npc.speed * dt;
       if (npc.t > 0.98) npc.t = 0.02;
       if (npc.t < 0.02) npc.t = 0.98;
 
       const tDist = Math.abs(npc.t - this.currentT);
-      const lDist = Math.abs(npc.baseLane - this.laneOffset);
+      const lDist = Math.abs(npc.laneOffset - this.laneOffset);
       if (npc.avoidLane === null) {
-        if (tDist < 0.048 && lDist < 2.25) {
-          npc.avoidLane = this.laneOffset >= 0 ? -2.7 : 2.7;
+        if (tDist < 0.055 && lDist < 2.65) {
+          npc.avoidLane = this.laneOffset >= 0 ? -3.3 : 3.3;
         }
-      } else if (tDist > 0.065 || lDist > 2.8) {
+      } else if (tDist > 0.07 || Math.abs(npc.baseLane - this.laneOffset) > 3.1) {
         npc.avoidLane = null;
       }
 
       const targetNpcLane = npc.avoidLane !== null ? npc.avoidLane : npc.baseLane;
-      npc.laneOffset = THREE.MathUtils.lerp(npc.laneOffset, targetNpcLane, 0.08);
+      npc.laneOffset = THREE.MathUtils.lerp(npc.laneOffset, targetNpcLane, 0.12);
+
+      // Hard separation safety so an NPC can never overlap the player's car body
+      if (tDist < 0.025 && Math.abs(npc.laneOffset - this.laneOffset) < 2.3) {
+        const pushSide = npc.laneOffset >= this.laneOffset ? 1 : -1;
+        npc.laneOffset = THREE.MathUtils.clamp(this.laneOffset + pushSide * 2.4, -4.5, 4.5);
+      }
 
       const p = this.roadCurve.getPointAt(npc.t);
       const tan = this.roadCurve.getTangentAt(npc.t).normalize();
