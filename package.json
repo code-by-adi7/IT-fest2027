@@ -21,6 +21,7 @@
   },
   "homepage": "https://github.com/code-by-adi7/IT-fest2027#readme",
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

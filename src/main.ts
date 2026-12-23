@@ -13,6 +13,7 @@ import {
 } from './data/festData';
 import { LeonidaWorld } from './scene/LeonidaWorld';
 import { ViceRadio } from './audio/ViceRadio';
+import { supabase } from './lib/supabase';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
@@ -690,15 +691,9 @@ document.querySelectorAll<HTMLButtonElement>('.minimap-stop').forEach((btn) => {
 // ================= REGISTRATION FORM =================
 const regForm = document.getElementById('reg-form') as HTMLFormElement;
 const regStatus = document.getElementById('reg-status')!;
+const regSubmitBtn = regForm.querySelector('button[type="submit"]') as HTMLButtonElement;
 
-interface StoredRegistration {
-  id: string;
-  eventId: string;
-  email: string;
-  phone: string;
-}
-
-regForm.addEventListener('submit', (e) => {
+regForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   regStatus.className = 'form-status';
 
@@ -713,11 +708,11 @@ regForm.addEventListener('submit', (e) => {
     ? (document.getElementById('reg-p2') as HTMLInputElement).value.trim()
     : '';
   const email = (document.getElementById('reg-email') as HTMLInputElement).value.trim().toLowerCase();
-  const phone = (document.getElementById('reg-phone') as HTMLInputElement).value.trim();
+  const phone = (document.getElementById('reg-phone') as HTMLInputElement).value.replace(/\D/g, '');
   const agreed = (document.getElementById('reg-agree') as HTMLInputElement).checked;
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  const phoneValid = /^\d{10}$/.test(phone.replace(/\D/g, ''));
+  const phoneValid = /^\d{10}$/.test(phone);
   const launchpadNeedsTwo = selectedMissions.includes('leonida-launchpad') && !p2;
 
   if (
@@ -736,26 +731,45 @@ regForm.addEventListener('submit', (e) => {
     return;
   }
 
-  const key = 'techfiesta_26_27_regs';
-  const existing: StoredRegistration[] = JSON.parse(localStorage.getItem(key) || '[]');
-  const isDuplicate = selectedMissions.some((eventId) =>
-    existing.some((r) => r.eventId === eventId && (r.email === email || r.phone === phone))
-  );
+  regSubmitBtn.disabled = true;
+  regSubmitBtn.textContent = 'SUBMITTING...';
 
-  if (isDuplicate) {
-    regStatus.classList.add('duplicate');
-    regStatus.textContent = REGISTER_TEXT.duplicate;
-    return;
+  try {
+    const baseCode = `TF26-${Math.floor(1000 + Math.random() * 9000)}`;
+    const rows = selectedMissions.map((eventId, idx) => ({
+      registration_code: selectedMissions.length > 1 ? `${baseCode}-${idx + 1}` : baseCode,
+      event_id: eventId,
+      team_name: team || p1,
+      college_name: college,
+      participant_1: p1,
+      participant_2: p2 || null,
+      email,
+      phone,
+      agreed_rules: agreed,
+    }));
+
+    const { error } = await supabase.from('registrations').insert(rows);
+
+    if (error) {
+      if (error.code === '23505') {
+        regStatus.classList.add('duplicate');
+        regStatus.textContent = REGISTER_TEXT.duplicate;
+      } else {
+        regStatus.classList.add('error');
+        regStatus.textContent = REGISTER_TEXT.error;
+      }
+      return;
+    }
+
+    regStatus.classList.add('success');
+    regStatus.textContent = `${REGISTER_TEXT.successPrefix} ${baseCode}`;
+    regForm.reset();
+    teammateFields.style.display = 'grid';
+  } catch {
+    regStatus.classList.add('error');
+    regStatus.textContent = REGISTER_TEXT.error;
+  } finally {
+    regSubmitBtn.disabled = false;
+    regSubmitBtn.textContent = REGISTER_TEXT.button;
   }
-
-  const regId = `TF26-${Math.floor(1000 + Math.random() * 9000)}`;
-  selectedMissions.forEach((eventId) => {
-    existing.push({ id: regId, eventId, email, phone });
-  });
-  localStorage.setItem(key, JSON.stringify(existing));
-
-  regStatus.classList.add('success');
-  regStatus.textContent = `${REGISTER_TEXT.successPrefix} ${regId}${team ? ` (${team})` : ''}`;
-  regForm.reset();
-  teammateFields.style.display = 'grid';
 });
