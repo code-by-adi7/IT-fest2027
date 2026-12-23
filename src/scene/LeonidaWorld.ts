@@ -67,6 +67,7 @@ export class LeonidaWorld {
   private steerInput = 0;
   private activeStopId: string | null = 'hero';
   private focusSideYaw = 0;
+  private reverseCamBlend = 0;
   private callbacks: WorldCallbacks;
   private clock = new THREE.Clock();
   private rafId = 0;
@@ -1506,6 +1507,11 @@ export class LeonidaWorld {
       (t.material as THREE.MeshBasicMaterial).color.setHex(tailColor);
     });
 
+    // Smoothly swing camera to show the FRONT of the vehicle when scrolling in reverse
+    const targetRev = !isParkedAtEnd && this.velocity < -0.002 ? 1 : 0;
+    this.reverseCamBlend = THREE.MathUtils.lerp(this.reverseCamBlend, targetRev, 0.08);
+    const dirSign = 1 - 2 * this.reverseCamBlend; // +1 forward (behind car), -1 reverse (in front looking at front)
+
     const isMobile = window.innerWidth < 768;
     const camBack = isParkedAtEnd ? (isMobile ? 7.6 : 6.2) : isMobile ? 9.6 : 8.2;
     const camHeight = isParkedAtEnd ? 2.35 : isMobile ? 3.8 : 3.1;
@@ -1513,12 +1519,12 @@ export class LeonidaWorld {
 
     const highwayCamPos = playerPos
       .clone()
-      .addScaledVector(tangent, -camBack)
+      .addScaledVector(tangent, -camBack * dirSign)
       .addScaledVector(right, -this.focusSideYaw * 7 + parkSideCam)
       .add(new THREE.Vector3(0, camHeight, 0));
     const highwayCamLook = playerPos
       .clone()
-      .addScaledVector(tangent, isParkedAtEnd ? 4 : 12)
+      .addScaledVector(tangent, (isParkedAtEnd ? 4 : 12) * dirSign)
       .addScaledVector(right, this.focusSideYaw * 12)
       .add(new THREE.Vector3(0, 1.35, 0));
 

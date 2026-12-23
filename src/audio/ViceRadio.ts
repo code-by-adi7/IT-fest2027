@@ -16,6 +16,7 @@ export class ViceRadio {
     playVideo: () => void;
     pauseVideo: () => void;
     setVolume: (v: number) => void;
+    seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   } | null = null;
   private ytReady = false;
   private step = 0;
@@ -60,6 +61,7 @@ export class ViceRadio {
         playerVars: {
           autoplay: 0,
           controls: 0,
+          start: 52,
           loop: 1,
           playlist: '1CC4ucdhM5c',
           playsinline: 1,
@@ -67,8 +69,10 @@ export class ViceRadio {
         events: {
           onReady: () => {
             this.ytReady = true;
-            this.ytPlayer?.setVolume(55);
+            // Keep background music subtle (16/100) so car engine sound stays louder
+            this.ytPlayer?.setVolume(16);
             if (this.isPlaying && this.useYouTube) {
+              this.ytPlayer?.seekTo(52, true);
               this.ytPlayer?.playVideo();
             }
           },
@@ -222,7 +226,8 @@ export class ViceRadio {
 
     const targetFreq = 50 + ratio * 135;
     const targetFilter = isDecelerating ? 180 + ratio * 380 : 210 + ratio * 680;
-    const targetVol = mph < 2 ? 0.035 : isDecelerating ? 0.06 : 0.09 + ratio * 0.055;
+    // Keep engine clearly louder than the background music
+    const targetVol = mph < 2 ? 0.1 : isDecelerating ? 0.16 : 0.24 + ratio * 0.14;
 
     this.engineOsc1.frequency.setTargetAtTime(targetFreq, now, 0.08);
     this.engineOsc2.frequency.setTargetAtTime(targetFreq * 0.5, now, 0.08);
