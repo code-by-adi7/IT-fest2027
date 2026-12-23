@@ -77,13 +77,12 @@ export class LeonidaWorld {
       antialias: !isLowEnd,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    this.renderer.shadowMap.enabled = !isLowEnd;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    this.renderer.shadowMap.enabled = false;
+    this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x28103a, 0.0058);
@@ -154,23 +153,14 @@ export class LeonidaWorld {
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xffa680, 0x1c1033, 0.95);
+    const hemi = new THREE.HemisphereLight(0xffa680, 0x1c1033, 1.05);
     this.scene.add(hemi);
 
-    const sunLight = new THREE.DirectionalLight(0xff9a5c, 2.5);
+    const sunLight = new THREE.DirectionalLight(0xff9a5c, 2.3);
     sunLight.position.set(40, 48, -320);
-    sunLight.castShadow = window.innerWidth >= 768;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 480;
-    const d = 125;
-    sunLight.shadow.camera.left = -d;
-    sunLight.shadow.camera.right = d;
-    sunLight.shadow.camera.top = d;
-    sunLight.shadow.camera.bottom = -d;
     this.scene.add(sunLight);
 
-    const coolBounce = new THREE.DirectionalLight(0x38bdf8, 0.6);
+    const coolBounce = new THREE.DirectionalLight(0x38bdf8, 0.55);
     coolBounce.position.set(-35, 22, 50);
     this.scene.add(coolBounce);
   }
@@ -645,6 +635,12 @@ export class LeonidaWorld {
     const bldgCyan = this.createBuildingPBR('#00f0ff');
     const bldgPink = this.createBuildingPBR('#ff2e93');
 
+    const trunkGeo = new THREE.CylinderGeometry(0.11, 0.23, 6.5, 6);
+    const frondGeo = new THREE.ConeGeometry(0.6, 3.1, 4);
+    const postGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 5);
+    const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
+    const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
+
     for (let i = 2; i < 54; i++) {
       const t = i / 56;
       const p = this.roadCurve.getPointAt(t);
@@ -654,17 +650,16 @@ export class LeonidaWorld {
       [-1, 1].forEach((dir) => {
         const palm = new THREE.Group();
         palm.position.copy(p).addScaledVector(right, dir * (8.4 + Math.random() * 1.2));
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.23, 6.5, 8), trunkMat);
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
         trunk.position.y = 3.25;
         trunk.rotation.z = dir * -0.09;
-        trunk.castShadow = true;
         palm.add(trunk);
 
-        for (let f = 0; f < 6; f++) {
-          const frond = new THREE.Mesh(new THREE.ConeGeometry(0.6, 3.1, 4), leafMat);
+        for (let f = 0; f < 5; f++) {
+          const frond = new THREE.Mesh(frondGeo, leafMat);
           frond.position.set(dir * 0.28, 6.3, 0);
           frond.rotation.z = Math.PI / 2.4;
-          frond.rotation.y = (f / 6) * Math.PI * 2;
+          frond.rotation.y = (f / 5) * Math.PI * 2;
           palm.add(frond);
         }
         this.scene.add(palm);
@@ -672,19 +667,13 @@ export class LeonidaWorld {
         if (i % 4 === 0) {
           const lamp = new THREE.Group();
           lamp.position.copy(p).addScaledVector(right, dir * 6.3);
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.4, 6), poleMat);
+          const post = new THREE.Mesh(postGeo, poleMat);
           post.position.y = 2.7;
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.08), poleMat);
+          const arm = new THREE.Mesh(armGeo, poleMat);
           arm.position.set(-dir * 0.65, 5.35, 0);
-          const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.09, 0.18), bulbMat);
+          const bulb = new THREE.Mesh(bulbGeo, bulbMat);
           bulb.position.set(-dir * 1.2, 5.28, 0);
           lamp.add(post, arm, bulb);
-
-          if (i % 8 === 0) {
-            const ptLight = new THREE.PointLight(0xffb478, 5.5, 22, 1.8);
-            ptLight.position.set(-dir * 1.2, 4.9, 0);
-            lamp.add(ptLight);
-          }
           this.scene.add(lamp);
         }
 
@@ -753,22 +742,18 @@ export class LeonidaWorld {
     bodyGeo.translate(0, 0, -0.97);
     bodyGeo.rotateY(-Math.PI / 2);
 
-    const paintMat = new THREE.MeshPhysicalMaterial({
+    const paintMat = new THREE.MeshStandardMaterial({
       color: paintHex,
-      metalness: 0.88,
-      roughness: 0.14,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
+      metalness: 0.85,
+      roughness: 0.16,
     });
     const chassis = new THREE.Mesh(bodyGeo, paintMat);
-    chassis.castShadow = true;
     root.add(chassis);
 
-    const glassMat = new THREE.MeshPhysicalMaterial({
+    const glassMat = new THREE.MeshStandardMaterial({
       color: 0x050814,
       metalness: 0.92,
-      roughness: 0.04,
-      clearcoat: 1.0,
+      roughness: 0.06,
     });
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.33, 1.66), glassMat);
     canopy.position.set(0, 0.96, 0.16);
@@ -989,10 +974,6 @@ export class LeonidaWorld {
       );
       pad.position.y = 0.06;
       group.add(pad);
-
-      const bayLight = new THREE.PointLight(accentHex, 7.5, 22, 1.5);
-      bayLight.position.set(0, 5.0, 0);
-      group.add(bayLight);
 
       const pillarGeo = new THREE.BoxGeometry(0.42, 7.2, 0.42);
       const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e1433, metalness: 0.7 });

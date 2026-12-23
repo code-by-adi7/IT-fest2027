@@ -7,8 +7,8 @@
   --orange: #ff6b35;
   --text: #f7f4ff;
   --muted: #b6adc9;
-  --glass: rgba(12, 7, 26, 0.78);
-  --glass-strong: rgba(10, 5, 22, 0.9);
+  --glass: rgba(12, 7, 26, 0.86);
+  --glass-strong: rgba(10, 5, 22, 0.94);
   --border: rgba(255, 255, 255, 0.14);
   --font-display: 'Bebas Neue', Impact, sans-serif;
   --font-sans: 'Space Grotesk', system-ui, -apple-system, sans-serif;
@@ -182,7 +182,6 @@ body {
   display: flex;
   align-items: center;
   background: var(--glass);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   padding: 0.42rem 0.8rem;
   border-radius: 10px;
@@ -411,7 +410,6 @@ body {
   z-index: 25;
   width: min(370px, 90vw);
   background: var(--glass-strong);
-  backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 16px;
   padding: 1.15rem 1.25rem;
