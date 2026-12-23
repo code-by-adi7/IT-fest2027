@@ -1542,11 +1542,11 @@ export class LeonidaWorld {
       });
     };
 
-    // Load two distinct real human models (human.glb & cesium_man.glb), keeping michelle.glb exclusive to Lucia!
+    // Use realistic Mixamo human models (human.glb & michelle.glb) with varied realistic street colors
     loader.load('/models/human.glb', (gltf) => {
       attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
     });
-    loader.load('/models/cesium_man.glb', (gltf) => {
+    loader.load('/models/michelle.glb', (gltf) => {
       attachPedestrianModel(gltf, [1, 3, 5, 7, 9, 11, 13], 0);
     });
   }
