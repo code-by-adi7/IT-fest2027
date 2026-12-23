@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { EVENTS, ROAD_STOPS, RoadStop } from '../data/festData';
 
 export interface WorldCallbacks {
@@ -46,8 +48,8 @@ export class LeonidaWorld {
   private landmarks: Landmark[] = [];
   private npcCars: NpcCar[] = [];
   private pedestrians: NpcPedestrian[] = [];
-  private oceanMap!: THREE.CanvasTexture;
-  private oceanBump!: THREE.CanvasTexture;
+  private oceanMap!: THREE.Texture;
+  private oceanBump!: THREE.Texture;
   private maxAniso = 1;
 
   private raycaster = new THREE.Raycaster();
@@ -56,6 +58,7 @@ export class LeonidaWorld {
   private targetT = 0.015;
   private currentT = 0.015;
   private velocity = 0;
+  private prevMph = 0;
   private baseLaneOffset = 2.45;
   private laneOffset = 2.45;
   private steerInput = 0;
@@ -165,7 +168,7 @@ export class LeonidaWorld {
     this.scene.add(coolBounce);
   }
 
-  private configureTex(tex: THREE.CanvasTexture, rx: number, ry: number): THREE.CanvasTexture {
+  private configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(rx, ry);
@@ -435,32 +438,33 @@ export class LeonidaWorld {
     sun.position.set(18, 34, -460);
     this.scene.add(sun);
 
-    // Coastal turf terrain with PBR bump
-    const turf = this.createTerrainPBR('#1b2620', '#2b3d2c', 45, 45);
+    const texLoader = new THREE.TextureLoader();
+
+    // Real web grass terrain texture
+    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 28, 28);
+    grassTex.colorSpace = THREE.SRGBColorSpace;
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(820, 820),
       new THREE.MeshStandardMaterial({
-        map: turf.map,
-        bumpMap: turf.bumpMap,
-        bumpScale: 0.12,
+        map: grassTex,
+        color: 0x4f6b56,
         roughness: 0.92,
       })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.1, -210);
-    ground.receiveShadow = true;
     this.scene.add(ground);
 
-    // Ocean with animated PBR wave bump
+    // Ocean with real web water normal map + animated wave shimmer
     const oceanPBR = this.createOceanPBR();
     this.oceanMap = oceanPBR.map;
-    this.oceanBump = oceanPBR.bumpMap;
+    this.oceanBump = this.configureTex(texLoader.load('/textures/waternormals.jpg'), 14, 26);
     const ocean = new THREE.Mesh(
       new THREE.PlaneGeometry(360, 640),
       new THREE.MeshStandardMaterial({
         map: this.oceanMap,
-        bumpMap: this.oceanBump,
-        bumpScale: 0.18,
+        normalMap: this.oceanBump,
+        normalScale: new THREE.Vector2(0.85, 0.85),
         roughness: 0.12,
         metalness: 0.88,
       })
@@ -697,7 +701,10 @@ export class LeonidaWorld {
     }
   }
 
-  private createCarMesh(paintHex: number, isPlayer: boolean): {
+  private createCarMesh(
+    paintHex: number,
+    variant: 'bmw-m3' | 'mustang' | 'ferrari' | 'porsche'
+  ): {
     root: THREE.Group;
     wheels: THREE.Mesh[];
     frontPivots: THREE.Group[];
@@ -720,16 +727,50 @@ export class LeonidaWorld {
     shadow.position.y = 0.03;
     root.add(shadow);
 
+    // Sculpted side profile tailored per car brand
     const shape = new THREE.Shape();
-    shape.moveTo(-2.26, 0.22);
-    shape.lineTo(-2.16, 0.53);
-    shape.lineTo(-1.12, 0.74);
-    shape.lineTo(-0.34, 1.11);
-    shape.lineTo(0.76, 1.11);
-    shape.lineTo(1.76, 0.83);
-    shape.lineTo(2.22, 0.78);
-    shape.lineTo(2.26, 0.24);
-    shape.lineTo(-2.26, 0.22);
+    if (variant === 'ferrari') {
+      // Low mid-engine exotic wedge
+      shape.moveTo(-2.28, 0.18);
+      shape.lineTo(-2.15, 0.44);
+      shape.lineTo(-1.05, 0.64);
+      shape.lineTo(-0.35, 1.02);
+      shape.lineTo(0.65, 1.02);
+      shape.lineTo(1.85, 0.78);
+      shape.lineTo(2.26, 0.72);
+      shape.lineTo(2.28, 0.2);
+    } else if (variant === 'mustang') {
+      // Muscular long-hood fastback
+      shape.moveTo(-2.28, 0.22);
+      shape.lineTo(-2.2, 0.62);
+      shape.lineTo(-0.92, 0.8);
+      shape.lineTo(-0.22, 1.15);
+      shape.lineTo(0.82, 1.15);
+      shape.lineTo(1.92, 0.86);
+      shape.lineTo(2.24, 0.82);
+      shape.lineTo(2.26, 0.24);
+    } else if (variant === 'porsche') {
+      // Classic sloped 911 silhouette
+      shape.moveTo(-2.2, 0.2);
+      shape.lineTo(-2.08, 0.5);
+      shape.lineTo(-1.05, 0.68);
+      shape.lineTo(-0.3, 1.12);
+      shape.lineTo(0.55, 1.12);
+      shape.lineTo(1.85, 0.78);
+      shape.lineTo(2.2, 0.72);
+      shape.lineTo(2.22, 0.22);
+    } else {
+      // BMW M3 aggressive sports coupe/sedan
+      shape.moveTo(-2.26, 0.2);
+      shape.lineTo(-2.18, 0.58);
+      shape.lineTo(-0.98, 0.78);
+      shape.lineTo(-0.28, 1.16);
+      shape.lineTo(0.84, 1.16);
+      shape.lineTo(1.78, 0.86);
+      shape.lineTo(2.22, 0.82);
+      shape.lineTo(2.25, 0.23);
+    }
+    shape.closePath();
 
     const bodyGeo = new THREE.ExtrudeGeometry(shape, {
       steps: 1,
@@ -755,64 +796,138 @@ export class LeonidaWorld {
       metalness: 0.92,
       roughness: 0.06,
     });
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.33, 1.66), glassMat);
-    canopy.position.set(0, 0.96, 0.16);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.34, 1.66), glassMat);
+    canopy.position.set(0, 0.99, 0.16);
     root.add(canopy);
 
     const darkTrim = new THREE.MeshStandardMaterial({ color: 0x0b0b10, metalness: 0.6, roughness: 0.4 });
-    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.16, 0.08), darkTrim);
-    grille.position.set(0, 0.34, -2.26);
-    root.add(grille);
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, metalness: 0.9, roughness: 0.2 });
 
-    const pipeGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.14, 10);
-    pipeGeo.rotateX(Math.PI / 2);
-    const pL = new THREE.Mesh(pipeGeo, darkTrim);
-    pL.position.set(-0.55, 0.3, 2.26);
-    const pR = pL.clone();
-    pR.position.x = 0.55;
-    root.add(pL, pR);
+    // Brand-specific front grille, stripes, and taillights
+    if (variant === 'bmw-m3') {
+      // Iconic BMW M3 twin kidney grille
+      const kidneyL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.08), darkTrim);
+      kidneyL.position.set(-0.24, 0.42, -2.25);
+      const kidneyR = kidneyL.clone();
+      kidneyR.position.x = 0.24;
+      root.add(kidneyL, kidneyR);
 
-    if (isPlayer) {
+      // M carbon roof + hood power bulge
+      const carbonRoof = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.04, 1.15), darkTrim);
+      carbonRoof.position.set(0, 1.24, 0.28);
+      const bulge = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 1.05), paintMat);
+      bulge.position.set(0, 0.78, -1.42);
+      root.add(carbonRoof, bulge);
+
+      // M side mirrors & rear carbon lip spoiler
       const mirrorGeo = new THREE.BoxGeometry(0.24, 0.1, 0.14);
-      const mL = new THREE.Mesh(mirrorGeo, paintMat);
-      mL.position.set(-1.08, 0.82, -0.45);
+      const mL = new THREE.Mesh(mirrorGeo, darkTrim);
+      mL.position.set(-1.08, 0.86, -0.42);
       const mR = mL.clone();
       mR.position.x = 1.08;
-      root.add(mL, mR);
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.08, 0.2), darkTrim);
+      lip.position.set(0, 0.94, 2.16);
+      root.add(mL, mR, lip);
 
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.06, 0.34), darkTrim);
-      wing.position.set(0, 1.05, 2.02);
-      const sL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.18), darkTrim);
-      sL.position.set(-0.62, 0.9, 2.0);
-      const sR = sL.clone();
-      sR.position.x = 0.62;
-      root.add(wing, sL, sR);
+      // Quad M exhaust tips
+      const pipeGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.14, 10);
+      pipeGeo.rotateX(Math.PI / 2);
+      [-0.64, -0.48, 0.48, 0.64].forEach((px) => {
+        const pipe = new THREE.Mesh(pipeGeo, chromeMat);
+        pipe.position.set(px, 0.28, 2.26);
+        root.add(pipe);
+      });
 
-      const headlight = new THREE.SpotLight(0xe0fbff, 6.0, 48, Math.PI / 4.8, 0.55, 1.2);
-      headlight.position.set(0, 0.62, -2.15);
-      const headTarget = new THREE.Object3D();
-      headTarget.position.set(0, 0, -20);
-      root.add(headlight, headTarget);
-      headlight.target = headTarget;
+      // BMW L-shaped LED taillights + 3rd center high-mount brake light
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1a35 });
+      const tL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.07), tailMat);
+      tL.position.set(-0.62, 0.7, 2.25);
+      const tR = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.07), tailMat);
+      tR.position.set(0.62, 0.7, 2.25);
+      const thirdBrake = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 0.06), tailMat);
+      thirdBrake.position.set(0, 1.13, 0.98);
+      taillights.push(tL, tR, thirdBrake);
+      root.add(tL, tR, thirdBrake);
+
+      // BMW Angel-Eye twin headlights
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xe8fcff });
+      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.08), headMat);
+      hL.position.set(-0.7, 0.54, -2.23);
+      const hR = hL.clone();
+      hR.position.x = 0.7;
+      root.add(hL, hR);
+    } else if (variant === 'mustang') {
+      // Mustang wide grille + dual white racing stripes
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22, 0.08), darkTrim);
+      grille.position.set(0, 0.42, -2.25);
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 4.35), stripeMat);
+      s1.position.set(-0.2, 0.85, 0);
+      const s2 = s1.clone();
+      s2.position.x = 0.2;
+      root.add(grille, s1, s2);
+
+      // Iconic Mustang tri-bar vertical taillights (3 bars per side)
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+      [-0.78, -0.62, -0.46, 0.46, 0.62, 0.78].forEach((tx) => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.07), tailMat);
+        bar.position.set(tx, 0.68, 2.25);
+        taillights.push(bar);
+        root.add(bar);
+      });
+
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3d6 });
+      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.08), headMat);
+      hL.position.set(-0.72, 0.56, -2.23);
+      const hR = hL.clone();
+      hR.position.x = 0.72;
+      root.add(hL, hR);
+    } else if (variant === 'ferrari') {
+      // Ferrari side air intakes + glass rear engine bay
+      const intakeL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.75), darkTrim);
+      intakeL.position.set(-1.02, 0.52, 0.45);
+      const intakeR = intakeL.clone();
+      intakeR.position.x = 1.02;
+      const engineGlass = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 1.0), glassMat);
+      engineGlass.position.set(0, 0.86, 1.25);
+      root.add(intakeL, intakeR, engineGlass);
+
+      // Iconic Ferrari twin round/ring taillights
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e38 });
+      [-0.78, -0.48, 0.48, 0.78].forEach((tx) => {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.07, 12), tailMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(tx, 0.62, 2.26);
+        taillights.push(ring);
+        root.add(ring);
+      });
+
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.14), headMat);
+      hL.position.set(-0.72, 0.46, -2.18);
+      const hR = hL.clone();
+      hR.position.x = 0.72;
+      root.add(hL, hR);
+    } else {
+      // Porsche 911 full-width lightbar
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.08, 0.06), tailMat);
+      bar.position.set(0, 0.66, 2.22);
+      taillights.push(bar);
+      root.add(bar);
+
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xfff8e7 });
+      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.12), headMat);
+      hL.position.set(-0.7, 0.5, -2.12);
+      const hR = hL.clone();
+      hR.position.x = 0.7;
+      root.add(hL, hR);
     }
 
-    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e4d });
-    const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.09, 0.06), tailMat);
-    tailBar.position.set(0, 0.66, 2.24);
-    taillights.push(tailBar);
-    root.add(tailBar);
-
-    const headMat = new THREE.MeshBasicMaterial({ color: 0xe6fcff });
-    const hL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.08), headMat);
-    hL.position.set(-0.68, 0.48, -2.23);
-    const hR = hL.clone();
-    hR.position.x = 0.68;
-    root.add(hL, hR);
-
-    const tireGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.28, 22);
+    const tireGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.28, 18);
     tireGeo.rotateZ(Math.PI / 2);
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x101015, roughness: 0.78 });
-    const hubGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.29, 14);
+    const hubGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.29, 12);
     hubGeo.rotateZ(Math.PI / 2);
     const hubMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ee, metalness: 0.92, roughness: 0.18 });
 
@@ -839,23 +954,105 @@ export class LeonidaWorld {
   }
 
   private buildRealisticCar() {
-    const built = this.createCarMesh(0x230c3d, true);
+    // Immediate placeholder while GLB loads
+    const built = this.createCarMesh(0x162d59, 'bmw-m3');
     this.carBody.add(built.root);
     this.allWheels = built.wheels;
     this.frontWheels = built.frontPivots;
     this.taillights = built.taillights;
     this.carGroup.add(this.carBody);
+
+    // Load real high-detail 3D GLB supercar model
+    const draco = new DRACOLoader();
+    draco.setDecoderPath('/draco/');
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(draco);
+
+    loader.load('/models/ferrari.glb', (gltf) => {
+      const model = gltf.scene;
+      model.scale.setScalar(0.95);
+
+      const playerPaint = new THREE.MeshStandardMaterial({
+        color: 0x162d59,
+        metalness: 0.9,
+        roughness: 0.14,
+      });
+
+      const realWheels: THREE.Mesh[] = [];
+      model.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const m = child as THREE.Mesh;
+          if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+            m.material = playerPaint;
+          }
+          if (m.name.startsWith('wheel_')) {
+            realWheels.push(m);
+          }
+        }
+      });
+
+      // Add dynamic brake lights at the rear of the real car
+      const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff1e3c });
+      const bL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.06), brakeMat);
+      bL.position.set(-0.62, 0.72, 2.15);
+      const bR = bL.clone();
+      bR.position.x = 0.62;
+      model.add(bL, bR);
+
+      // Replace placeholder with real 3D car
+      this.carBody.clear();
+      this.carBody.add(model);
+      this.allWheels = realWheels;
+      this.frontWheels = [];
+      this.taillights = [bL, bR];
+
+      // Upgrade NPC cars to real 3D GLB models in varied colors too!
+      const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed];
+      this.npcCars.forEach((npc, idx) => {
+        const clone = gltf.scene.clone(true);
+        clone.scale.setScalar(0.95);
+        const npcPaint = new THREE.MeshStandardMaterial({
+          color: npcColors[idx % npcColors.length],
+          metalness: 0.88,
+          roughness: 0.16,
+        });
+        clone.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const m = child as THREE.Mesh;
+            if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+              m.material = npcPaint;
+            }
+          }
+        });
+        // Rotate clone so it aligns with NPC lookAt direction
+        clone.rotation.y = Math.PI;
+        npc.group.clear();
+        npc.group.add(clone);
+      });
+    });
   }
 
   private spawnNpcTraffic() {
-    const npcColors = [0xd92659, 0x1d4ed8, 0xeab308, 0xe2e8f0, 0x10b981, 0x7c3aed];
-    for (let i = 0; i < 10; i++) {
-      const color = npcColors[i % npcColors.length];
-      const built = this.createCarMesh(color, false);
+    const npcFleet: { color: number; variant: 'mustang' | 'ferrari' | 'porsche' | 'bmw-m3' }[] = [
+      { color: 0xdc2626, variant: 'ferrari' },  // Rosso Corsa Ferrari
+      { color: 0x1d4ed8, variant: 'mustang' },  // Grabber Blue Mustang
+      { color: 0xfacc15, variant: 'ferrari' },  // Giallo Modena Ferrari
+      { color: 0xe2e8f0, variant: 'porsche' },  // Chalk White Porsche
+      { color: 0x111827, variant: 'mustang' },  // Dark Horse Mustang
+      { color: 0x10b981, variant: 'porsche' },  // Emerald Porsche
+      { color: 0xb91c1c, variant: 'mustang' },  // Race Red Mustang
+      { color: 0xf97316, variant: 'ferrari' },  // Sunset Orange Ferrari
+      { color: 0x64748b, variant: 'bmw-m3' },   // Brooklyn Grey M3
+      { color: 0x7c3aed, variant: 'mustang' },  // Mischievous Purple Mustang
+    ];
+
+    for (let i = 0; i < npcFleet.length; i++) {
+      const spec = npcFleet[i];
+      const built = this.createCarMesh(spec.color, spec.variant);
       const isOncoming = i % 2 === 0;
       const laneOffset = isOncoming ? -2.7 : 2.7;
       const speed = isOncoming ? -(0.008 + Math.random() * 0.005) : 0.006 + Math.random() * 0.004;
-      const t = 0.08 + (i / 10) * 0.88;
+      const t = 0.08 + (i / npcFleet.length) * 0.88;
 
       this.scene.add(built.root);
       this.npcCars.push({ group: built.root, t, speed, laneOffset });
@@ -1171,7 +1368,10 @@ export class LeonidaWorld {
       fw.rotation.y = THREE.MathUtils.lerp(fw.rotation.y, wheelSteer, 0.15);
     });
 
-    const tailColor = this.velocity < -0.0005 ? 0xff4d6d : 0xb8002e;
+    // Brighten brake lights when braking, reversing, or stopped!
+    const isBraking = mph < this.prevMph - 1 || this.velocity < -0.0005 || mph < 2;
+    this.prevMph = mph;
+    const tailColor = isBraking ? 0xff1e3c : 0x6b0014;
     this.taillights.forEach((t) => {
       (t.material as THREE.MeshBasicMaterial).color.setHex(tailColor);
     });

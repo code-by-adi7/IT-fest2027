@@ -96,6 +96,7 @@ app.innerHTML = `
       <div class="console-nav">
         <button class="console-arrow" id="console-prev" title="Previous Stop">◀</button>
         <button class="console-arrow" id="console-next" title="Next Stop">▶</button>
+        <button class="console-arrow" id="console-toggle" title="Collapse / Expand">▾</button>
       </div>
     </div>
     <h2 class="console-title" id="console-title">WEB DESIGNING</h2>
@@ -111,9 +112,23 @@ app.innerHTML = `
   <div class="bottom-hud" id="bottom-hud">
     <div class="minimap-box">
       <div class="minimap-header">
-        <span>LEONIDA GPS</span>
+        <span>LEONIDA GPS MAP</span>
         <span id="gps-pct">0%</span>
       </div>
+      <svg viewBox="0 0 180 120" style="width:100%; height:92px; border-radius:8px; background:#0d1326 url('/textures/miami-map.png') center/cover no-repeat; margin-bottom:0.4rem; border:1px solid rgba(255,255,255,0.1);">
+        <!-- Ocean & Beach -->
+        <rect x="125" y="0" width="55" height="120" fill="#0a2b4a" />
+        <rect x="115" y="0" width="10" height="120" fill="#4f3e38" />
+        <!-- City Blocks -->
+        <rect x="10" y="10" width="32" height="22" rx="3" fill="#1b1530" />
+        <rect x="14" y="42" width="28" height="26" rx="3" fill="#1b1530" />
+        <rect x="12" y="78" width="30" height="28" rx="3" fill="#1b1530" />
+        <!-- Winding Highway -->
+        <path d="M 80 112 C 95 90, 62 72, 92 52 C 110 38, 66 22, 82 8" fill="none" stroke="#3b364d" stroke-width="10" stroke-linecap="round" />
+        <path d="M 80 112 C 95 90, 62 72, 92 52 C 110 38, 66 22, 82 8" fill="none" stroke="#eab308" stroke-width="1.2" stroke-dasharray="4 3" />
+        <!-- Live Player Blip -->
+        <circle id="map-player-dot" cx="80" cy="110" r="4.5" fill="#00f0ff" stroke="#ffffff" stroke-width="1.5" />
+      </svg>
       <div class="minimap-track">
         ${ROAD_STOPS.map(
           (s) => `
@@ -297,6 +312,15 @@ const world = new LeonidaWorld(canvas, {
   },
   onStopChange: (stop, progress) => {
     gpsPct.textContent = `${Math.round(progress * 100)}%`;
+
+    // Update live player dot on GTA GPS Map
+    const dot = document.getElementById('map-player-dot');
+    if (dot) {
+      const y = 110 - progress * 100;
+      const x = 82 + Math.sin(progress * Math.PI * 3.2) * 14;
+      dot.setAttribute('cx', x.toFixed(1));
+      dot.setAttribute('cy', y.toFixed(1));
+    }
 
     if (progress > 0.06) {
       heroOverlay.classList.add('hidden');
@@ -518,6 +542,11 @@ const goNextStop = () => {
 
 document.getElementById('console-prev')!.addEventListener('click', goPrevStop);
 document.getElementById('console-next')!.addEventListener('click', goNextStop);
+document.getElementById('console-toggle')!.addEventListener('click', () => {
+  eventConsole.classList.toggle('collapsed');
+  const btn = document.getElementById('console-toggle')!;
+  btn.textContent = eventConsole.classList.contains('collapsed') ? '▸' : '▾';
+});
 document.getElementById('btn-prev-stop')!.addEventListener('click', goPrevStop);
 document.getElementById('btn-next-stop')!.addEventListener('click', goNextStop);
 

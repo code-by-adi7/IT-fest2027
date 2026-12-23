@@ -209,7 +209,6 @@ body {
   display: flex;
   gap: 0.3rem;
   background: var(--glass);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   padding: 0.28rem;
   border-radius: 10px;
@@ -244,7 +243,6 @@ body {
   align-items: center;
   gap: 0.45rem;
   background: var(--glass);
-  backdrop-filter: blur(12px);
   border: 1px solid rgba(0, 240, 255, 0.35);
   color: var(--cyan);
   font-family: var(--font-mono);
@@ -575,7 +573,6 @@ body {
 
 .minimap-box {
   background: var(--glass);
-  backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 12px;
   padding: 0.55rem 0.75rem;
@@ -654,7 +651,6 @@ body {
 
 .speedo-box {
   background: var(--glass);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 0.6rem 0.95rem;
@@ -845,19 +841,38 @@ body {
   .event-console.side-right {
     left: 50%;
     right: auto;
-    top: auto;
-    bottom: 5.2rem;
-    transform: translate(-50%, 16px);
-    width: 92vw;
-    padding: 0.95rem 1.05rem;
+    top: 4.1rem;
+    bottom: auto;
+    transform: translate(-50%, -14px);
+    width: 94vw;
+    padding: 0.7rem 0.85rem;
+    touch-action: pan-y;
   }
 
   .event-console.visible {
     transform: translate(-50%, 0);
   }
 
+  .console-title {
+    font-size: 1.35rem;
+  }
+
+  .console-tagline {
+    font-size: 0.76rem;
+    margin: 0.15rem 0 0.45rem;
+  }
+
   .console-body {
-    max-height: 120px;
+    max-height: 76px;
+    font-size: 0.8rem;
+    margin-bottom: 0.55rem;
+  }
+
+  .event-console.collapsed .console-tagline,
+  .event-console.collapsed .console-tabs,
+  .event-console.collapsed .console-body,
+  .event-console.collapsed .console-footer {
+    display: none;
   }
 
   .speedo-box {

@@ -1,4 +1,4 @@
-# TECHFIESTA 26-27 — Leonida 3D Tech Fest Website
+~# TECHFIESTA 26-27 — Leonida 3D Tech Fest Website
 
 Presented by **Shree Devi College of Information Science**.  
 A GTA 6 / Leonida-themed 3D scrolling web experience built with **Vite + TypeScript + Three.js + Web Audio API**.
