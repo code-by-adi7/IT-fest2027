@@ -8,6 +8,7 @@ export interface WorldCallbacks {
   onSpeedChange: (mph: number, direction: 'DRIVE' | 'REVERSE' | 'PARK') => void;
   onSelectStop: (stopId: string) => void;
   onCollision?: () => void;
+  onCarReady?: () => void;
 }
 
 interface Landmark {
@@ -1140,6 +1141,8 @@ export class LeonidaWorld {
         npc.group.clear();
         npc.group.add(clone);
       });
+
+      this.callbacks.onCarReady?.();
     });
   }
 

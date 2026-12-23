@@ -296,17 +296,36 @@ const tipTimer = setInterval(() => {
 }, 1400);
 
 let loadPct = 0;
+let carAssetsReady = false;
 const statusText = document.getElementById('loading-status-text')!;
+
+const finishLoading = () => {
+  loadPct = 100;
+  loadingBar.style.width = '100%';
+  loadingPct.textContent = '100%';
+  statusText.textContent = 'READY TO LAUNCH';
+  enterWrap.style.display = 'block';
+};
+
 const loadTimer = setInterval(() => {
-  loadPct = Math.min(100, loadPct + 7);
+  const cap = carAssetsReady ? 100 : 92;
+  loadPct = Math.min(cap, loadPct + 7);
   loadingBar.style.width = `${loadPct}%`;
   loadingPct.textContent = `${loadPct}%`;
   if (loadPct >= 100) {
     clearInterval(loadTimer);
-    statusText.textContent = 'READY TO LAUNCH';
-    enterWrap.style.display = 'block';
+    finishLoading();
   }
 }, 120);
+
+// Safety fallback so slow networks never stall past 6s
+setTimeout(() => {
+  if (!carAssetsReady) {
+    carAssetsReady = true;
+    clearInterval(loadTimer);
+    finishLoading();
+  }
+}, 6000);
 
 btnEnterLeonida.addEventListener('click', () => {
   clearInterval(tipTimer);
@@ -343,6 +362,13 @@ let activeConsoleStopId: string | null = null;
 let prevMph = 0;
 
 const world = new LeonidaWorld(canvas, {
+  onCarReady: () => {
+    carAssetsReady = true;
+    if (loadPct >= 90) {
+      clearInterval(loadTimer);
+      finishLoading();
+    }
+  },
   onSpeedChange: (mph, dir) => {
     speedVal.textContent = String(mph).padStart(2, '0');
     gearVal.textContent = dir;
