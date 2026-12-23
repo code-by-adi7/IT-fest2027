@@ -1,0 +1,32 @@
+{
+  "name": "it-2k27",
+  "version": "1.0.0",
+  "description": "\"# IT-fest2027\"",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "type": "commonjs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/code-by-adi7/IT-fest2027.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/code-by-adi7/IT-fest2027/issues"
+  },
+  "homepage": "https://github.com/code-by-adi7/IT-fest2027#readme",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

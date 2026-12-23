@@ -1,0 +1,597 @@
+import './style.css';
+import {
+  ABOUT_DATA,
+  CONTACT_DATA,
+  CREW,
+  EVENTS,
+  GENERAL_INSTRUCTIONS,
+  HERO_DATA,
+  LOADING_TIPS,
+  REGISTER_TEXT,
+  ROAD_STOPS,
+  RoadStop,
+} from './data/festData';
+import { LeonidaWorld } from './scene/LeonidaWorld';
+import { ViceRadio } from './audio/ViceRadio';
+
+const app = document.querySelector<HTMLDivElement>('#app')!;
+
+app.innerHTML = `
+  <div id="scroll-track"></div>
+  <canvas id="scene-canvas"></canvas>
+  <div class="vignette-overlay"></div>
+
+  <!-- GTA 6 Loading Screen -->
+  <div id="loading-screen">
+    <div class="loading-top">
+      <span>SHREE DEVI COLLEGE OF INFORMATION SCIENCE</span>
+      <span>LEONIDA BUILD // 26-27</span>
+    </div>
+    <div class="loading-center">
+      <div class="loading-badge">ANNUAL TECHNICAL FEST</div>
+      <h1 class="loading-title">${HERO_DATA.title}</h1>
+      <p class="loading-subtitle">${HERO_DATA.subtitle}</p>
+      <div id="enter-wrap" style="margin-top:1.5rem; display:none;">
+        <button class="btn-primary" id="btn-enter-leonida" style="font-size:1.35rem; padding:0.85rem 2.2rem; box-shadow: 0 0 28px rgba(255,46,147,0.6);">
+          ENTER LEONIDA (FULLSCREEN)
+        </button>
+      </div>
+    </div>
+    <div class="loading-bottom">
+      <div class="loading-tip" id="loading-tip">${LOADING_TIPS[0]}</div>
+      <div class="loading-bar-wrap">
+        <div class="loading-bar-fill" id="loading-bar"></div>
+      </div>
+      <div class="loading-status-row">
+        <span>LOADING LEONIDA HIGHWAY...</span>
+        <span id="loading-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top HUD -->
+  <header class="top-hud">
+    <div class="brand-pill" id="brand-home">
+      <div>
+        <div class="brand-logo">TECHFIESTA 26-27</div>
+        <div class="brand-sub">Shree Devi College of Info Science</div>
+      </div>
+    </div>
+
+    <nav class="nav-pills">
+      <button class="nav-pill" data-jump="web-designing">MISSIONS</button>
+      <button class="nav-pill" data-jump="crew">CREW</button>
+      <button class="nav-pill" data-jump="rules">RULES</button>
+      <button class="nav-pill" data-jump="about">CONTACT</button>
+    </nav>
+
+    <div class="top-right-actions">
+      <button class="radio-pill" id="btn-radio" title="Toggle GTA 6 Vice FM Radio">
+        <span class="radio-bars"><span></span><span></span><span></span></span>
+        <span id="radio-label">VICE FM</span>
+      </button>
+      <button class="hud-cta" id="btn-register-top">REGISTER</button>
+    </div>
+  </header>
+
+  <!-- Hero Overlay -->
+  <section id="hero-overlay">
+    <div class="hero-kicker">${HERO_DATA.presentedBy}</div>
+    <h1 class="hero-title">${HERO_DATA.title}</h1>
+    <p class="hero-sub">${HERO_DATA.subtitle}</p>
+    <div class="hero-actions">
+      <button class="btn-primary" id="btn-hero-register">REGISTER NOW</button>
+      <button class="btn-secondary" id="btn-hero-explore">EXPLORE MISSIONS</button>
+    </div>
+    <div class="scroll-cue">
+      <span>SCROLL / SWIPE TO DRIVE • A / D TO STEER</span>
+      <span>▼</span>
+    </div>
+  </section>
+
+  <!-- Smooth Floating Interactive Event Console (No teleportation, no round walls) -->
+  <aside class="event-console side-left" id="event-console">
+    <div class="console-top">
+      <span class="console-kicker" id="console-kicker">LEFT SIDE • MISSION</span>
+      <div class="console-nav">
+        <button class="console-arrow" id="console-prev" title="Previous Stop">◀</button>
+        <button class="console-arrow" id="console-next" title="Next Stop">▶</button>
+      </div>
+    </div>
+    <h2 class="console-title" id="console-title">WEB DESIGNING</h2>
+    <p class="console-tagline" id="console-tagline">Fix it. Build it. Present it.</p>
+    <div class="console-tabs" id="console-tabs"></div>
+    <div class="console-body" id="console-body"></div>
+    <div class="console-footer" id="console-footer">
+      <button class="btn-primary" id="console-reg-btn" style="flex:1; padding:0.55rem 1rem; font-size:1.05rem;">REGISTER NOW</button>
+    </div>
+  </aside>
+
+  <!-- Bottom HUD -->
+  <div class="bottom-hud" id="bottom-hud">
+    <div class="minimap-box">
+      <div class="minimap-header">
+        <span>LEONIDA GPS</span>
+        <span id="gps-pct">0%</span>
+      </div>
+      <div class="minimap-track">
+        ${ROAD_STOPS.map(
+          (s) => `
+          <button class="minimap-stop" data-stop-id="${s.id}" data-t="${s.t}">
+            <span class="blip"></span>
+            <span>${s.label}</span>
+          </button>`
+        ).join('')}
+      </div>
+    </div>
+
+    <div class="mobile-drive-controls">
+      <button class="drive-btn" id="btn-steer-left">◀</button>
+      <button class="drive-btn" id="btn-prev-stop">PREV</button>
+      <button class="drive-btn" id="btn-next-stop">NEXT</button>
+      <button class="drive-btn" id="btn-steer-right">▶</button>
+    </div>
+
+    <div class="speedo-box" id="speedo-box">
+      <div class="speed-val" id="speed-val">00</div>
+      <div class="speed-unit">MPH • <span id="gear-val">PARK</span></div>
+      <div class="zone-label" id="zone-label">START / HERO</div>
+    </div>
+  </div>
+
+  <!-- Registration Modal -->
+  <div class="modal-backdrop" id="register-modal">
+    <div class="modal-panel">
+      <button class="modal-close" id="reg-close" aria-label="Close">✕</button>
+      <div class="modal-kicker">TECHFIESTA 26-27 • REGISTRATION</div>
+      <h2 class="modal-title">${REGISTER_TEXT.heading}</h2>
+      <p class="modal-tagline">${REGISTER_TEXT.subtext}</p>
+
+      <form class="reg-form" id="reg-form" novalidate>
+        <div class="form-field">
+          <label for="reg-event">SELECT MISSION (EVENT)</label>
+          <select id="reg-event" required>
+            ${EVENTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="reg-team">TEAM NAME</label>
+            <input id="reg-team" type="text" placeholder="e.g. Vice Coders" required />
+          </div>
+          <div class="form-field">
+            <label for="reg-college">COLLEGE NAME</label>
+            <input id="reg-college" type="text" placeholder="Your college name" required />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="reg-p1">PARTICIPANT 1 (TEAM LEAD)</label>
+            <input id="reg-p1" type="text" placeholder="Full name" required />
+          </div>
+          <div class="form-field">
+            <label for="reg-p2">PARTICIPANT 2 (REQUIRED FOR LAUNCHPAD)</label>
+            <input id="reg-p2" type="text" placeholder="Full name (if applicable)" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="reg-email">EMAIL ADDRESS</label>
+            <input id="reg-email" type="email" placeholder="you@college.edu" required />
+          </div>
+          <div class="form-field">
+            <label for="reg-phone">PHONE NUMBER</label>
+            <input id="reg-phone" type="tel" placeholder="10-digit mobile number" required />
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="reg-agree" />
+          <span>${REGISTER_TEXT.checkbox}</span>
+        </label>
+
+        <div class="form-status" id="reg-status"></div>
+
+        <button type="submit" class="btn-primary">${REGISTER_TEXT.button}</button>
+      </form>
+    </div>
+  </div>
+`;
+
+// ================= RADIO (GTA 6 SYNTHWAVE) =================
+const btnRadio = document.getElementById('btn-radio')!;
+const radioLabel = document.getElementById('radio-label')!;
+const radio = new ViceRadio((playing) => {
+  btnRadio.classList.toggle('playing', playing);
+  radioLabel.textContent = playing ? 'VICE FM ON' : 'VICE FM';
+});
+
+let audioUnlocked = false;
+const unlockAudioOnce = () => {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  radio.start();
+  window.removeEventListener('pointerdown', unlockAudioOnce);
+  window.removeEventListener('keydown', unlockAudioOnce);
+};
+window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+window.addEventListener('keydown', unlockAudioOnce, { passive: true });
+
+btnRadio.addEventListener('click', (e) => {
+  e.stopPropagation();
+  audioUnlocked = true;
+  radio.toggle();
+});
+
+// ================= LOADING SCREEN =================
+const loadingScreen = document.getElementById('loading-screen')!;
+const loadingBar = document.getElementById('loading-bar')!;
+const loadingPct = document.getElementById('loading-pct')!;
+const loadingTip = document.getElementById('loading-tip')!;
+const enterWrap = document.getElementById('enter-wrap')!;
+const btnEnterLeonida = document.getElementById('btn-enter-leonida')!;
+
+let tipIdx = 0;
+const tipTimer = setInterval(() => {
+  tipIdx = (tipIdx + 1) % LOADING_TIPS.length;
+  loadingTip.textContent = LOADING_TIPS[tipIdx];
+}, 850);
+
+let loadPct = 0;
+const loadTimer = setInterval(() => {
+  loadPct = Math.min(100, loadPct + 18);
+  loadingBar.style.width = `${loadPct}%`;
+  loadingPct.textContent = `${loadPct}%`;
+  if (loadPct >= 100) {
+    clearInterval(loadTimer);
+    clearInterval(tipTimer);
+    enterWrap.style.display = 'block';
+  }
+}, 110);
+
+btnEnterLeonida.addEventListener('click', () => {
+  audioUnlocked = true;
+  radio.start();
+  if (document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  loadingScreen.classList.add('hidden');
+});
+
+// ================= 3D WORLD & HUD =================
+const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
+const heroOverlay = document.getElementById('hero-overlay')!;
+const eventConsole = document.getElementById('event-console')!;
+const consoleKicker = document.getElementById('console-kicker')!;
+const consoleTitle = document.getElementById('console-title')!;
+const consoleTagline = document.getElementById('console-tagline')!;
+const consoleTabs = document.getElementById('console-tabs')!;
+const consoleBody = document.getElementById('console-body')!;
+const consoleRegBtn = document.getElementById('console-reg-btn')!;
+const speedoBox = document.getElementById('speedo-box')!;
+const speedVal = document.getElementById('speed-val')!;
+const gearVal = document.getElementById('gear-val')!;
+const zoneLabel = document.getElementById('zone-label')!;
+const gpsPct = document.getElementById('gps-pct')!;
+const regModal = document.getElementById('register-modal')!;
+const regEventSelect = document.getElementById('reg-event') as HTMLSelectElement;
+
+let currentStopIndex = 0;
+let activeConsoleStopId: string | null = null;
+let prevMph = 0;
+
+const world = new LeonidaWorld(canvas, {
+  onSpeedChange: (mph, dir) => {
+    speedVal.textContent = String(mph).padStart(2, '0');
+    gearVal.textContent = dir;
+    radio.updateEngine(mph, mph < prevMph - 1);
+    prevMph = mph;
+  },
+  onCollision: () => {
+    radio.playCollisionThud();
+    speedoBox.classList.add('impact');
+    setTimeout(() => speedoBox.classList.remove('impact'), 260);
+  },
+  onStopChange: (stop, progress) => {
+    gpsPct.textContent = `${Math.round(progress * 100)}%`;
+
+    if (progress > 0.06) {
+      heroOverlay.classList.add('hidden');
+    } else {
+      heroOverlay.classList.remove('hidden');
+    }
+
+    if (stop) {
+      const idx = ROAD_STOPS.findIndex((s) => s.id === stop.id);
+      if (idx !== -1) currentStopIndex = idx;
+    }
+    zoneLabel.textContent = stop ? stop.label : 'LEONIDA HIGHWAY';
+
+    document.querySelectorAll<HTMLButtonElement>('.minimap-stop').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.stopId === stop?.id);
+    });
+
+    if (!stop || stop.id === 'hero') {
+      activeConsoleStopId = null;
+      eventConsole.classList.remove('visible');
+      return;
+    }
+
+    if (stop.id !== activeConsoleStopId) {
+      activeConsoleStopId = stop.id;
+      renderEventConsole(stop);
+    }
+  },
+  onSelectStop: (stopId) => {
+    const stop = ROAD_STOPS.find((s) => s.id === stopId);
+    if (stop) scrollToT(stop.t);
+  },
+});
+
+function scrollToT(t: number) {
+  const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+  window.scrollTo({ top: maxScroll * t, behavior: 'smooth' });
+}
+
+window.addEventListener(
+  'scroll',
+  () => {
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const progress = window.scrollY / maxScroll;
+    world.setScrollProgress(progress);
+  },
+  { passive: true }
+);
+
+// ================= SMOOTH INTERACTIVE EVENT CONSOLE (NO ROUND DETAILS) =================
+interface ConsoleTab {
+  label: string;
+  html: string;
+}
+
+function setConsoleTabs(tabs: ConsoleTab[]) {
+  consoleTabs.innerHTML = tabs
+    .map((t, i) => `<button class="console-tab ${i === 0 ? 'active' : ''}" data-tab="${i}">${t.label}</button>`)
+    .join('');
+  consoleBody.innerHTML = tabs[0].html;
+
+  consoleTabs.querySelectorAll<HTMLButtonElement>('.console-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      consoleTabs.querySelectorAll('.console-tab').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const idx = parseInt(btn.dataset.tab || '0', 10);
+      consoleBody.innerHTML = tabs[idx].html;
+    });
+  });
+}
+
+function renderEventConsole(stop: RoadStop) {
+  eventConsole.classList.remove('side-left', 'side-right');
+  eventConsole.classList.add(stop.side === 'left' ? 'side-left' : 'side-right');
+
+  const sideText = stop.side === 'left' ? 'LEFT SIDE' : stop.side === 'right' ? 'RIGHT SIDE' : 'FINAL STOP';
+  const ev = EVENTS.find((e) => e.id === stop.id);
+
+  if (ev) {
+    consoleKicker.textContent = `${sideText} • EVENT`;
+    consoleTitle.textContent = ev.name;
+    consoleTagline.textContent = ev.tagline;
+    consoleRegBtn.style.display = 'block';
+    consoleRegBtn.textContent = 'REGISTER FOR THIS EVENT';
+    consoleRegBtn.onclick = () => openRegisterModal(ev.id);
+
+    const tabs: ConsoleTab[] = [
+      {
+        label: 'OVERVIEW',
+        html: `
+          <p>${ev.description}</p>
+          <div class="console-meta">
+            <span class="meta-chip">Team: ${ev.teamSize}</span>
+            ${ev.duration ? `<span class="meta-chip">Duration: ${ev.duration}</span>` : ''}
+          </div>
+        `,
+      },
+    ];
+
+    if (ev.rules) {
+      tabs.push({
+        label: 'RULES',
+        html: `<ol>${ev.rules.map((r) => `<li>${r}</li>`).join('')}</ol>`,
+      });
+    }
+
+    if (ev.importantInstructions || ev.beforeYouArrive) {
+      const list = ev.importantInstructions || ev.beforeYouArrive || [];
+      tabs.push({
+        label: 'INFO',
+        html: `<ul>${list.map((i) => `<li>${i}</li>`).join('')}</ul>`,
+      });
+    }
+
+    setConsoleTabs(tabs);
+    eventConsole.classList.add('visible');
+    return;
+  }
+
+  if (stop.id === 'about') {
+    consoleKicker.textContent = `${sideText} • ABOUT & CONTACT`;
+    consoleTitle.textContent = ABOUT_DATA.heading;
+    consoleTagline.textContent = 'Shree Devi College of Information Science';
+    consoleRegBtn.style.display = 'none';
+    setConsoleTabs([
+      { label: 'ABOUT', html: `<p>${ABOUT_DATA.body}</p>` },
+      {
+        label: 'CONTACT',
+        html: `<ul>${CONTACT_DATA.coordinators.map((c) => `<li>${c}</li>`).join('')}<li>${CONTACT_DATA.email}</li><li>${CONTACT_DATA.venue}</li></ul>`,
+      },
+    ]);
+  } else if (stop.id === 'crew') {
+    consoleKicker.textContent = `${sideText} • CHARACTERS`;
+    consoleTitle.textContent = 'Meet the Crew';
+    consoleTagline.textContent = 'The faces of Techfiesta 26-27';
+    consoleRegBtn.style.display = 'none';
+    setConsoleTabs([
+      {
+        label: 'CREW',
+        html: `<div class="crew-mini-grid">${CREW.map(
+          (c) => `<div class="crew-mini-card" style="border-left:3px solid ${c.color};"><strong>${c.role}</strong><div style="font-size:0.75rem;color:var(--muted);">${c.desc}</div></div>`
+        ).join('')}</div>`,
+      },
+    ]);
+  } else if (stop.id === 'rules') {
+    consoleKicker.textContent = `${sideText} • GUIDELINES`;
+    consoleTitle.textContent = 'General Instructions';
+    consoleTagline.textContent = 'All Events';
+    consoleRegBtn.style.display = 'none';
+    setConsoleTabs([
+      {
+        label: 'RULES',
+        html: `<ul>${GENERAL_INSTRUCTIONS.map((g) => `<li>${g}</li>`).join('')}</ul>`,
+      },
+    ]);
+  } else if (stop.id === 'register') {
+    consoleKicker.textContent = 'FINAL STOP • GARAGE';
+    consoleTitle.textContent = REGISTER_TEXT.heading;
+    consoleTagline.textContent = 'Registration is free.';
+    consoleRegBtn.style.display = 'block';
+    consoleRegBtn.textContent = 'OPEN REGISTRATION';
+    consoleRegBtn.onclick = () => openRegisterModal();
+    setConsoleTabs([
+      { label: 'JOIN', html: `<p>${REGISTER_TEXT.subtext}</p>` },
+    ]);
+  }
+
+  eventConsole.classList.add('visible');
+}
+
+function openRegisterModal(preselectEventId?: string) {
+  if (preselectEventId) regEventSelect.value = preselectEventId;
+  regModal.classList.add('open');
+}
+
+function closeRegisterModal() {
+  regModal.classList.remove('open');
+}
+
+// ================= CONTROLS & STEERING =================
+document.getElementById('reg-close')!.addEventListener('click', closeRegisterModal);
+regModal.addEventListener('click', (e) => {
+  if (e.target === regModal) closeRegisterModal();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeRegisterModal();
+  } else if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') {
+    world.setSteerInput(-1);
+  } else if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') {
+    world.setSteerInput(1);
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (['a', 'A', 'd', 'D', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    world.setSteerInput(0);
+  }
+});
+
+const bindSteerBtn = (id: string, dir: number) => {
+  const el = document.getElementById(id)!;
+  el.addEventListener('pointerdown', () => world.setSteerInput(dir));
+  el.addEventListener('pointerup', () => world.setSteerInput(0));
+  el.addEventListener('pointerleave', () => world.setSteerInput(0));
+};
+bindSteerBtn('btn-steer-left', -1);
+bindSteerBtn('btn-steer-right', 1);
+
+const goPrevStop = () => {
+  currentStopIndex = Math.max(0, currentStopIndex - 1);
+  scrollToT(ROAD_STOPS[currentStopIndex].t);
+};
+const goNextStop = () => {
+  currentStopIndex = Math.min(ROAD_STOPS.length - 1, currentStopIndex + 1);
+  scrollToT(ROAD_STOPS[currentStopIndex].t);
+};
+
+document.getElementById('console-prev')!.addEventListener('click', goPrevStop);
+document.getElementById('console-next')!.addEventListener('click', goNextStop);
+document.getElementById('btn-prev-stop')!.addEventListener('click', goPrevStop);
+document.getElementById('btn-next-stop')!.addEventListener('click', goNextStop);
+
+document.getElementById('brand-home')!.addEventListener('click', () => scrollToT(0.015));
+document.getElementById('btn-register-top')!.addEventListener('click', () => openRegisterModal());
+document.getElementById('btn-hero-register')!.addEventListener('click', () => openRegisterModal());
+document.getElementById('btn-hero-explore')!.addEventListener('click', () => scrollToT(0.30));
+
+document.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const stop = ROAD_STOPS.find((s) => s.id === btn.dataset.jump);
+    if (stop) scrollToT(stop.t);
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>('.minimap-stop').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    scrollToT(parseFloat(btn.dataset.t || '0.02'));
+  });
+});
+
+// ================= REGISTRATION FORM =================
+const regForm = document.getElementById('reg-form') as HTMLFormElement;
+const regStatus = document.getElementById('reg-status')!;
+
+interface StoredRegistration {
+  id: string;
+  eventId: string;
+  email: string;
+  phone: string;
+}
+
+regForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  regStatus.className = 'form-status';
+
+  const eventId = regEventSelect.value;
+  const team = (document.getElementById('reg-team') as HTMLInputElement).value.trim();
+  const college = (document.getElementById('reg-college') as HTMLInputElement).value.trim();
+  const p1 = (document.getElementById('reg-p1') as HTMLInputElement).value.trim();
+  const p2 = (document.getElementById('reg-p2') as HTMLInputElement).value.trim();
+  const email = (document.getElementById('reg-email') as HTMLInputElement).value.trim().toLowerCase();
+  const phone = (document.getElementById('reg-phone') as HTMLInputElement).value.trim();
+  const agreed = (document.getElementById('reg-agree') as HTMLInputElement).checked;
+
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const phoneValid = /^\d{10}$/.test(phone.replace(/\D/g, ''));
+  const launchpadNeedsTwo = eventId === 'leonida-launchpad' && !p2;
+
+  if (!team || !college || !p1 || !emailValid || !phoneValid || !agreed || launchpadNeedsTwo) {
+    regStatus.classList.add('error');
+    regStatus.textContent = launchpadNeedsTwo
+      ? `${REGISTER_TEXT.error} (Leonida Launchpad requires exactly 2 participants.)`
+      : REGISTER_TEXT.error;
+    return;
+  }
+
+  const key = 'techfiesta_26_27_regs';
+  const existing: StoredRegistration[] = JSON.parse(localStorage.getItem(key) || '[]');
+  const isDuplicate = existing.some(
+    (r) => r.eventId === eventId && (r.email === email || r.phone === phone)
+  );
+
+  if (isDuplicate) {
+    regStatus.classList.add('duplicate');
+    regStatus.textContent = REGISTER_TEXT.duplicate;
+    return;
+  }
+
+  const regId = `TF26-${Math.floor(1000 + Math.random() * 9000)}`;
+  existing.push({ id: regId, eventId, email, phone });
+  localStorage.setItem(key, JSON.stringify(existing));
+
+  regStatus.classList.add('success');
+  regStatus.textContent = `${REGISTER_TEXT.successPrefix} ${regId}`;
+  regForm.reset();
+});

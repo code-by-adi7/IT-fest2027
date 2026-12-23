@@ -1,0 +1,278 @@
+/**
+ * GTA 6 / Leonida Trailer-inspired Synth-Rock & Vice City Audio Engine.
+ * Includes driving 8th-note bass, analog Juno-style pad chords, lead hook,
+ * gated-reverb drums, and RPM-reactive car engine synthesis.
+ */
+export class ViceRadio {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private engineOsc1: OscillatorNode | null = null;
+  private engineOsc2: OscillatorNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private engineGain: GainNode | null = null;
+  private isPlaying = false;
+  private step = 0;
+  private timerId: number | null = null;
+  private onStateChange?: (playing: boolean) => void;
+
+  // Driving GTA 6-style A - E - F#m - D progression (Hz)
+  private readonly bassProg = [110.0, 82.41, 92.5, 73.42];
+  private readonly padChords = [
+    [220.0, 277.18, 329.63], // A major
+    [164.81, 207.65, 246.94], // E major
+    [185.0, 220.0, 277.18], // F#m
+    [146.83, 185.0, 220.0], // D major
+  ];
+  private readonly leadHook = [
+    440, 0, 554.37, 659.25, 554.37, 0, 440, 329.63,
+    493.88, 0, 440, 329.63, 293.66, 0, 329.63, 440,
+  ];
+
+  constructor(onStateChange?: (playing: boolean) => void) {
+    this.onStateChange = onStateChange;
+  }
+
+  private ensureContext() {
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0.24;
+      this.masterGain.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+    this.initEngine();
+  }
+
+  private initEngine() {
+    if (!this.ctx || !this.masterGain || this.engineOsc1) return;
+
+    this.engineOsc1 = this.ctx.createOscillator();
+    this.engineOsc2 = this.ctx.createOscillator();
+    this.engineFilter = this.ctx.createBiquadFilter();
+    this.engineGain = this.ctx.createGain();
+
+    this.engineOsc1.type = 'sawtooth';
+    this.engineOsc2.type = 'triangle';
+    this.engineOsc1.frequency.value = 52;
+    this.engineOsc2.frequency.value = 26;
+
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 160;
+    this.engineFilter.Q.value = 2.5;
+
+    this.engineGain.gain.value = 0.035;
+
+    this.engineOsc1.connect(this.engineFilter);
+    this.engineOsc2.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
+    this.engineGain.connect(this.masterGain);
+
+    this.engineOsc1.start();
+    this.engineOsc2.start();
+  }
+
+  public updateEngine(mph: number, isDecelerating: boolean) {
+    if (!this.ctx || !this.engineOsc1 || !this.engineOsc2 || !this.engineFilter || !this.engineGain) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const ratio = Math.min(1, Math.max(0, mph / 150));
+
+    const targetFreq = 50 + ratio * 135;
+    const targetFilter = isDecelerating ? 180 + ratio * 380 : 210 + ratio * 680;
+    const targetVol = mph < 2 ? 0.035 : isDecelerating ? 0.06 : 0.09 + ratio * 0.055;
+
+    this.engineOsc1.frequency.setTargetAtTime(targetFreq, now, 0.08);
+    this.engineOsc2.frequency.setTargetAtTime(targetFreq * 0.5, now, 0.08);
+    this.engineFilter.frequency.setTargetAtTime(targetFilter, now, 0.08);
+    this.engineGain.gain.setTargetAtTime(targetVol, now, 0.09);
+  }
+
+  public start() {
+    if (this.isPlaying) return;
+    this.ensureContext();
+    this.isPlaying = true;
+    this.onStateChange?.(true);
+
+    const stepMs = 128; // ~117 BPM driving highway pulse
+    this.timerId = window.setInterval(() => {
+      if (!this.ctx || !this.masterGain || !this.isPlaying) return;
+      const now = this.ctx.currentTime;
+      const chordIdx = Math.floor(this.step / 16) % this.bassProg.length;
+
+      // Driving 8th-note bassline
+      if (this.step % 2 === 0) {
+        this.playBass(this.bassProg[chordIdx], now, 0.2);
+      }
+
+      // Warm analog Juno pad on chord change
+      if (this.step % 16 === 0) {
+        this.padChords[chordIdx].forEach((freq) => this.playPad(freq, now, 1.9));
+      }
+
+      // Lead synth hook
+      const leadFreq = this.leadHook[this.step % this.leadHook.length];
+      if (leadFreq > 0 && this.step % 2 === 0) {
+        this.playLead(leadFreq, now, 0.22);
+      }
+
+      // Kick & gated snare
+      if (this.step % 4 === 0) {
+        this.playKick(now);
+      }
+      if (this.step % 8 === 4) {
+        this.playSnare(now);
+      }
+
+      this.step = (this.step + 1) % 64;
+    }, stepMs);
+  }
+
+  public stop() {
+    this.isPlaying = false;
+    if (this.timerId !== null) {
+      clearInterval(this.timerId);
+      this.timerId = null;
+    }
+    this.onStateChange?.(false);
+  }
+
+  public toggle(): boolean {
+    if (this.isPlaying) {
+      this.stop();
+    } else {
+      this.start();
+    }
+    return this.isPlaying;
+  }
+
+  public playCollisionThud() {
+    this.ensureContext();
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.18);
+
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  }
+
+  private playBass(freq: number, time: number, dur: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, time);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(680, time);
+    filter.frequency.exponentialRampToValueAtTime(200, time + dur);
+
+    gain.gain.setValueAtTime(0.24, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(time);
+    osc.stop(time + dur + 0.02);
+  }
+
+  private playPad(freq: number, time: number, dur: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, time);
+
+    filter.type = 'lowpass';
+    filter.frequency.value = 950;
+
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(0.045, time + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(time);
+    osc.stop(time + dur + 0.03);
+  }
+
+  private playLead(freq: number, time: number, dur: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, time);
+
+    gain.gain.setValueAtTime(0.11, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(time);
+    osc.stop(time + dur + 0.01);
+  }
+
+  private playKick(time: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(130, time);
+    osc.frequency.exponentialRampToValueAtTime(38, time + 0.11);
+
+    gain.gain.setValueAtTime(0.42, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(time);
+    osc.stop(time + 0.14);
+  }
+
+  private playSnare(time: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const bufferSize = this.ctx.sampleRate * 0.12;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1400;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.2, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    noise.start(time);
+  }
+}
