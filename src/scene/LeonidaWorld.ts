@@ -1728,14 +1728,12 @@ export class LeonidaWorld {
       this.overtakeTargetLane = null;
     }
 
-    // Drive cleanly down the middle through the gantry, then pull smoothly into the painted stall
-    const desiredLane = isParkedAtEnd
-      ? 2.4
-      : isApproachingPlaza
-        ? 0.0
-        : this.overtakeTargetLane !== null
-          ? this.overtakeTargetLane
-          : this.baseLaneOffset;
+    // Drive straight down the center into the plaza spotlight
+    const desiredLane = isApproachingPlaza
+      ? 0.0
+      : this.overtakeTargetLane !== null
+        ? this.overtakeTargetLane
+        : this.baseLaneOffset;
     const overtakeRoll =
       this.overtakeTargetLane !== null ? (this.overtakeTargetLane < 0 ? 0.035 : -0.035) : 0;
 
