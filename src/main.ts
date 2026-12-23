@@ -105,9 +105,9 @@ app.innerHTML = `
     </nav>
 
     <div class="top-right-actions">
-      <button class="radio-pill" id="btn-radio" title="Toggle GTA 6 Vice FM Radio">
+      <button class="radio-pill" id="btn-radio" title="GTA 6 - Flower In A Hurricane">
         <span class="radio-bars"><span></span><span></span><span></span></span>
-        <span id="radio-label">VICE FM</span>
+        <span id="radio-label">FLOWER IN A HURRICANE</span>
       </button>
       <button class="hud-cta" id="btn-register-top">REGISTER</button>
     </div>
@@ -278,7 +278,7 @@ const btnRadio = document.getElementById('btn-radio')!;
 const radioLabel = document.getElementById('radio-label')!;
 const radio = new ViceRadio((playing) => {
   btnRadio.classList.toggle('playing', playing);
-  radioLabel.textContent = playing ? 'VICE FM ON' : 'VICE FM';
+  radioLabel.textContent = playing ? 'VICE FM • PLAYING' : 'FLOWER IN A HURRICANE';
 });
 
 let audioUnlocked = false;
@@ -323,7 +323,7 @@ const slideTimer = setInterval(() => {
   loadingSlides[slideIdx]?.classList.add('active');
   artCardTitle.textContent = slideMeta[slideIdx].title;
   artCardDesc.textContent = slideMeta[slideIdx].desc;
-}, 2200);
+}, 1200);
 
 let tipIdx = 0;
 const tipTimer = setInterval(() => {
@@ -334,7 +334,7 @@ const tipTimer = setInterval(() => {
 let loadPct = 0;
 const statusText = document.getElementById('loading-status-text')!;
 const loadTimer = setInterval(() => {
-  loadPct = Math.min(100, loadPct + 16);
+  loadPct = Math.min(100, loadPct + 5);
   loadingBar.style.width = `${loadPct}%`;
   loadingPct.textContent = `${loadPct}%`;
   if (loadPct >= 100) {
@@ -342,14 +342,14 @@ const loadTimer = setInterval(() => {
     statusText.textContent = 'READY TO DRIVE';
     enterWrap.style.display = 'block';
   }
-}, 150);
+}, 140);
 
 btnEnterLeonida.addEventListener('click', () => {
   clearInterval(slideTimer);
   clearInterval(tipTimer);
   audioUnlocked = true;
   radio.playEngineStart();
-  setTimeout(() => radio.start(), 650);
+  setTimeout(() => radio.start(), 850);
   if (document.documentElement.requestFullscreen) {
     document.documentElement.requestFullscreen().catch(() => {});
   }

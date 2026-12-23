@@ -44,7 +44,8 @@ export class ViceRadio {
     if (typeof window === 'undefined') return;
     const container = document.createElement('div');
     container.id = 'yt-bg-music';
-    container.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;left:-9999px;top:-9999px;';
+    // Keep 2x2 inside viewport so Chrome never throttles audio playback
+    container.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0.01;pointer-events:none;right:0;bottom:0;z-index:0;';
     document.body.appendChild(container);
 
     const w = window as unknown as {
@@ -135,60 +136,81 @@ export class ViceRadio {
 
   public playEngineStart() {
     this.ensureContext();
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // 1. Starter motor crank pulses (0.0s - 0.35s)
+    // Dedicated loud gain directly to destination so cold-start roar punches through on laptop/phone speakers
+    const roarBus = this.ctx.createGain();
+    roarBus.gain.value = 0.85;
+    roarBus.connect(this.ctx.destination);
+
+    // 1. Starter motor cranking (0.0s - 0.36s)
     for (let i = 0; i < 3; i++) {
       const t = now + i * 0.11;
       const crank = this.ctx.createOscillator();
+      const cFilter = this.ctx.createBiquadFilter();
       const cGain = this.ctx.createGain();
       crank.type = 'sawtooth';
-      crank.frequency.setValueAtTime(95, t);
-      crank.frequency.linearRampToValueAtTime(125, t + 0.08);
-      cGain.gain.setValueAtTime(0.18, t);
-      cGain.gain.exponentialRampToValueAtTime(0.01, t + 0.09);
-      crank.connect(cGain);
-      cGain.connect(this.masterGain);
+      crank.frequency.setValueAtTime(125, t);
+      crank.frequency.linearRampToValueAtTime(175, t + 0.08);
+      cFilter.type = 'bandpass';
+      cFilter.frequency.value = 420;
+      cGain.gain.setValueAtTime(0.35, t);
+      cGain.gain.exponentialRampToValueAtTime(0.01, t + 0.095);
+      crank.connect(cFilter);
+      cFilter.connect(cGain);
+      cGain.connect(roarBus);
       crank.start(t);
       crank.stop(t + 0.1);
     }
 
-    // 2. Engine catch + aggressive sports car rev (0.34s - 1.45s)
-    const revOsc1 = this.ctx.createOscillator();
-    const revOsc2 = this.ctx.createOscillator();
-    const revFilter = this.ctx.createBiquadFilter();
+    // 2. V8 Cold-Start Bark & Rev (0.34s - 1.75s)
+    const catchTime = now + 0.34;
+    const o1 = this.ctx.createOscillator();
+    const o2 = this.ctx.createOscillator();
+    const o3 = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
     const revGain = this.ctx.createGain();
 
-    revOsc1.type = 'sawtooth';
-    revOsc2.type = 'triangle';
-    const catchTime = now + 0.34;
-    revOsc1.frequency.setValueAtTime(55, catchTime);
-    revOsc1.frequency.exponentialRampToValueAtTime(215, catchTime + 0.28);
-    revOsc1.frequency.exponentialRampToValueAtTime(62, catchTime + 1.05);
+    o1.type = 'sawtooth';
+    o2.type = 'square';
+    o3.type = 'sawtooth';
 
-    revOsc2.frequency.setValueAtTime(27.5, catchTime);
-    revOsc2.frequency.exponentialRampToValueAtTime(107.5, catchTime + 0.28);
-    revOsc2.frequency.exponentialRampToValueAtTime(31, catchTime + 1.05);
+    // Fundamental + octave + fifth for aggressive sports exhaust harmonics
+    o1.frequency.setValueAtTime(68, catchTime);
+    o1.frequency.exponentialRampToValueAtTime(245, catchTime + 0.24);
+    o1.frequency.exponentialRampToValueAtTime(72, catchTime + 1.25);
 
-    revFilter.type = 'lowpass';
-    revFilter.frequency.setValueAtTime(220, catchTime);
-    revFilter.frequency.exponentialRampToValueAtTime(1150, catchTime + 0.28);
-    revFilter.frequency.exponentialRampToValueAtTime(220, catchTime + 1.05);
+    o2.frequency.setValueAtTime(136, catchTime);
+    o2.frequency.exponentialRampToValueAtTime(490, catchTime + 0.24);
+    o2.frequency.exponentialRampToValueAtTime(144, catchTime + 1.25);
+
+    o3.frequency.setValueAtTime(102, catchTime);
+    o3.frequency.exponentialRampToValueAtTime(367, catchTime + 0.24);
+    o3.frequency.exponentialRampToValueAtTime(108, catchTime + 1.25);
+
+    filter.type = 'lowpass';
+    filter.Q.value = 3.2;
+    filter.frequency.setValueAtTime(450, catchTime);
+    filter.frequency.exponentialRampToValueAtTime(2200, catchTime + 0.22);
+    filter.frequency.exponentialRampToValueAtTime(340, catchTime + 1.25);
 
     revGain.gain.setValueAtTime(0.01, catchTime);
-    revGain.gain.linearRampToValueAtTime(0.38, catchTime + 0.18);
-    revGain.gain.exponentialRampToValueAtTime(0.001, catchTime + 1.15);
+    revGain.gain.linearRampToValueAtTime(0.65, catchTime + 0.14);
+    revGain.gain.exponentialRampToValueAtTime(0.001, catchTime + 1.38);
 
-    revOsc1.connect(revFilter);
-    revOsc2.connect(revFilter);
-    revFilter.connect(revGain);
-    revGain.connect(this.masterGain);
+    o1.connect(filter);
+    o2.connect(filter);
+    o3.connect(filter);
+    filter.connect(revGain);
+    revGain.connect(roarBus);
 
-    revOsc1.start(catchTime);
-    revOsc2.start(catchTime);
-    revOsc1.stop(catchTime + 1.18);
-    revOsc2.stop(catchTime + 1.18);
+    o1.start(catchTime);
+    o2.start(catchTime);
+    o3.start(catchTime);
+    o1.stop(catchTime + 1.4);
+    o2.stop(catchTime + 1.4);
+    o3.stop(catchTime + 1.4);
   }
 
   public updateEngine(mph: number, isDecelerating: boolean) {

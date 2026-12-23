@@ -122,18 +122,23 @@ body {
 
 .slide-artwork-tag {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.18em;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
   color: var(--slide-accent);
-  opacity: 0.65;
+  opacity: 0.92;
+  background: rgba(10, 5, 22, 0.72);
+  padding: 0.35rem 0.8rem;
+  border-right: 3px solid var(--slide-accent);
 }
 
 .slide-artwork-quote {
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 3.2vw, 2.5rem);
+  font-size: clamp(2rem, 4.5vw, 3.6rem);
   letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.18);
-  margin-top: 0.25rem;
+  color: rgba(255, 255, 255, 0.42);
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.7);
+  margin-top: 0.4rem;
 }
 
 .gta-spinner {
