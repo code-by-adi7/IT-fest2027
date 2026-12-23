@@ -194,41 +194,22 @@ app.innerHTML = `
     </div>
   </footer>
 
-  <!-- Registration Modal -->
+  <!-- Registration Modal (Tactical Checklist Layout, No Dept Box) -->
   <div class="modal-backdrop" id="register-modal">
-    <div class="modal-panel">
+    <div class="modal-panel reg-tactical-panel">
       <button class="modal-close" id="reg-close" aria-label="Close">✕</button>
-      <div class="modal-kicker">TECHFIESTA 26-27 • REGISTRATION</div>
-      <h2 class="modal-title">${REGISTER_TEXT.heading}</h2>
-      <p class="modal-tagline">${REGISTER_TEXT.subtext}</p>
+      <h2 class="reg-hero-title">JOIN THE <span>HEIST</span></h2>
+      <p class="reg-sub-protocol">${REGISTER_TEXT.subtext}</p>
 
       <form class="reg-form" id="reg-form" novalidate>
-        <div class="form-field">
-          <label for="reg-event">SELECT MISSION (EVENT)</label>
-          <select id="reg-event" required>
-            ${EVENTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}
-          </select>
-        </div>
-
         <div class="form-row">
           <div class="form-field">
-            <label for="reg-team">TEAM NAME</label>
-            <input id="reg-team" type="text" placeholder="e.g. Vice Coders" required />
+            <label for="reg-p1">PARTICIPANT NAME</label>
+            <input id="reg-p1" type="text" placeholder="Your full name" required />
           </div>
           <div class="form-field">
             <label for="reg-college">COLLEGE NAME</label>
-            <input id="reg-college" type="text" placeholder="Your college name" required />
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-field">
-            <label for="reg-p1">PARTICIPANT 1 (TEAM LEAD)</label>
-            <input id="reg-p1" type="text" placeholder="Full name" required />
-          </div>
-          <div class="form-field">
-            <label for="reg-p2">PARTICIPANT 2 (REQUIRED FOR LAUNCHPAD)</label>
-            <input id="reg-p2" type="text" placeholder="Full name (if applicable)" />
+            <input id="reg-college" type="text" placeholder="e.g. Shree Devi College" required />
           </div>
         </div>
 
@@ -243,6 +224,37 @@ app.innerHTML = `
           </div>
         </div>
 
+        <div class="teammate-box">
+          <label class="checkbox-row" style="margin-bottom:0.75rem;">
+            <input type="checkbox" id="reg-has-teammate" checked />
+            <span style="font-family:var(--font-mono); font-size:0.76rem; letter-spacing:0.1em;">ADD TEAMMATE (REQUIRED FOR LAUNCHPAD)</span>
+          </label>
+          <div class="form-row" id="teammate-fields">
+            <div class="form-field">
+              <label for="reg-p2">TEAMMATE NAME</label>
+              <input id="reg-p2" type="text" placeholder="e.g. Lucia / Jason" />
+            </div>
+            <div class="form-field">
+              <label for="reg-team">TEAM NAME</label>
+              <input id="reg-team" type="text" placeholder="e.g. Vice Coders" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>SELECT MISSIONS (CHECK ALL THAT APPLY)</label>
+          <div class="missions-checklist">
+            <div class="missions-phase-header">PHASE 1: LEONIDA EVENTS</div>
+            ${EVENTS.map(
+              (ev, idx) => `
+              <label class="mission-check-item">
+                <input type="checkbox" name="reg-missions" value="${ev.id}" ${idx === 0 ? 'checked' : ''} />
+                <span>${ev.name}</span>
+              </label>`
+            ).join('')}
+          </div>
+        </div>
+
         <label class="checkbox-row">
           <input type="checkbox" id="reg-agree" />
           <span>${REGISTER_TEXT.checkbox}</span>
@@ -250,7 +262,7 @@ app.innerHTML = `
 
         <div class="form-status" id="reg-status"></div>
 
-        <button type="submit" class="btn-primary">${REGISTER_TEXT.button}</button>
+        <button type="submit" class="btn-angled-submit">${REGISTER_TEXT.button}</button>
       </form>
     </div>
   </div>
@@ -354,8 +366,13 @@ const gearVal = document.getElementById('gear-val')!;
 const zoneLabel = document.getElementById('zone-label')!;
 const gpsPct = document.getElementById('gps-pct')!;
 const regModal = document.getElementById('register-modal')!;
-const regEventSelect = document.getElementById('reg-event') as HTMLSelectElement;
 const endFooter = document.getElementById('end-footer')!;
+const hasTeammateCheck = document.getElementById('reg-has-teammate') as HTMLInputElement;
+const teammateFields = document.getElementById('teammate-fields')!;
+
+hasTeammateCheck.addEventListener('change', () => {
+  teammateFields.style.display = hasTeammateCheck.checked ? 'grid' : 'none';
+});
 
 let currentStopIndex = 0;
 let activeConsoleStopId: string | null = null;
@@ -588,7 +605,11 @@ function renderEventConsole(stop: RoadStop) {
 }
 
 function openRegisterModal(preselectEventId?: string) {
-  if (preselectEventId) regEventSelect.value = preselectEventId;
+  if (preselectEventId) {
+    document.querySelectorAll<HTMLInputElement>('input[name="reg-missions"]').forEach((cb) => {
+      cb.checked = cb.value === preselectEventId;
+    });
+  }
   regModal.classList.add('open');
 }
 
@@ -681,20 +702,33 @@ regForm.addEventListener('submit', (e) => {
   e.preventDefault();
   regStatus.className = 'form-status';
 
-  const eventId = regEventSelect.value;
+  const selectedMissions = Array.from(
+    document.querySelectorAll<HTMLInputElement>('input[name="reg-missions"]:checked')
+  ).map((cb) => cb.value);
+
   const team = (document.getElementById('reg-team') as HTMLInputElement).value.trim();
   const college = (document.getElementById('reg-college') as HTMLInputElement).value.trim();
   const p1 = (document.getElementById('reg-p1') as HTMLInputElement).value.trim();
-  const p2 = (document.getElementById('reg-p2') as HTMLInputElement).value.trim();
+  const p2 = hasTeammateCheck.checked
+    ? (document.getElementById('reg-p2') as HTMLInputElement).value.trim()
+    : '';
   const email = (document.getElementById('reg-email') as HTMLInputElement).value.trim().toLowerCase();
   const phone = (document.getElementById('reg-phone') as HTMLInputElement).value.trim();
   const agreed = (document.getElementById('reg-agree') as HTMLInputElement).checked;
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const phoneValid = /^\d{10}$/.test(phone.replace(/\D/g, ''));
-  const launchpadNeedsTwo = eventId === 'leonida-launchpad' && !p2;
+  const launchpadNeedsTwo = selectedMissions.includes('leonida-launchpad') && !p2;
 
-  if (!team || !college || !p1 || !emailValid || !phoneValid || !agreed || launchpadNeedsTwo) {
+  if (
+    selectedMissions.length === 0 ||
+    !college ||
+    !p1 ||
+    !emailValid ||
+    !phoneValid ||
+    !agreed ||
+    launchpadNeedsTwo
+  ) {
     regStatus.classList.add('error');
     regStatus.textContent = launchpadNeedsTwo
       ? `${REGISTER_TEXT.error} (Leonida Launchpad requires exactly 2 participants.)`
@@ -704,8 +738,8 @@ regForm.addEventListener('submit', (e) => {
 
   const key = 'techfiesta_26_27_regs';
   const existing: StoredRegistration[] = JSON.parse(localStorage.getItem(key) || '[]');
-  const isDuplicate = existing.some(
-    (r) => r.eventId === eventId && (r.email === email || r.phone === phone)
+  const isDuplicate = selectedMissions.some((eventId) =>
+    existing.some((r) => r.eventId === eventId && (r.email === email || r.phone === phone))
   );
 
   if (isDuplicate) {
@@ -715,10 +749,13 @@ regForm.addEventListener('submit', (e) => {
   }
 
   const regId = `TF26-${Math.floor(1000 + Math.random() * 9000)}`;
-  existing.push({ id: regId, eventId, email, phone });
+  selectedMissions.forEach((eventId) => {
+    existing.push({ id: regId, eventId, email, phone });
+  });
   localStorage.setItem(key, JSON.stringify(existing));
 
   regStatus.classList.add('success');
-  regStatus.textContent = `${REGISTER_TEXT.successPrefix} ${regId}`;
+  regStatus.textContent = `${REGISTER_TEXT.successPrefix} ${regId}${team ? ` (${team})` : ''}`;
   regForm.reset();
+  teammateFields.style.display = 'grid';
 });
