@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "https://it-fest2027-git-admin-code-by-adi7s-projects.vercel.app/admin/"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "https://it-fest2027-git-admin-code-by-adi7s-projects.vercel.app/admin/:path*"
+    }
+  ]
+}
