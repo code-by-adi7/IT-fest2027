@@ -508,29 +508,29 @@ export class LeonidaWorld {
     plazaRing.position.y = 0.065;
     plaza.add(plazaRing);
 
-    // Painted parking stall lines on the right side of the plaza
+    // Painted parking stall lines in the open center of the plaza (well past the gantry)
     const stallMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const stallL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 5.2), stallMat);
-    stallL.position.set(3.2, 0.06, -1.5);
-    stallL.rotation.y = -0.45;
+    stallL.position.set(0.2, 0.06, -5.5);
+    stallL.rotation.y = -0.32;
     const stallR = stallL.clone();
-    stallR.position.set(6.0, 0.06, -0.2);
+    stallR.position.set(3.2, 0.06, -4.5);
     plaza.add(stallL, stallR);
 
-    // Overhead Finale Gantry Archway
+    // Overhead Finale Gantry Archway placed at plaza entrance with wide clearance
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
     const gL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 8.5, 0.8), gantryMat);
-    gL.position.set(-7.5, 4.25, 4);
+    gL.position.set(-9.5, 4.25, 11);
     const gR = gL.clone();
-    gR.position.x = 7.5;
-    const gTop = new THREE.Mesh(new THREE.BoxGeometry(16.2, 1.4, 1.0), gantryMat);
-    gTop.position.set(0, 8.2, 4);
+    gR.position.x = 9.5;
+    const gTop = new THREE.Mesh(new THREE.BoxGeometry(20.2, 1.4, 1.0), gantryMat);
+    gTop.position.set(0, 8.2, 11);
 
     const neonBar = new THREE.Mesh(
-      new THREE.BoxGeometry(15.0, 0.25, 1.08),
+      new THREE.BoxGeometry(19.0, 0.25, 1.08),
       new THREE.MeshBasicMaterial({ color: 0x00f0ff })
     );
-    neonBar.position.set(0, 7.5, 4);
+    neonBar.position.set(0, 7.5, 11);
 
     // Seawall / overlook barrier at the far end of the plaza
     const wall = new THREE.Mesh(
@@ -1399,8 +1399,9 @@ export class LeonidaWorld {
     }
 
     // Latched, jitter-free overtaking: only trigger when moving and hold target lane until fully clear
-    const isParkedAtEnd = this.currentT >= 0.945;
-    if (isParkedAtEnd) {
+    const isApproachingPlaza = this.currentT >= 0.92;
+    const isParkedAtEnd = this.currentT >= 0.968;
+    if (isApproachingPlaza) {
       this.overtakeTargetLane = null;
     } else if (Math.abs(this.velocity) > 0.004) {
       if (this.overtakeTargetLane === null) {
@@ -1426,8 +1427,11 @@ export class LeonidaWorld {
       this.overtakeTargetLane = null;
     }
 
+    // Drive cleanly down the middle through the gantry, then angle into the center parking stall
     const desiredLane = isParkedAtEnd
-      ? 4.6
+      ? 1.7
+      : isApproachingPlaza
+      ? 0.0
       : this.overtakeTargetLane !== null
       ? this.overtakeTargetLane
       : this.baseLaneOffset;
@@ -1454,7 +1458,7 @@ export class LeonidaWorld {
 
     this.carGroup.position.copy(playerPos);
     this.carGroup.lookAt(laneNextPos);
-    const parkYaw = isParkedAtEnd ? -0.45 : 0;
+    const parkYaw = isParkedAtEnd ? -0.32 : 0;
     this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI + parkYaw, 0.08);
     this.carBody.rotation.z = THREE.MathUtils.lerp(
       this.carBody.rotation.z,
