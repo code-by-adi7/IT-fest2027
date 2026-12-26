@@ -10,9 +10,14 @@ export class ViceRadio {
   private engineOsc2: OscillatorNode | null = null;
   private engineOsc3: OscillatorNode | null = null;
   private engineOsc4: OscillatorNode | null = null;
+  private engineLfo: OscillatorNode | null = null;
+  private engineLfoGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineFormant: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
+  private engineOutBus: GainNode | null = null;
+  private nextPopTime = 0;
+  private lastGear = 0;
   private isPlaying = false;
   private bgAudio: HTMLAudioElement | null = null;
   private onStateChange?: (playing: boolean) => void;
@@ -50,7 +55,7 @@ export class ViceRadio {
     const curve = new Float32Array(buffer);
     for (let i = 0; i < samples; i++) {
       const x = (i * 2) / samples - 1;
-      curve[i] = Math.tanh(x * 2.6);
+      curve[i] = Math.tanh(x * 3.8);
     }
     return curve;
   }
@@ -58,7 +63,17 @@ export class ViceRadio {
   private initEngine() {
     if (!this.ctx || !this.masterGain || this.engineOsc1) return;
 
-    // 4-harmonic Ferrari flat-plane V8 / V12 exhaust synth
+    // Dedicated loud output bus directly to destination so supercar growl punches through
+    this.engineOutBus = this.ctx.createGain();
+    this.engineOutBus.gain.value = 0.72;
+    const bassBoost = this.ctx.createBiquadFilter();
+    bassBoost.type = 'lowshelf';
+    bassBoost.frequency.value = 140;
+    bassBoost.gain.value = 7.5;
+    this.engineOutBus.connect(bassBoost);
+    bassBoost.connect(this.ctx.destination);
+
+    // Heavy supercar growl: sub-octave + detuned dual-exhaust fundamental + fifth
     this.engineOsc1 = this.ctx.createOscillator();
     this.engineOsc2 = this.ctx.createOscillator();
     this.engineOsc3 = this.ctx.createOscillator();
@@ -69,27 +84,36 @@ export class ViceRadio {
 
     this.engineFormant = this.ctx.createBiquadFilter();
     this.engineFormant.type = 'peaking';
-    this.engineFormant.frequency.value = 920;
-    this.engineFormant.Q.value = 2.2;
-    this.engineFormant.gain.value = 5.5;
+    this.engineFormant.frequency.value = 260;
+    this.engineFormant.Q.value = 2.0;
+    this.engineFormant.gain.value = 6.0;
 
     this.engineFilter = this.ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.value = 420;
-    this.engineFilter.Q.value = 2.8;
+    this.engineFilter.frequency.value = 240;
+    this.engineFilter.Q.value = 3.2;
 
     this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.value = 0.04;
+    this.engineGain.gain.value = 0.14;
 
-    this.engineOsc1.type = 'sawtooth';
-    this.engineOsc2.type = 'sawtooth';
-    this.engineOsc3.type = 'triangle';
-    this.engineOsc4.type = 'sawtooth';
+    // Cylinder-pulse LFO for throaty mechanical growl/burble
+    this.engineLfo = this.ctx.createOscillator();
+    this.engineLfo.type = 'sawtooth';
+    this.engineLfo.frequency.value = 18;
+    this.engineLfoGain = this.ctx.createGain();
+    this.engineLfoGain.gain.value = 95;
+    this.engineLfo.connect(this.engineLfoGain);
+    this.engineLfoGain.connect(this.engineFilter.frequency);
 
-    this.engineOsc1.frequency.value = 88;
-    this.engineOsc2.frequency.value = 176;
-    this.engineOsc3.frequency.value = 264;
-    this.engineOsc4.frequency.value = 132;
+    this.engineOsc1.type = 'sawtooth'; // Sub-growl
+    this.engineOsc2.type = 'sawtooth'; // Core growl
+    this.engineOsc3.type = 'sawtooth'; // Detuned twin-pipe growl
+    this.engineOsc4.type = 'triangle'; // Harmonic fifth punch
+
+    this.engineOsc1.frequency.value = 36;
+    this.engineOsc2.frequency.value = 72;
+    this.engineOsc3.frequency.value = 73.4;
+    this.engineOsc4.frequency.value = 108;
 
     this.engineOsc1.connect(shaper);
     this.engineOsc2.connect(shaper);
@@ -98,12 +122,52 @@ export class ViceRadio {
     shaper.connect(this.engineFormant);
     this.engineFormant.connect(this.engineFilter);
     this.engineFilter.connect(this.engineGain);
-    this.engineGain.connect(this.masterGain);
+    this.engineGain.connect(this.engineOutBus);
 
     this.engineOsc1.start();
     this.engineOsc2.start();
     this.engineOsc3.start();
     this.engineOsc4.start();
+    this.engineLfo.start();
+  }
+
+  private playExhaustPop(whenOffset = 0, intensity = 1) {
+    if (!this.ctx || !this.engineOutBus) return;
+    const t = this.ctx.currentTime + whenOffset;
+
+    // Sharp sub-thump crack
+    const thump = this.ctx.createOscillator();
+    const thumpGain = this.ctx.createGain();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(165 + Math.random() * 55, t);
+    thump.frequency.exponentialRampToValueAtTime(36, t + 0.065);
+    thumpGain.gain.setValueAtTime(0.55 * intensity, t);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    thump.connect(thumpGain);
+    thumpGain.connect(this.engineOutBus);
+    thump.start(t);
+    thump.stop(t + 0.08);
+
+    // Snappy exhaust crackle noise burst
+    const len = Math.floor(this.ctx.sampleRate * 0.075);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 520 + Math.random() * 480;
+    bp.Q.value = 1.4;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.62 * intensity, t);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(this.engineOutBus);
+    noise.start(t);
   }
 
   public playEngineStart() {
@@ -112,30 +176,35 @@ export class ViceRadio {
     const now = this.ctx.currentTime;
 
     const roarBus = this.ctx.createGain();
-    roarBus.gain.value = 0.9;
-    roarBus.connect(this.ctx.destination);
+    roarBus.gain.value = 1.0;
+    const startBass = this.ctx.createBiquadFilter();
+    startBass.type = 'lowshelf';
+    startBass.frequency.value = 150;
+    startBass.gain.value = 8;
+    roarBus.connect(startBass);
+    startBass.connect(this.ctx.destination);
 
-    // 1. High-speed Ferrari starter motor (0.0s - 0.30s)
+    // 1. Heavy starter motor cranking (0.0s - 0.30s)
     for (let i = 0; i < 3; i++) {
-      const t = now + i * 0.095;
+      const t = now + i * 0.1;
       const crank = this.ctx.createOscillator();
       const cFilter = this.ctx.createBiquadFilter();
       const cGain = this.ctx.createGain();
       crank.type = 'sawtooth';
-      crank.frequency.setValueAtTime(195, t);
-      crank.frequency.linearRampToValueAtTime(260, t + 0.075);
-      cFilter.type = 'bandpass';
-      cFilter.frequency.value = 680;
-      cGain.gain.setValueAtTime(0.32, t);
-      cGain.gain.exponentialRampToValueAtTime(0.01, t + 0.085);
+      crank.frequency.setValueAtTime(105, t);
+      crank.frequency.linearRampToValueAtTime(145, t + 0.08);
+      cFilter.type = 'lowpass';
+      cFilter.frequency.value = 360;
+      cGain.gain.setValueAtTime(0.42, t);
+      cGain.gain.exponentialRampToValueAtTime(0.01, t + 0.09);
       crank.connect(cFilter);
       cFilter.connect(cGain);
       cGain.connect(roarBus);
       crank.start(t);
-      crank.stop(t + 0.09);
+      crank.stop(t + 0.095);
     }
 
-    // 2. High-revving Ferrari cold-start bark & F1 flare (0.28s - 1.75s)
+    // 2. Heavy supercar cold-start growl & bark (0.28s - 1.85s)
     const catchTime = now + 0.28;
     const o1 = this.ctx.createOscillator();
     const o2 = this.ctx.createOscillator();
@@ -146,37 +215,36 @@ export class ViceRadio {
     const filter = this.ctx.createBiquadFilter();
     const revGain = this.ctx.createGain();
 
-    o1.type = 'sawtooth';
+    o1.type = 'sawtooth'; // Deep sub-bass growl
     o2.type = 'sawtooth';
-    o3.type = 'triangle';
-    o4.type = 'sawtooth';
+    o3.type = 'sawtooth';
+    o4.type = 'triangle';
 
-    // Sharp flare to ~7000 RPM equivalent, then settle to snappy Italian idle
-    o1.frequency.setValueAtTime(95, catchTime);
-    o1.frequency.exponentialRampToValueAtTime(265, catchTime + 0.19);
-    o1.frequency.exponentialRampToValueAtTime(96, catchTime + 1.25);
+    o1.frequency.setValueAtTime(44, catchTime);
+    o1.frequency.exponentialRampToValueAtTime(112, catchTime + 0.2);
+    o1.frequency.exponentialRampToValueAtTime(42, catchTime + 1.35);
 
-    o2.frequency.setValueAtTime(190, catchTime);
-    o2.frequency.exponentialRampToValueAtTime(530, catchTime + 0.19);
-    o2.frequency.exponentialRampToValueAtTime(192, catchTime + 1.25);
+    o2.frequency.setValueAtTime(88, catchTime);
+    o2.frequency.exponentialRampToValueAtTime(224, catchTime + 0.2);
+    o2.frequency.exponentialRampToValueAtTime(84, catchTime + 1.35);
 
-    o3.frequency.setValueAtTime(285, catchTime);
-    o3.frequency.exponentialRampToValueAtTime(795, catchTime + 0.19);
-    o3.frequency.exponentialRampToValueAtTime(288, catchTime + 1.25);
+    o3.frequency.setValueAtTime(89.5, catchTime);
+    o3.frequency.exponentialRampToValueAtTime(228, catchTime + 0.2);
+    o3.frequency.exponentialRampToValueAtTime(85.5, catchTime + 1.35);
 
-    o4.frequency.setValueAtTime(142, catchTime);
-    o4.frequency.exponentialRampToValueAtTime(398, catchTime + 0.19);
-    o4.frequency.exponentialRampToValueAtTime(144, catchTime + 1.25);
+    o4.frequency.setValueAtTime(132, catchTime);
+    o4.frequency.exponentialRampToValueAtTime(336, catchTime + 0.2);
+    o4.frequency.exponentialRampToValueAtTime(126, catchTime + 1.35);
 
     filter.type = 'lowpass';
-    filter.Q.value = 3.6;
-    filter.frequency.setValueAtTime(720, catchTime);
-    filter.frequency.exponentialRampToValueAtTime(3600, catchTime + 0.18);
-    filter.frequency.exponentialRampToValueAtTime(520, catchTime + 1.25);
+    filter.Q.value = 3.4;
+    filter.frequency.setValueAtTime(340, catchTime);
+    filter.frequency.exponentialRampToValueAtTime(1850, catchTime + 0.18);
+    filter.frequency.exponentialRampToValueAtTime(280, catchTime + 1.35);
 
     revGain.gain.setValueAtTime(0.01, catchTime);
-    revGain.gain.linearRampToValueAtTime(0.68, catchTime + 0.11);
-    revGain.gain.exponentialRampToValueAtTime(0.001, catchTime + 1.42);
+    revGain.gain.linearRampToValueAtTime(0.78, catchTime + 0.11);
+    revGain.gain.exponentialRampToValueAtTime(0.001, catchTime + 1.48);
 
     o1.connect(shaper);
     o2.connect(shaper);
@@ -190,10 +258,15 @@ export class ViceRadio {
     o2.start(catchTime);
     o3.start(catchTime);
     o4.start(catchTime);
-    o1.stop(catchTime + 1.45);
-    o2.stop(catchTime + 1.45);
-    o3.stop(catchTime + 1.45);
-    o4.stop(catchTime + 1.45);
+    o1.stop(catchTime + 1.5);
+    o2.stop(catchTime + 1.5);
+    o3.stop(catchTime + 1.5);
+    o4.stop(catchTime + 1.5);
+
+    // Cold-start overrun exhaust pops
+    this.playExhaustPop(0.72, 0.95);
+    this.playExhaustPop(0.91, 0.75);
+    this.playExhaustPop(1.12, 0.65);
   }
 
   public updateEngine(mph: number, isDecelerating: boolean) {
@@ -203,6 +276,8 @@ export class ViceRadio {
       !this.engineOsc2 ||
       !this.engineOsc3 ||
       !this.engineOsc4 ||
+      !this.engineLfo ||
+      !this.engineLfoGain ||
       !this.engineFilter ||
       !this.engineFormant ||
       !this.engineGain
@@ -212,27 +287,42 @@ export class ViceRadio {
     const now = this.ctx.currentTime;
     const speedNorm = Math.min(1, Math.max(0, mph / 150));
 
-    // 6-speed F1 paddle-shift RPM curve
-    let rpm = 0.14;
+    let rpm = 0.15;
+    let gear = 0;
     if (mph >= 2) {
       const gearFloat = speedNorm * 5.2;
-      const gearProgress = gearFloat - Math.floor(gearFloat);
-      rpm = Math.min(1, 0.32 + gearProgress * 0.56 + speedNorm * 0.16);
+      gear = Math.floor(gearFloat);
+      const gearProgress = gearFloat - gear;
+      rpm = Math.min(1, 0.3 + gearProgress * 0.56 + speedNorm * 0.16);
     }
 
-    const baseFreq = 62 + rpm * 195;
+    // Deep, heavy supercar growl frequencies (38Hz-156Hz core + sub)
+    const baseFreq = 56 + rpm * 102;
     const targetFilter = isDecelerating
-      ? 380 + rpm * 1100
-      : 460 + rpm * 2650;
-    const targetVol = mph < 2 ? 0.085 : isDecelerating ? 0.15 : 0.22 + rpm * 0.16;
+      ? 240 + rpm * 720
+      : 300 + rpm * 1450;
+    const targetVol = mph < 2 ? 0.15 : isDecelerating ? 0.28 : 0.36 + rpm * 0.24;
 
-    this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.055);
-    this.engineOsc2.frequency.setTargetAtTime(baseFreq * 2, now, 0.055);
-    this.engineOsc3.frequency.setTargetAtTime(baseFreq * 3, now, 0.055);
+    this.engineOsc1.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.055);
+    this.engineOsc2.frequency.setTargetAtTime(baseFreq, now, 0.055);
+    this.engineOsc3.frequency.setTargetAtTime(baseFreq * 1.018, now, 0.055);
     this.engineOsc4.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.055);
-    this.engineFormant.frequency.setTargetAtTime(750 + rpm * 850, now, 0.07);
-    this.engineFilter.frequency.setTargetAtTime(targetFilter, now, 0.065);
-    this.engineGain.gain.setTargetAtTime(targetVol, now, 0.075);
+    this.engineLfo.frequency.setTargetAtTime(16 + rpm * 24, now, 0.06);
+    this.engineLfoGain.gain.setTargetAtTime(75 + rpm * 150, now, 0.06);
+    this.engineFormant.frequency.setTargetAtTime(220 + rpm * 340, now, 0.07);
+    this.engineFilter.frequency.setTargetAtTime(targetFilter, now, 0.06);
+    this.engineGain.gain.setTargetAtTime(targetVol, now, 0.07);
+
+    // Random exhaust pops on gear shifts, deceleration overrun, or heavy throttle
+    const shifted = gear !== this.lastGear && mph > 8;
+    this.lastGear = gear;
+    if (now >= this.nextPopTime && (shifted || (isDecelerating && mph > 10) || (mph > 35 && Math.random() < 0.06))) {
+      this.playExhaustPop(0, 0.65 + Math.random() * 0.45);
+      if (isDecelerating && Math.random() < 0.55) {
+        this.playExhaustPop(0.09 + Math.random() * 0.08, 0.55 + Math.random() * 0.35);
+      }
+      this.nextPopTime = now + (isDecelerating ? 0.18 + Math.random() * 0.26 : 0.38 + Math.random() * 0.65);
+    }
   }
 
   public start(fadeDelayMs = 0) {
