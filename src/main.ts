@@ -561,10 +561,7 @@ function setConsoleTabs(tabs: ConsoleTab[]) {
 function renderEventConsole(stop: RoadStop) {
   eventConsole.classList.remove('side-left', 'side-right');
   eventConsole.classList.add(stop.side === 'left' ? 'side-left' : 'side-right');
-  if (window.innerWidth <= 768) {
-    eventConsole.classList.add('collapsed');
-    updateToggleBtn();
-  }
+  updateToggleBtn();
 
   const sideText = stop.side === 'left' ? 'LEFT SIDE' : stop.side === 'right' ? 'RIGHT SIDE' : 'FINAL STOP';
   const ev = EVENTS.find((e) => e.id === stop.id);
@@ -733,9 +730,6 @@ function updateToggleBtn() {
   } else {
     consoleToggleBtn.textContent = isCollapsed ? '▸' : '▾';
   }
-}
-if (window.innerWidth <= 768) {
-  eventConsole.classList.add('collapsed');
 }
 updateToggleBtn();
 
