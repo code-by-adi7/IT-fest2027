@@ -700,7 +700,7 @@ const consoleToggleBtn = document.getElementById('console-toggle')!;
 function updateToggleBtn() {
   const isCollapsed = eventConsole.classList.contains('collapsed');
   if (window.innerWidth <= 768) {
-    consoleToggleBtn.textContent = isCollapsed ? 'DETAILS ▾' : 'HIDE ▴';
+    consoleToggleBtn.textContent = isCollapsed ? 'DETAILS ▴' : '✕';
   } else {
     consoleToggleBtn.textContent = isCollapsed ? '▸' : '▾';
   }

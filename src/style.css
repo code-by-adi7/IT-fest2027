@@ -1384,89 +1384,171 @@ body {
     padding: 0.42rem 0.58rem;
   }
 
-  /* Sleek, compact top floating GTA mission banner on phones */
+  /* Modern Bottom-Floating Mission Pill (collapsed) & Glass Bottom Sheet (expanded) on Phones */
   .event-console.side-left,
   .event-console.side-right {
-    left: 50%;
-    right: auto;
-    top: 3.35rem;
-    bottom: auto;
-    transform: translate(-50%, -14px);
-    width: calc(100vw - 1.1rem);
-    max-width: 430px;
-    padding: 0.6rem 0.78rem;
-    border-radius: 12px;
-    background: rgba(11, 5, 24, 0.76);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    transform: translateY(105%);
+    padding: 0.9rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
+    background: linear-gradient(180deg, rgba(20, 10, 42, 0.96) 0%, rgba(9, 4, 20, 0.98) 100%);
+    backdrop-filter: blur(18px);
+    border: none;
+    border-top: 2px solid rgba(0, 240, 255, 0.65);
+    box-shadow: 0 -16px 45px rgba(0, 0, 0, 0.8);
+    z-index: 28;
     touch-action: pan-y;
   }
 
-  .event-console.collapsed {
-    padding: 0.48rem 0.72rem;
-    background: rgba(11, 5, 24, 0.68);
-  }
-
-  .event-console.side-left {
-    border-top: 2.5px solid var(--cyan);
-  }
-
   .event-console.side-right {
-    border-top: 2.5px solid var(--pink);
+    border-top-color: rgba(255, 46, 147, 0.75);
+  }
+
+  .event-console::before {
+    content: '';
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.28);
+    margin: 0 auto 0.65rem;
   }
 
   .event-console.visible {
+    transform: translateY(0);
+  }
+
+  /* Collapsed state: floating pill right above bottom drive controls */
+  .event-console.collapsed {
+    left: 50%;
+    right: auto;
+    bottom: calc(4.2rem + env(safe-area-inset-bottom));
+    width: calc(100vw - 1.3rem);
+    max-width: 420px;
+    transform: translate(-50%, 20px);
+    padding: 0.45rem 0.72rem;
+    border-radius: 14px;
+    background: rgba(12, 6, 26, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-left: 3px solid var(--cyan);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    z-index: 22;
+  }
+
+  .event-console.collapsed.side-right {
+    border-left: 3px solid var(--pink);
+  }
+
+  .event-console.collapsed::before {
+    display: none;
+  }
+
+  .event-console.collapsed.visible {
     transform: translate(-50%, 0);
   }
 
   .console-top {
-    margin-bottom: 0.18rem;
+    margin-bottom: 0.25rem;
   }
 
   .console-kicker {
-    font-size: 0.58rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
   }
 
   .console-arrow {
     width: auto;
-    min-width: 24px;
-    height: 24px;
-    padding: 0 0.42rem;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 0.5rem;
     font-size: 0.66rem;
     font-family: var(--font-mono);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  #console-toggle {
+    background: rgba(0, 240, 255, 0.16);
+    border-color: rgba(0, 240, 255, 0.45);
+    color: var(--cyan);
+    font-weight: 700;
   }
 
   .console-title {
-    font-size: 1.18rem;
+    font-size: 1.55rem;
+    letter-spacing: 0.03em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     cursor: pointer;
   }
 
+  .event-console.collapsed .console-title {
+    font-size: 1.12rem;
+  }
+
   .console-tagline {
-    font-size: 0.72rem;
-    margin: 0.14rem 0 0.38rem;
+    font-size: 0.78rem;
+    margin: 0.15rem 0 0.55rem;
   }
 
   .console-tabs {
-    gap: 0.3rem;
-    margin-bottom: 0.42rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 0.35rem;
+    background: rgba(255, 255, 255, 0.05);
+    padding: 0.25rem;
+    border-radius: 10px;
+    margin-bottom: 0.65rem;
   }
 
   .console-tab {
-    font-size: 0.62rem;
-    padding: 0.26rem 0.55rem;
+    font-size: 0.66rem;
+    padding: 0.38rem 0.5rem;
+    border-radius: 8px;
+    border: none;
+    text-align: center;
+  }
+
+  .console-tab.active {
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.26), rgba(255, 46, 147, 0.24));
+    color: #fff;
   }
 
   .console-body {
-    max-height: 26vh;
+    max-height: 30vh;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
-    font-size: 0.78rem;
-    line-height: 1.44;
-    margin-bottom: 0.55rem;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    margin-bottom: 0.75rem;
+    padding-right: 0.2rem;
+  }
+
+  .console-body ol,
+  .console-body ul {
+    list-style: none;
+    padding-left: 0;
+    gap: 0.4rem;
+  }
+
+  .console-body li {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 9px;
+    padding: 0.48rem 0.65rem;
+  }
+
+  .console-footer .btn-primary {
+    padding: 0.62rem 1rem !important;
+    font-size: 1.02rem !important;
+    border-radius: 10px;
   }
 
   .console-footer .btn-primary {
