@@ -753,7 +753,7 @@ document.getElementById('footer-top-btn')!.addEventListener('click', () => scrol
 document.getElementById('footer-reg-btn')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-register-top')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-hero-register')!.addEventListener('click', () => openRegisterModal());
-document.getElementById('btn-hero-explore')!.addEventListener('click', () => scrollToT(0.30));
+document.getElementById('btn-hero-explore')!.addEventListener('click', () => scrollToT(0.24));
 
 const mobileNavDrawer = document.getElementById('mobile-nav-drawer')!;
 const closeMobileNav = () => mobileNavDrawer.classList.remove('open');
