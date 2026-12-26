@@ -98,9 +98,38 @@ app.innerHTML = `
         <span class="radio-bars"><span></span><span></span><span></span></span>
         <span id="radio-label">FLOWER IN A HURRICANE</span>
       </button>
+      <button class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Open Menu">☰ MENU</button>
       <button class="hud-cta" id="btn-register-top">REGISTER</button>
     </div>
   </header>
+
+  <!-- Mobile Translucent In-World Navigation Menu -->
+  <div class="mobile-nav-drawer" id="mobile-nav-drawer">
+    <div class="mobile-nav-panel">
+      <div class="mobile-nav-header">
+        <span class="mobile-nav-kicker">LEONIDA GPS • MENU</span>
+        <button class="mobile-nav-close" id="mobile-nav-close" aria-label="Close Menu">✕</button>
+      </div>
+      <div class="mobile-nav-section-title">MISSIONS &amp; EVENTS</div>
+      <div class="mobile-nav-grid">
+        ${EVENTS.map(
+  (ev) => `
+          <button class="mobile-nav-item" data-mobile-jump="${ev.id}">
+            <span class="mobile-nav-name">${ev.name}</span>
+            <span class="mobile-nav-sub">${ev.tagline}</span>
+          </button>`
+).join('')}
+      </div>
+      <div class="mobile-nav-section-title">GUIDELINES &amp; CREW</div>
+      <div class="mobile-nav-row">
+        <button class="mobile-nav-chip" data-mobile-jump="rules">RULES</button>
+        <button class="mobile-nav-chip" data-mobile-jump="about">CONTACT</button>
+        <button class="mobile-nav-chip" data-mobile-jump="crew">CREW</button>
+        <button class="mobile-nav-chip" data-mobile-jump="hero">START</button>
+      </div>
+      <button class="btn-primary mobile-nav-reg" id="mobile-nav-reg-btn">REGISTER NOW</button>
+    </div>
+  </div>
 
   <!-- Hero Overlay -->
   <section id="hero-overlay">
@@ -731,6 +760,35 @@ document.getElementById('footer-reg-btn')!.addEventListener('click', () => openR
 document.getElementById('btn-register-top')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-hero-register')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-hero-explore')!.addEventListener('click', () => scrollToT(0.30));
+
+const mobileNavDrawer = document.getElementById('mobile-nav-drawer')!;
+const closeMobileNav = () => mobileNavDrawer.classList.remove('open');
+
+document.getElementById('btn-mobile-menu')!.addEventListener('click', () => {
+  mobileNavDrawer.classList.add('open');
+});
+document.getElementById('mobile-nav-close')!.addEventListener('click', closeMobileNav);
+mobileNavDrawer.addEventListener('click', (e) => {
+  if (e.target === mobileNavDrawer) closeMobileNav();
+});
+document.getElementById('mobile-nav-reg-btn')!.addEventListener('click', () => {
+  closeMobileNav();
+  openRegisterModal();
+});
+document.querySelectorAll<HTMLButtonElement>('[data-mobile-jump]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const stopId = btn.dataset.mobileJump;
+    closeMobileNav();
+    const stop = ROAD_STOPS.find((s) => s.id === stopId);
+    if (stop) {
+      scrollToT(stop.t);
+      if (stop.id !== 'hero') {
+        eventConsole.classList.remove('collapsed');
+        updateToggleBtn();
+      }
+    }
+  });
+});
 
 document.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((btn) => {
   btn.addEventListener('click', () => {
