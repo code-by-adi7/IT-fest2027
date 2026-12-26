@@ -8,7 +8,10 @@ export class ViceRadio {
   private masterGain: GainNode | null = null;
   private engineOsc1: OscillatorNode | null = null;
   private engineOsc2: OscillatorNode | null = null;
+  private engineOsc3: OscillatorNode | null = null;
+  private engineOsc4: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
+  private engineFormant: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private isPlaying = false;
   private bgAudio: HTMLAudioElement | null = null;
@@ -41,32 +44,66 @@ export class ViceRadio {
     this.initEngine();
   }
 
+  private makeExhaustCurve(): Float32Array<ArrayBuffer> {
+    const samples = 256;
+    const buffer = new ArrayBuffer(samples * 4);
+    const curve = new Float32Array(buffer);
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / samples - 1;
+      curve[i] = Math.tanh(x * 2.6);
+    }
+    return curve;
+  }
+
   private initEngine() {
     if (!this.ctx || !this.masterGain || this.engineOsc1) return;
 
+    // 4-harmonic Ferrari flat-plane V8 / V12 exhaust synth
     this.engineOsc1 = this.ctx.createOscillator();
     this.engineOsc2 = this.ctx.createOscillator();
+    this.engineOsc3 = this.ctx.createOscillator();
+    this.engineOsc4 = this.ctx.createOscillator();
+
+    const shaper = this.ctx.createWaveShaper();
+    shaper.curve = this.makeExhaustCurve();
+
+    this.engineFormant = this.ctx.createBiquadFilter();
+    this.engineFormant.type = 'peaking';
+    this.engineFormant.frequency.value = 920;
+    this.engineFormant.Q.value = 2.2;
+    this.engineFormant.gain.value = 5.5;
+
     this.engineFilter = this.ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 420;
+    this.engineFilter.Q.value = 2.8;
+
     this.engineGain = this.ctx.createGain();
+    this.engineGain.gain.value = 0.04;
 
     this.engineOsc1.type = 'sawtooth';
-    this.engineOsc2.type = 'triangle';
-    this.engineOsc1.frequency.value = 52;
-    this.engineOsc2.frequency.value = 26;
+    this.engineOsc2.type = 'sawtooth';
+    this.engineOsc3.type = 'triangle';
+    this.engineOsc4.type = 'sawtooth';
 
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.value = 160;
-    this.engineFilter.Q.value = 2.5;
+    this.engineOsc1.frequency.value = 88;
+    this.engineOsc2.frequency.value = 176;
+    this.engineOsc3.frequency.value = 264;
+    this.engineOsc4.frequency.value = 132;
 
-    this.engineGain.gain.value = 0.035;
-
-    this.engineOsc1.connect(this.engineFilter);
-    this.engineOsc2.connect(this.engineFilter);
+    this.engineOsc1.connect(shaper);
+    this.engineOsc2.connect(shaper);
+    this.engineOsc3.connect(shaper);
+    this.engineOsc4.connect(shaper);
+    shaper.connect(this.engineFormant);
+    this.engineFormant.connect(this.engineFilter);
     this.engineFilter.connect(this.engineGain);
     this.engineGain.connect(this.masterGain);
 
     this.engineOsc1.start();
     this.engineOsc2.start();
+    this.engineOsc3.start();
+    this.engineOsc4.start();
   }
 
   public playEngineStart() {
@@ -74,96 +111,128 @@ export class ViceRadio {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // Dedicated loud gain directly to destination so cold-start roar punches through on laptop/phone speakers
     const roarBus = this.ctx.createGain();
-    roarBus.gain.value = 0.85;
+    roarBus.gain.value = 0.9;
     roarBus.connect(this.ctx.destination);
 
-    // 1. Starter motor cranking (0.0s - 0.36s)
+    // 1. High-speed Ferrari starter motor (0.0s - 0.30s)
     for (let i = 0; i < 3; i++) {
-      const t = now + i * 0.11;
+      const t = now + i * 0.095;
       const crank = this.ctx.createOscillator();
       const cFilter = this.ctx.createBiquadFilter();
       const cGain = this.ctx.createGain();
       crank.type = 'sawtooth';
-      crank.frequency.setValueAtTime(125, t);
-      crank.frequency.linearRampToValueAtTime(175, t + 0.08);
+      crank.frequency.setValueAtTime(195, t);
+      crank.frequency.linearRampToValueAtTime(260, t + 0.075);
       cFilter.type = 'bandpass';
-      cFilter.frequency.value = 420;
-      cGain.gain.setValueAtTime(0.35, t);
-      cGain.gain.exponentialRampToValueAtTime(0.01, t + 0.095);
+      cFilter.frequency.value = 680;
+      cGain.gain.setValueAtTime(0.32, t);
+      cGain.gain.exponentialRampToValueAtTime(0.01, t + 0.085);
       crank.connect(cFilter);
       cFilter.connect(cGain);
       cGain.connect(roarBus);
       crank.start(t);
-      crank.stop(t + 0.1);
+      crank.stop(t + 0.09);
     }
 
-    // 2. V8 Cold-Start Bark & Rev (0.34s - 1.75s)
-    const catchTime = now + 0.34;
+    // 2. High-revving Ferrari cold-start bark & F1 flare (0.28s - 1.75s)
+    const catchTime = now + 0.28;
     const o1 = this.ctx.createOscillator();
     const o2 = this.ctx.createOscillator();
     const o3 = this.ctx.createOscillator();
+    const o4 = this.ctx.createOscillator();
+    const shaper = this.ctx.createWaveShaper();
+    shaper.curve = this.makeExhaustCurve();
     const filter = this.ctx.createBiquadFilter();
     const revGain = this.ctx.createGain();
 
     o1.type = 'sawtooth';
-    o2.type = 'square';
-    o3.type = 'sawtooth';
+    o2.type = 'sawtooth';
+    o3.type = 'triangle';
+    o4.type = 'sawtooth';
 
-    // Fundamental + octave + fifth for aggressive sports exhaust harmonics
-    o1.frequency.setValueAtTime(68, catchTime);
-    o1.frequency.exponentialRampToValueAtTime(245, catchTime + 0.24);
-    o1.frequency.exponentialRampToValueAtTime(72, catchTime + 1.25);
+    // Sharp flare to ~7000 RPM equivalent, then settle to snappy Italian idle
+    o1.frequency.setValueAtTime(95, catchTime);
+    o1.frequency.exponentialRampToValueAtTime(265, catchTime + 0.19);
+    o1.frequency.exponentialRampToValueAtTime(96, catchTime + 1.25);
 
-    o2.frequency.setValueAtTime(136, catchTime);
-    o2.frequency.exponentialRampToValueAtTime(490, catchTime + 0.24);
-    o2.frequency.exponentialRampToValueAtTime(144, catchTime + 1.25);
+    o2.frequency.setValueAtTime(190, catchTime);
+    o2.frequency.exponentialRampToValueAtTime(530, catchTime + 0.19);
+    o2.frequency.exponentialRampToValueAtTime(192, catchTime + 1.25);
 
-    o3.frequency.setValueAtTime(102, catchTime);
-    o3.frequency.exponentialRampToValueAtTime(367, catchTime + 0.24);
-    o3.frequency.exponentialRampToValueAtTime(108, catchTime + 1.25);
+    o3.frequency.setValueAtTime(285, catchTime);
+    o3.frequency.exponentialRampToValueAtTime(795, catchTime + 0.19);
+    o3.frequency.exponentialRampToValueAtTime(288, catchTime + 1.25);
+
+    o4.frequency.setValueAtTime(142, catchTime);
+    o4.frequency.exponentialRampToValueAtTime(398, catchTime + 0.19);
+    o4.frequency.exponentialRampToValueAtTime(144, catchTime + 1.25);
 
     filter.type = 'lowpass';
-    filter.Q.value = 3.2;
-    filter.frequency.setValueAtTime(450, catchTime);
-    filter.frequency.exponentialRampToValueAtTime(2200, catchTime + 0.22);
-    filter.frequency.exponentialRampToValueAtTime(340, catchTime + 1.25);
+    filter.Q.value = 3.6;
+    filter.frequency.setValueAtTime(720, catchTime);
+    filter.frequency.exponentialRampToValueAtTime(3600, catchTime + 0.18);
+    filter.frequency.exponentialRampToValueAtTime(520, catchTime + 1.25);
 
     revGain.gain.setValueAtTime(0.01, catchTime);
-    revGain.gain.linearRampToValueAtTime(0.65, catchTime + 0.14);
-    revGain.gain.exponentialRampToValueAtTime(0.001, catchTime + 1.38);
+    revGain.gain.linearRampToValueAtTime(0.68, catchTime + 0.11);
+    revGain.gain.exponentialRampToValueAtTime(0.001, catchTime + 1.42);
 
-    o1.connect(filter);
-    o2.connect(filter);
-    o3.connect(filter);
+    o1.connect(shaper);
+    o2.connect(shaper);
+    o3.connect(shaper);
+    o4.connect(shaper);
+    shaper.connect(filter);
     filter.connect(revGain);
     revGain.connect(roarBus);
 
     o1.start(catchTime);
     o2.start(catchTime);
     o3.start(catchTime);
-    o1.stop(catchTime + 1.4);
-    o2.stop(catchTime + 1.4);
-    o3.stop(catchTime + 1.4);
+    o4.start(catchTime);
+    o1.stop(catchTime + 1.45);
+    o2.stop(catchTime + 1.45);
+    o3.stop(catchTime + 1.45);
+    o4.stop(catchTime + 1.45);
   }
 
   public updateEngine(mph: number, isDecelerating: boolean) {
-    if (!this.ctx || !this.engineOsc1 || !this.engineOsc2 || !this.engineFilter || !this.engineGain) {
+    if (
+      !this.ctx ||
+      !this.engineOsc1 ||
+      !this.engineOsc2 ||
+      !this.engineOsc3 ||
+      !this.engineOsc4 ||
+      !this.engineFilter ||
+      !this.engineFormant ||
+      !this.engineGain
+    ) {
       return;
     }
     const now = this.ctx.currentTime;
-    const ratio = Math.min(1, Math.max(0, mph / 150));
+    const speedNorm = Math.min(1, Math.max(0, mph / 150));
 
-    const targetFreq = 50 + ratio * 135;
-    const targetFilter = isDecelerating ? 180 + ratio * 380 : 210 + ratio * 680;
-    // Keep engine clearly louder than the background music
-    const targetVol = mph < 2 ? 0.1 : isDecelerating ? 0.16 : 0.24 + ratio * 0.14;
+    // 6-speed F1 paddle-shift RPM curve
+    let rpm = 0.14;
+    if (mph >= 2) {
+      const gearFloat = speedNorm * 5.2;
+      const gearProgress = gearFloat - Math.floor(gearFloat);
+      rpm = Math.min(1, 0.32 + gearProgress * 0.56 + speedNorm * 0.16);
+    }
 
-    this.engineOsc1.frequency.setTargetAtTime(targetFreq, now, 0.08);
-    this.engineOsc2.frequency.setTargetAtTime(targetFreq * 0.5, now, 0.08);
-    this.engineFilter.frequency.setTargetAtTime(targetFilter, now, 0.08);
-    this.engineGain.gain.setTargetAtTime(targetVol, now, 0.09);
+    const baseFreq = 62 + rpm * 195;
+    const targetFilter = isDecelerating
+      ? 380 + rpm * 1100
+      : 460 + rpm * 2650;
+    const targetVol = mph < 2 ? 0.085 : isDecelerating ? 0.15 : 0.22 + rpm * 0.16;
+
+    this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.055);
+    this.engineOsc2.frequency.setTargetAtTime(baseFreq * 2, now, 0.055);
+    this.engineOsc3.frequency.setTargetAtTime(baseFreq * 3, now, 0.055);
+    this.engineOsc4.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.055);
+    this.engineFormant.frequency.setTargetAtTime(750 + rpm * 850, now, 0.07);
+    this.engineFilter.frequency.setTargetAtTime(targetFilter, now, 0.065);
+    this.engineGain.gain.setTargetAtTime(targetVol, now, 0.075);
   }
 
   public start(fadeDelayMs = 0) {
