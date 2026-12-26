@@ -288,12 +288,11 @@ const unlockAudioOnce = () => {
   if (audioUnlocked) return;
   audioUnlocked = true;
   radio.start();
-  window.removeEventListener('pointerdown', unlockAudioOnce);
-  window.removeEventListener('touchstart', unlockAudioOnce);
+  window.removeEventListener('click', unlockAudioOnce);
   window.removeEventListener('keydown', unlockAudioOnce);
 };
-window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
-window.addEventListener('touchstart', unlockAudioOnce, { passive: true });
+// Use click/keydown (not touchstart/pointerdown) so mobile browsers honor the activation gesture
+window.addEventListener('click', unlockAudioOnce, { passive: true });
 window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
 btnRadio.addEventListener('click', (e) => {

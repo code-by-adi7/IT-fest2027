@@ -106,7 +106,7 @@ export class LeonidaWorld {
     this.scene.fog = new THREE.FogExp2(0x3a1842, 0.0038);
 
     this.camera = new THREE.PerspectiveCamera(
-      48,
+      window.innerHeight > window.innerWidth ? 72 : 48,
       window.innerWidth / window.innerHeight,
       0.1,
       820
@@ -1994,17 +1994,18 @@ export class LeonidaWorld {
     if (isParkedAtEnd) {
       // Cinematic 360° GTA-style showcase orbit around the car in the center of the plaza
       this.finaleOrbitAngle += dt * 0.35;
-      const orbitRadius = isMobile ? 8.4 : 7.6;
+      const orbitRadius = isPortrait ? 10.5 : isMobile ? 8.6 : 7.6;
       highwayCamPos = new THREE.Vector3(
         playerPos.x + Math.sin(this.finaleOrbitAngle) * orbitRadius,
-        isMobile ? 2.85 : 2.6,
+        isPortrait ? 3.3 : isMobile ? 2.85 : 2.6,
         playerPos.z + Math.cos(this.finaleOrbitAngle) * orbitRadius
       );
       highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
     } else {
       this.finaleOrbitAngle = 0;
-      const camBack = isMobile ? 6.4 : 6.0;
-      const camHeight = isMobile ? 2.55 : 2.35;
+      const camBack = isPortrait ? 8.2 : isMobile ? 7.0 : 6.0;
+      const camHeight = isPortrait ? 3.2 : isMobile ? 2.75 : 2.35;
+      const lookAhead = isPortrait ? 13 : 10;
       highwayCamPos = playerPos
         .clone()
         .addScaledVector(tangent, -camBack * dirSign)
@@ -2012,13 +2013,13 @@ export class LeonidaWorld {
         .add(new THREE.Vector3(0, camHeight, 0));
       highwayCamLook = playerPos
         .clone()
-        .addScaledVector(tangent, 10 * dirSign)
+        .addScaledVector(tangent, lookAhead * dirSign)
         .addScaledVector(right, this.focusSideYaw * (isMobile ? 6 : 10))
-        .add(new THREE.Vector3(0, 1.15, 0));
+        .add(new THREE.Vector3(0, 1.25, 0));
     }
 
-    // Wider FOV (55) on portrait phones so both road sides & event billboards fit cleanly
-    const targetFov = isPortrait ? 55 : 48;
+    // Wide vertical FOV (72) on portrait phones so horizontal view stays immersive
+    const targetFov = isPortrait ? 72 : 48;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.1);
       this.camera.updateProjectionMatrix();

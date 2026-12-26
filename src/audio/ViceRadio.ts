@@ -173,9 +173,15 @@ export class ViceRadio {
     this.onStateChange?.(true);
 
     if (this.bgAudio) {
-      // Must call play() synchronously inside user gesture for iOS/Android!
+      // Must call play() synchronously inside a click/keydown gesture for iOS/Android
       this.bgAudio.volume = fadeDelayMs > 0 ? 0.02 : 0.24;
-      this.bgAudio.play().catch(() => {});
+      const playPromise = this.bgAudio.play();
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          this.isPlaying = false;
+          this.onStateChange?.(false);
+        });
+      }
       if (fadeDelayMs > 0) {
         setTimeout(() => {
           if (this.bgAudio && this.isPlaying) {
