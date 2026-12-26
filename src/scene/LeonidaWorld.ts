@@ -830,7 +830,7 @@ export class LeonidaWorld {
     }
 
     const texLoader = new THREE.TextureLoader();
-    const asphaltDiff = this.configureTex(texLoader.load('/textures/asphalt.jpg'), 3.5, 160);
+    const asphaltDiff = this.configureTex(texLoader.load('/textures/highway-asphalt.jpg'), 3.5, 160);
     asphaltDiff.colorSpace = THREE.SRGBColorSpace;
     const asphaltNm = this.configureTex(texLoader.load('/textures/asphalt-nm.jpg'), 3.5, 160);
 
@@ -845,15 +845,50 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(3.2, 3.2),
-        color: 0x62626d,
-        roughness: 0.9,
+        normalScale: new THREE.Vector2(3.0, 3.0),
+        color: 0x767682,
+        roughness: 0.88,
         metalness: 0.04,
       })
     );
     roadMesh.receiveShadow = true;
     roadMesh.position.y = 0.015;
     this.scene.add(roadMesh);
+
+    // Painted white dashed lane markings & zebra crosswalks along the highway
+    const dashGeo = new THREE.PlaneGeometry(0.18, 2.6);
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.85 });
+    for (let i = 4; i < 156; i += 2) {
+      const t = i / 160;
+      const p = this.roadCurve.getPointAt(t);
+      const tan = this.roadCurve.getTangentAt(t).normalize();
+      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+      const yaw = Math.atan2(tan.x, tan.z);
+      [-2.75, 2.75].forEach((laneOff) => {
+        const dash = new THREE.Mesh(dashGeo, dashMat);
+        dash.position.copy(p).addScaledVector(right, laneOff);
+        dash.position.y = 0.028;
+        dash.rotation.set(-Math.PI / 2, 0, yaw);
+        this.scene.add(dash);
+      });
+    }
+
+    const crosswalkGeo = new THREE.PlaneGeometry(0.55, 2.4);
+    const crosswalkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.82 });
+    [0.18, 0.36, 0.54, 0.72, 0.88].forEach((ct) => {
+      const p = this.roadCurve.getPointAt(ct);
+      const tan = this.roadCurve.getTangentAt(ct).normalize();
+      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+      const yaw = Math.atan2(tan.x, tan.z);
+      for (let s = -4.2; s <= 4.2; s += 1.2) {
+        if (Math.abs(s) < 0.7) continue;
+        const stripe = new THREE.Mesh(crosswalkGeo, crosswalkMat);
+        stripe.position.copy(p).addScaledVector(right, s);
+        stripe.position.y = 0.029;
+        stripe.rotation.set(-Math.PI / 2, 0, yaw);
+        this.scene.add(stripe);
+      }
+    });
 
     // Crisp double-yellow center divider + white shoulder edge lines along the curve
     const centerLinePts: THREE.Vector3[] = [];
@@ -959,8 +994,13 @@ export class LeonidaWorld {
     const texLoader = new THREE.TextureLoader();
     const brickTex = this.configureTex(texLoader.load('/textures/brick.jpg'), 2, 4);
     brickTex.colorSpace = THREE.SRGBColorSpace;
+    const stuccoTex = this.configureTex(texLoader.load('/textures/stucco.jpg'), 2, 3);
+    stuccoTex.colorSpace = THREE.SRGBColorSpace;
+    const woodDeckTex = this.configureTex(texLoader.load('/textures/wood-deck.jpg'), 2, 2);
+    woodDeckTex.colorSpace = THREE.SRGBColorSpace;
     const bldgCyan = this.createBuildingPBR('#00f0ff');
     const bldgPink = this.createBuildingPBR('#ff2e93');
+    const cityPaintColors = [0xffb5d8, 0x99e6ff, 0xfde68a, 0xd8b4fe, 0xffd29d, 0x86efac];
 
     const trunkGeo = new THREE.CylinderGeometry(0.11, 0.23, 6.5, 6);
     const frondGeo = new THREE.ConeGeometry(0.6, 3.1, 4);
@@ -1038,12 +1078,16 @@ export class LeonidaWorld {
         if (!this.USE_GLB_WORLD && i % 2 === 0 && dir === -1) {
           const h = 20 + Math.random() * 42;
           const w = 7.5 + Math.random() * 8;
-          const useBrick = i % 4 === 0;
+          const useBrick = i % 6 === 0;
+          const useStucco = i % 6 === 2;
           const bTex = Math.random() > 0.5 ? bldgCyan : bldgPink;
+          const paintHex = cityPaintColors[i % cityPaintColors.length];
           const bldg = new THREE.Mesh(
             new THREE.BoxGeometry(w, h, w),
             useBrick
-              ? new THREE.MeshStandardMaterial({ map: brickTex, color: 0x9b8888, roughness: 0.85 })
+              ? new THREE.MeshStandardMaterial({ map: brickTex, color: 0xb09696, roughness: 0.85 })
+              : useStucco
+              ? new THREE.MeshStandardMaterial({ map: stuccoTex, color: paintHex, roughness: 0.78 })
               : new THREE.MeshStandardMaterial({
                 map: bTex.map,
                 roughnessMap: bTex.roughnessMap,
@@ -1063,17 +1107,31 @@ export class LeonidaWorld {
           this.scene.add(crown);
         }
 
-        // Dense street-level Miami Art-Deco storefronts on left side
+        // Dense painted Miami Art-Deco storefronts on left side
         if (!this.USE_GLB_WORLD && dir === -1 && i % 3 === 0) {
           const pastel = pastelColors[i % pastelColors.length];
           const sh = 5.5 + (i % 4) * 1.4;
           const store = new THREE.Mesh(
             new THREE.BoxGeometry(6.5, sh, 8.2),
-            new THREE.MeshStandardMaterial({ color: 0x1e1730, roughness: 0.6 })
+            new THREE.MeshStandardMaterial({ map: stuccoTex, color: pastel, roughness: 0.72 })
           );
           store.position.copy(p).addScaledVector(right, -15.5);
           store.position.y = sh / 2;
           store.lookAt(p.clone().addScaledVector(tan, 5));
+
+          const glassBand = new THREE.Mesh(
+            new THREE.BoxGeometry(6.62, 1.8, 6.2),
+            new THREE.MeshStandardMaterial({
+              color: 0x0f172a,
+              emissive: 0xffd7a8,
+              emissiveIntensity: 0.35,
+              roughness: 0.18,
+              metalness: 0.6,
+            })
+          );
+          glassBand.position.copy(store.position);
+          glassBand.position.y = 1.6;
+          glassBand.rotation.copy(store.rotation);
 
           const neonTrim = new THREE.Mesh(
             new THREE.BoxGeometry(6.6, 0.24, 8.3),
@@ -1082,7 +1140,7 @@ export class LeonidaWorld {
           neonTrim.position.copy(store.position);
           neonTrim.position.y = sh - 0.2;
           neonTrim.rotation.copy(store.rotation);
-          this.scene.add(store, neonTrim);
+          this.scene.add(store, glassBand, neonTrim);
         }
 
         // Beach umbrellas & lifeguard towers placed strictly on dry sand (world X = 21..31, well west of ocean at X = 38)
@@ -1107,16 +1165,71 @@ export class LeonidaWorld {
           tower.position.set(Math.min(32, Math.max(p.x + 13, 25)), 0.02, p.z);
           const tBase = new THREE.Mesh(
             towerBaseGeo,
-            new THREE.MeshStandardMaterial({ color: pastelColors[(i + 1) % pastelColors.length], roughness: 0.6 })
+            new THREE.MeshStandardMaterial({
+              map: stuccoTex,
+              color: pastelColors[(i + 1) % pastelColors.length],
+              roughness: 0.68,
+            })
           );
           tBase.position.y = 2.1;
-          const tRoof = new THREE.Mesh(towerRoofGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }));
+          const tRoof = new THREE.Mesh(
+            towerRoofGeo,
+            new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
+          );
           tRoof.position.y = 3.7;
           tRoof.rotation.y = Math.PI / 4;
-          const tPost = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 2.2), poleMat);
+          const tPost = new THREE.Mesh(
+            new THREE.BoxGeometry(2.2, 1.2, 2.2),
+            new THREE.MeshStandardMaterial({ map: woodDeckTex, roughness: 0.85 })
+          );
           tPost.position.y = 0.6;
           tower.add(tPost, tBase, tRoof);
           this.scene.add(tower);
+        }
+
+        // Painted seashore boardwalk cafes & pastel oceanfront Art-Deco resorts
+        if (dir === 1 && i % 9 === 0) {
+          const resort = new THREE.Group();
+          const beachX = Math.min(31.5, Math.max(p.x + 14.5, 25.5));
+          resort.position.set(beachX, 0.02, p.z);
+          const resortColor = cityPaintColors[(i + 2) % cityPaintColors.length];
+          const isHotel = i % 18 === 0;
+          const rh = isHotel ? 8.5 + (i % 3) * 2.2 : 3.8;
+          const rw = isHotel ? 6.8 : 5.2;
+          const rd = isHotel ? 9.5 : 6.4;
+
+          const deck = new THREE.Mesh(
+            new THREE.BoxGeometry(rw + 1.4, 0.35, rd + 1.4),
+            new THREE.MeshStandardMaterial({ map: woodDeckTex, roughness: 0.82 })
+          );
+          deck.position.y = 0.17;
+
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(rw, rh, rd),
+            new THREE.MeshStandardMaterial({ map: stuccoTex, color: resortColor, roughness: 0.72 })
+          );
+          body.position.y = 0.35 + rh / 2;
+
+          const winBand = new THREE.Mesh(
+            new THREE.BoxGeometry(rw + 0.12, isHotel ? 3.2 : 1.4, rd * 0.74),
+            new THREE.MeshStandardMaterial({
+              color: 0x0b1324,
+              emissive: 0xffd7a8,
+              emissiveIntensity: 0.42,
+              roughness: 0.2,
+              metalness: 0.65,
+            })
+          );
+          winBand.position.y = isHotel ? rh * 0.56 : 2.1;
+
+          const roofTrim = new THREE.Mesh(
+            new THREE.BoxGeometry(rw + 0.4, 0.28, rd + 0.4),
+            new THREE.MeshBasicMaterial({ color: pastelColors[(i + 3) % pastelColors.length] })
+          );
+          roofTrim.position.y = 0.35 + rh;
+
+          resort.add(deck, body, winBand, roofTrim);
+          this.scene.add(resort);
         }
       });
     }
