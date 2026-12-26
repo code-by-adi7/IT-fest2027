@@ -1974,9 +1974,11 @@ export class LeonidaWorld {
 
     // Player Car movement & smooth NPC Overtake Logic
     const prevT = this.currentT;
-    this.currentT = THREE.MathUtils.lerp(this.currentT, this.targetT, 0.09);
+    this.currentT = THREE.MathUtils.lerp(this.currentT, this.targetT, 0.14);
     const deltaT = this.currentT - prevT;
-    this.velocity = THREE.MathUtils.lerp(this.velocity, deltaT / Math.max(dt, 0.008), 0.16);
+    const instVel = deltaT / Math.max(dt, 0.008);
+    const velLerp = Math.abs(instVel) < Math.abs(this.velocity) ? 0.38 : 0.24;
+    this.velocity = THREE.MathUtils.lerp(this.velocity, instVel, velLerp);
 
     if (this.steerInput !== 0) {
       this.baseLaneOffset = THREE.MathUtils.clamp(

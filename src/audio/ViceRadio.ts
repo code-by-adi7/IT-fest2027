@@ -303,15 +303,16 @@ export class ViceRadio {
       : 300 + rpm * 1450;
     const targetVol = mph < 2 ? 0.15 : isDecelerating ? 0.28 : 0.36 + rpm * 0.24;
 
-    this.engineOsc1.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.055);
-    this.engineOsc2.frequency.setTargetAtTime(baseFreq, now, 0.055);
-    this.engineOsc3.frequency.setTargetAtTime(baseFreq * 1.018, now, 0.055);
-    this.engineOsc4.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.055);
-    this.engineLfo.frequency.setTargetAtTime(16 + rpm * 24, now, 0.06);
-    this.engineLfoGain.gain.setTargetAtTime(75 + rpm * 150, now, 0.06);
-    this.engineFormant.frequency.setTargetAtTime(220 + rpm * 340, now, 0.07);
-    this.engineFilter.frequency.setTargetAtTime(targetFilter, now, 0.06);
-    this.engineGain.gain.setTargetAtTime(targetVol, now, 0.07);
+    const tc = isDecelerating || mph < 4 ? 0.03 : 0.055;
+    this.engineOsc1.frequency.setTargetAtTime(baseFreq * 0.5, now, tc);
+    this.engineOsc2.frequency.setTargetAtTime(baseFreq, now, tc);
+    this.engineOsc3.frequency.setTargetAtTime(baseFreq * 1.018, now, tc);
+    this.engineOsc4.frequency.setTargetAtTime(baseFreq * 1.5, now, tc);
+    this.engineLfo.frequency.setTargetAtTime(16 + rpm * 24, now, tc);
+    this.engineLfoGain.gain.setTargetAtTime(75 + rpm * 150, now, tc);
+    this.engineFormant.frequency.setTargetAtTime(220 + rpm * 340, now, tc);
+    this.engineFilter.frequency.setTargetAtTime(targetFilter, now, tc);
+    this.engineGain.gain.setTargetAtTime(targetVol, now, tc);
 
     // Random exhaust pops on gear shifts, deceleration overrun, or heavy throttle
     const shifted = gear !== this.lastGear && mph > 8;
