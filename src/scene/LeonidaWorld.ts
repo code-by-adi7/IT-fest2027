@@ -58,6 +58,8 @@ export class LeonidaWorld {
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
+  private loadLuciaFn?: () => void;
+  private loadPedestrianGlbsFn?: () => void;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -624,12 +626,13 @@ export class LeonidaWorld {
     tagSprite.scale.set(1.6, 0.4, 1);
     luciaSpot.add(tagSprite);
 
-    const luciaLoader = new GLTFLoader();
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('/draco/');
-    luciaLoader.setDRACOLoader(draco);
+    this.loadLuciaFn = () => {
+      const luciaLoader = new GLTFLoader();
+      const draco = new DRACOLoader();
+      draco.setDecoderPath('/draco/');
+      luciaLoader.setDRACOLoader(draco);
 
-    luciaLoader.load('/models/gta_6_lucia.glb', (gltf) => {
+      luciaLoader.load('/models/gta_6_lucia.glb', (gltf) => {
       const luciaModel = gltf.scene;
       const box = new THREE.Box3().setFromObject(luciaModel);
       const size = new THREE.Vector3();
@@ -653,6 +656,7 @@ export class LeonidaWorld {
         action.play();
       }
     });
+    };
 
     // Overhead Finale Gantry Archway at the plaza entrance (z = +14, well before the parking stall)
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
@@ -1546,55 +1550,95 @@ export class LeonidaWorld {
     const loader = new GLTFLoader();
     loader.setDRACOLoader(draco);
 
-    // 1. Load Ferrari as the Main Player Car (fast 1.68 MB, grounded tires & spinning wheels)
-    loader.load('/models/ferrari.glb', (gltf) => {
-      const model = gltf.scene;
-      model.scale.setScalar(0.95);
-
-      const playerPaint = new THREE.MeshStandardMaterial({
-        color: 0x162d59,
-        metalness: 0.9,
-        roughness: 0.14,
+    // 1. Load Ferrari FIRST with full bandwidth, then stagger secondary GLBs so slow internet never chokes
+    const loadSecondaryCars = () => {
+      loader.load('/models/2010_lamborghini_reventon_roadster.glb', (gltf) => {
+        lamboScene = gltf.scene;
+        applyNpcAndShowCars();
+        loader.load('/models/2023_de_tomaso_p900.glb', (gltf2) => {
+          p900Scene = gltf2.scene;
+          applyNpcAndShowCars();
+          this.loadLuciaFn?.();
+          loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf3) => {
+            porscheScene = gltf3.scene;
+            applyNpcAndShowCars();
+            this.loadPedestrianGlbsFn?.();
+          }, undefined, () => this.loadPedestrianGlbsFn?.());
+        }, undefined, () => {
+          this.loadLuciaFn?.();
+          this.loadPedestrianGlbsFn?.();
+        });
+      }, undefined, () => {
+        this.loadLuciaFn?.();
+        this.loadPedestrianGlbsFn?.();
       });
+    };
 
-      const realWheels: THREE.Mesh[] = [];
-      model.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const m = child as THREE.Mesh;
-          m.castShadow = true;
-          if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
-            m.material = playerPaint;
-          }
-          if (m.name.startsWith('wheel_')) {
-            realWheels.push(m);
+    const loadPlayerFerrari = (retriesLeft: number) => {
+      loader.load(
+        '/models/ferrari.glb',
+        (gltf) => {
+          const model = gltf.scene;
+          model.scale.setScalar(0.95);
+
+          const playerPaint = new THREE.MeshStandardMaterial({
+            color: 0x162d59,
+            metalness: 0.9,
+            roughness: 0.14,
+          });
+
+          const realWheels: THREE.Mesh[] = [];
+          model.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const m = child as THREE.Mesh;
+              m.castShadow = true;
+              if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+                m.material = playerPaint;
+              }
+              if (m.name.startsWith('wheel_')) {
+                realWheels.push(m);
+              }
+            }
+          });
+
+          const shadow = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.6, 4.8),
+            new THREE.MeshBasicMaterial({
+              map: this.createContactShadowTexture(),
+              transparent: true,
+              opacity: 0.9,
+              depthWrite: false,
+            })
+          );
+          shadow.rotation.x = -Math.PI / 2;
+          shadow.position.y = 0.022;
+
+          this.carBody.clear();
+          this.carBody.add(shadow, model);
+          this.allWheels = realWheels;
+          this.frontWheels = [];
+          this.taillights = [];
+
+          this.renderer.compile(this.scene, this.camera);
+          this.callbacks.onCarReady?.();
+
+          ferrariScene = gltf.scene;
+          applyNpcAndShowCars();
+          loadSecondaryCars();
+        },
+        undefined,
+        () => {
+          if (retriesLeft > 0) {
+            setTimeout(() => loadPlayerFerrari(retriesLeft - 1), 800);
+          } else {
+            this.callbacks.onCarReady?.();
+            loadSecondaryCars();
           }
         }
-      });
-
-      const shadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 4.8),
-        new THREE.MeshBasicMaterial({
-          map: this.createContactShadowTexture(),
-          transparent: true,
-          opacity: 0.9,
-          depthWrite: false,
-        })
       );
-      shadow.rotation.x = -Math.PI / 2;
-      shadow.position.y = 0.022;
+    };
 
-      this.carBody.clear();
-      this.carBody.add(shadow, model);
-      this.allWheels = realWheels;
-      this.frontWheels = [];
-      this.taillights = [];
-
-      this.renderer.compile(this.scene, this.camera);
-      this.callbacks.onCarReady?.();
-
-      ferrariScene = gltf.scene;
-      applyNpcAndShowCars();
-    });
+    loadPlayerFerrari(2);
 
     // 2. Load Lamborghini Reventon, De Tomaso P900 & 1975 Porsche 911 Turbo for NPCs + Plaza Show Cars
     let lamboScene: THREE.Group | null = null;
@@ -1648,20 +1692,7 @@ export class LeonidaWorld {
       });
     };
 
-    loader.load('/models/2010_lamborghini_reventon_roadster.glb', (gltf) => {
-      lamboScene = gltf.scene;
-      applyNpcAndShowCars();
-    });
-
-    loader.load('/models/2023_de_tomaso_p900.glb', (gltf) => {
-      p900Scene = gltf.scene;
-      applyNpcAndShowCars();
-    });
-
-    loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf) => {
-      porscheScene = gltf.scene;
-      applyNpcAndShowCars();
-    });
+    // Secondary car GLBs are staggered inside loadSecondaryCars() after Ferrari loads
   }
 
   private spawnNpcTraffic() {
@@ -1759,13 +1790,15 @@ export class LeonidaWorld {
       });
     };
 
-    // Use realistic Mixamo human models (human.glb & michelle.glb) with varied realistic street colors
-    loader.load('/models/human.glb', (gltf) => {
-      attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
-    });
-    loader.load('/models/michelle.glb', (gltf) => {
-      attachPedestrianModel(gltf, [1, 3, 5, 7, 9, 11, 13], 0);
-    });
+    // Defer Mixamo human models (5.2 MB) until Ferrari & song have loaded
+    this.loadPedestrianGlbsFn = () => {
+      loader.load('/models/human.glb', (gltf) => {
+        attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
+        loader.load('/models/michelle.glb', (gltf2) => {
+          attachPedestrianModel(gltf2, [1, 3, 5, 7, 9, 11, 13], 0);
+        });
+      });
+    };
   }
 
   private createSignTexture(title: string, subtitle: string, accent: string): THREE.CanvasTexture {

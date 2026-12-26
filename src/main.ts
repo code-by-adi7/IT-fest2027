@@ -372,14 +372,14 @@ const loadTimer = setInterval(() => {
   }
 }, 120);
 
-// Safety fallback so slow networks never stall past 6s
+// Safety fallback so ultra-slow networks never stall forever
 setTimeout(() => {
   if (!carAssetsReady) {
     carAssetsReady = true;
     clearInterval(loadTimer);
     finishLoading();
   }
-}, 6000);
+}, 15000);
 
 btnEnterLeonida.addEventListener('click', () => {
   clearInterval(tipTimer);
