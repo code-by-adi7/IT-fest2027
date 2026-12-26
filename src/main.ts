@@ -482,7 +482,13 @@ const world = new LeonidaWorld(canvas, {
   },
   onSelectStop: (stopId) => {
     const stop = ROAD_STOPS.find((s) => s.id === stopId);
-    if (stop) scrollToT(stop.t);
+    if (stop) {
+      scrollToT(stop.t);
+      if (window.innerWidth <= 768) {
+        eventConsole.classList.remove('collapsed');
+        updateToggleBtn();
+      }
+    }
   },
 });
 
@@ -526,6 +532,10 @@ function setConsoleTabs(tabs: ConsoleTab[]) {
 function renderEventConsole(stop: RoadStop) {
   eventConsole.classList.remove('side-left', 'side-right');
   eventConsole.classList.add(stop.side === 'left' ? 'side-left' : 'side-right');
+  if (window.innerWidth <= 768) {
+    eventConsole.classList.add('collapsed');
+    updateToggleBtn();
+  }
 
   const sideText = stop.side === 'left' ? 'LEFT SIDE' : stop.side === 'right' ? 'RIGHT SIDE' : 'FINAL STOP';
   const ev = EVENTS.find((e) => e.id === stop.id);
@@ -686,12 +696,31 @@ const goNextStop = () => {
   scrollToT(ROAD_STOPS[currentStopIndex].t);
 };
 
+const consoleToggleBtn = document.getElementById('console-toggle')!;
+function updateToggleBtn() {
+  const isCollapsed = eventConsole.classList.contains('collapsed');
+  if (window.innerWidth <= 768) {
+    consoleToggleBtn.textContent = isCollapsed ? 'DETAILS ▾' : 'HIDE ▴';
+  } else {
+    consoleToggleBtn.textContent = isCollapsed ? '▸' : '▾';
+  }
+}
+if (window.innerWidth <= 768) {
+  eventConsole.classList.add('collapsed');
+}
+updateToggleBtn();
+
 document.getElementById('console-prev')!.addEventListener('click', goPrevStop);
 document.getElementById('console-next')!.addEventListener('click', goNextStop);
-document.getElementById('console-toggle')!.addEventListener('click', () => {
+consoleToggleBtn.addEventListener('click', () => {
   eventConsole.classList.toggle('collapsed');
-  const btn = document.getElementById('console-toggle')!;
-  btn.textContent = eventConsole.classList.contains('collapsed') ? '▸' : '▾';
+  updateToggleBtn();
+});
+consoleTitle.addEventListener('click', () => {
+  if (window.innerWidth <= 768) {
+    eventConsole.classList.toggle('collapsed');
+    updateToggleBtn();
+  }
 });
 document.getElementById('btn-prev-stop')!.addEventListener('click', goPrevStop);
 document.getElementById('btn-next-stop')!.addEventListener('click', goNextStop);
