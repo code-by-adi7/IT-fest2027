@@ -187,6 +187,7 @@ export class LeonidaWorld {
   private pointer = new THREE.Vector2();
 
   private readonly USE_GLB_WORLD = false;
+  private readonly FIRST_PERSON_CAM = true;
   private readonly PLAYER_MIN_T = 0.21;
   private readonly PLAYER_MAX_T = 0.996;
 
@@ -235,7 +236,7 @@ export class LeonidaWorld {
     this.camera = new THREE.PerspectiveCamera(
       window.innerHeight > window.innerWidth ? 72 : 48,
       window.innerWidth / window.innerHeight,
-      0.1,
+      0.05,
       820
     );
 
@@ -2837,6 +2838,23 @@ export class LeonidaWorld {
         playerPos.z + Math.cos(this.finaleOrbitAngle) * orbitRadius
       );
       highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
+    } else if (this.FIRST_PERSON_CAM) {
+      this.finaleOrbitAngle = 0;
+      const speedNorm = Math.min(1, mph / 150);
+      const shakeAmt = mph > 45 ? speedNorm * 0.008 : 0;
+      const shakeX = Math.sin(elapsed * 42) * shakeAmt;
+      const shakeY = Math.cos(elapsed * 53) * shakeAmt;
+      // Temporary first-person cockpit driver seat view looking through the transparent windshield
+      highwayCamPos = playerPos
+        .clone()
+        .addScaledVector(tangent, -0.05 * dirSign)
+        .addScaledVector(right, -0.35 + shakeX)
+        .add(new THREE.Vector3(0, 1.06 + shakeY, 0));
+      highwayCamLook = playerPos
+        .clone()
+        .addScaledVector(tangent, 22 * dirSign)
+        .addScaledVector(right, -0.35 + this.focusSideYaw * (isMobile ? 4.5 : 7.5))
+        .add(new THREE.Vector3(0, 0.98, 0));
     } else {
       this.finaleOrbitAngle = 0;
       const speedNorm = Math.min(1, mph / 150);
@@ -2904,13 +2922,14 @@ export class LeonidaWorld {
     this.hemiLight.intensity = 0.32 + Math.sin(normProgress * Math.PI) * 0.08;
 
     // Frame-rate-independent Steadicam camera follow, gimbal look smoothing & cornering roll
-    const camLerp = 1 - Math.exp(-(isParkedAtEnd ? 5.0 : 14) * dt);
+    const camLerp = this.FIRST_PERSON_CAM && !isParkedAtEnd ? 0.92 : 1 - Math.exp(-(isParkedAtEnd ? 5.0 : 14) * dt);
     this.camera.position.lerp(highwayCamPos, camLerp);
     if (!this.camLookInit) {
       this.camLookCurrent.copy(highwayCamLook);
       this.camLookInit = true;
     } else {
-      const lookLerp = 1 - Math.exp(-(isParkedAtEnd ? 6.0 : 13) * dt);
+      const lookLerp =
+        this.FIRST_PERSON_CAM && !isParkedAtEnd ? 0.85 : 1 - Math.exp(-(isParkedAtEnd ? 6.0 : 13) * dt);
       this.camLookCurrent.lerp(highwayCamLook, lookLerp);
     }
     this.camera.lookAt(this.camLookCurrent);
