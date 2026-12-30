@@ -2299,32 +2299,39 @@ export class LeonidaWorld {
     canvas.height = 384;
     const ctx = canvas.getContext('2d')!;
 
-    ctx.fillStyle = '#0d071b';
+    const bgGrad = ctx.createLinearGradient(0, 0, 768, 384);
+    bgGrad.addColorStop(0, '#180a32');
+    bgGrad.addColorStop(1, '#2b104c');
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 12;
+    ctx.lineWidth = 14;
     ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
 
     ctx.fillStyle = accent;
-    ctx.font = 'bold 26px monospace';
-    ctx.fillText('LEONIDA MISSION ZONE', 44, 70);
+    ctx.font = 'bold 28px monospace';
+    ctx.fillText('LEONIDA MISSION ZONE', 44, 72);
 
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 18;
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 60px sans-serif';
-    ctx.fillText(title.slice(0, 22), 44, 160);
+    ctx.font = 'bold 64px sans-serif';
+    ctx.fillText(title.slice(0, 22), 44, 162);
+    ctx.shadowBlur = 0;
 
-    ctx.fillStyle = '#d4cbe8';
-    ctx.font = '28px sans-serif';
-    ctx.fillText(subtitle.slice(0, 44), 44, 220);
+    ctx.fillStyle = '#f1eaff';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(subtitle.slice(0, 44), 44, 222);
 
     ctx.fillStyle = accent;
-    ctx.fillRect(44, 276, 360, 60);
+    ctx.fillRect(44, 274, 380, 62);
     ctx.fillStyle = '#080312';
-    ctx.font = 'bold 26px monospace';
+    ctx.font = 'bold 27px monospace';
     ctx.fillText('TAP TO VIEW / REGISTER', 60, 315);
 
     const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tex;
   }
@@ -2339,7 +2346,8 @@ export class LeonidaWorld {
       const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
 
       const sideMult = stop.side === 'left' ? -1 : stop.side === 'right' ? 1 : 0;
-      const offsetDist = sideMult === 0 ? 0 : 11.2;
+      // Place closer to sidewalk edge (7.4m) so palms never hide the board, and face approaching traffic
+      const offsetDist = sideMult === 0 ? 0 : 7.4;
       const pos = p.clone().addScaledVector(right, sideMult * offsetDist);
 
       const ev = EVENTS.find((e) => e.id === stop.id);
@@ -2349,29 +2357,42 @@ export class LeonidaWorld {
 
       const group = new THREE.Group();
       group.position.copy(pos);
-      group.lookAt(p.clone().addScaledVector(tan, -6));
+      group.lookAt(p.clone().addScaledVector(tan, -16));
 
       const pad = new THREE.Mesh(
-        new THREE.BoxGeometry(7.8, 0.1, 9.0),
-        new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.25 })
+        new THREE.BoxGeometry(7.2, 0.1, 8.2),
+        new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.38 })
       );
       pad.position.y = 0.06;
       group.add(pad);
 
-      const pillarGeo = new THREE.BoxGeometry(0.42, 7.2, 0.42);
+      const pillarGeo = new THREE.BoxGeometry(0.36, 6.2, 0.36);
       const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e1433, metalness: 0.7 });
+      const stripGeo = new THREE.BoxGeometry(0.12, 5.8, 0.42);
+      const stripMat = new THREE.MeshBasicMaterial({ color: accentHex, toneMapped: false });
       const pL = new THREE.Mesh(pillarGeo, pillarMat);
-      pL.position.set(-3.4, 3.6, 0);
+      pL.position.set(-3.15, 3.1, 0);
+      const sL = new THREE.Mesh(stripGeo, stripMat);
+      sL.position.set(-3.15, 3.1, 0);
       const pR = pL.clone();
-      pR.position.x = 3.4;
-      group.add(pL, pR);
+      pR.position.x = 3.15;
+      const sR = sL.clone();
+      sR.position.x = 3.15;
+      group.add(pL, pR, sL, sR);
+
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(7.0, 3.6, 0.18),
+        new THREE.MeshBasicMaterial({ color: accentHex, toneMapped: false })
+      );
+      frame.position.set(0, 4.6, -0.1);
+      group.add(frame);
 
       const tex = this.createSignTexture(stop.label, subtitle, accentStr);
       const board = new THREE.Mesh(
-        new THREE.PlaneGeometry(7.4, 3.7),
-        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+        new THREE.PlaneGeometry(6.7, 3.35),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false })
       );
-      board.position.set(0, 5.2, 0);
+      board.position.set(0, 4.6, 0.02);
       board.userData = { stopId: stop.id };
       group.add(board);
 
