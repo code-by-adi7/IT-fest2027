@@ -46,10 +46,10 @@ const LeonidaAoMotionShader = {
 
       // 1. Speed-Reactive Radial Motion Blur (3-tap fast path)
       vec3 col = baseCol.rgb;
-      if (uBlur > 0.004) {
+      if (uBlur > 0.003) {
         vec2 radial = vUv - vec2(0.5, 0.42);
-        float edgeMask = smoothstep(0.18, 0.72, length(radial));
-        vec2 stepVec = radial * uBlur * edgeMask * 0.34;
+        float edgeMask = smoothstep(0.16, 0.72, length(radial));
+        vec2 stepVec = radial * uBlur * edgeMask * 0.38;
         col = (
           col +
           texture2D(tDiffuse, clamp(vUv - stepVec, 0.001, 0.999)).rgb +
@@ -59,9 +59,9 @@ const LeonidaAoMotionShader = {
 
       // 2. Ultra-Fast 3-tap Near-Field Ambient Occlusion (skipped at high speed & distant sky)
       float centerZ = getViewZ(vUv);
-      if (centerZ < 75.0 && uBlur < 0.015) {
+      if (centerZ < 85.0 && uBlur < 0.02) {
         vec2 texel = 1.0 / uResolution;
-        float radius = clamp(20.0 / max(centerZ, 3.0), 1.5, 6.5);
+        float radius = clamp(22.0 / max(centerZ, 3.0), 2.0, 7.5);
         float occ = 0.0;
 
         const vec2 dirs[3] = vec2[3](
@@ -74,11 +74,11 @@ const LeonidaAoMotionShader = {
           vec2 sampleUv = vUv + dirs[i] * texel * radius;
           float sampleZ = getViewZ(sampleUv);
           float dz = centerZ - sampleZ;
-          float rangeCheck = smoothstep(2.4, 0.12, abs(dz));
-          occ += step(0.045, dz) * rangeCheck;
+          float rangeCheck = smoothstep(2.6, 0.12, abs(dz));
+          occ += step(0.04, dz) * rangeCheck;
         }
 
-        float ao = 1.0 - (occ / 3.0) * 0.38 * smoothstep(75.0, 20.0, centerZ);
+        float ao = 1.0 - (occ / 3.0) * 0.46 * smoothstep(85.0, 22.0, centerZ);
         col *= ao;
       }
 
@@ -138,6 +138,10 @@ export class LeonidaWorld {
   private luciaBasePos = new THREE.Vector3();
   private sunLight!: THREE.DirectionalLight;
   private sunTarget = new THREE.Object3D();
+  private hemiLight!: THREE.HemisphereLight;
+  private carHeadlight!: THREE.PointLight;
+  private carNeonLight!: THREE.PointLight;
+  private streetPoolLight!: THREE.PointLight;
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
@@ -310,8 +314,8 @@ export class LeonidaWorld {
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xffb894, 0x24163d, 1.2);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xffb894, 0x24163d, 1.2);
+    this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xffa46b, 2.6);
     this.sunLight.position.set(22, 34, -40);
@@ -334,6 +338,12 @@ export class LeonidaWorld {
     const rearFill = new THREE.DirectionalLight(0x7dd3fc, 1.05);
     rearFill.position.set(-20, 18, 35);
     this.scene.add(rearFill);
+
+    // Procedural dynamic lighting: car headlight beam, neon underglow, & moving streetlight pool
+    this.carHeadlight = new THREE.PointLight(0xfff1d6, 3.8, 28, 1.6);
+    this.carNeonLight = new THREE.PointLight(0x00f0ff, 2.2, 14, 1.8);
+    this.streetPoolLight = new THREE.PointLight(0xffb86c, 4.2, 24, 1.7);
+    this.scene.add(this.carHeadlight, this.carNeonLight, this.streetPoolLight);
   }
 
   private configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
@@ -2305,11 +2315,24 @@ export class LeonidaWorld {
       this.camera.updateProjectionMatrix();
     }
 
+    // Procedural dynamic lighting updates (headlight beam, neon aura, passing streetlamp pool, sunset shift)
+    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 6.2).setY(1.1);
+    this.carNeonLight.position.copy(playerPos).setY(0.55);
+    this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
+
+    const nearestLampT = THREE.MathUtils.clamp(Math.round(this.currentT * 22) / 22, 0.04, 0.96);
+    const lampPos = this.roadCurve.getPointAt(nearestLampT);
+    const lampTan = this.roadCurve.getTangentAt(nearestLampT).normalize();
+    const lampRight = new THREE.Vector3().crossVectors(lampTan, new THREE.Vector3(0, 1, 0)).normalize();
+    const lampSide = this.laneOffset >= 0 ? 5.2 : -5.2;
+    this.streetPoolLight.position.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
+    this.hemiLight.intensity = 1.15 + Math.sin(normProgress * Math.PI) * 0.18;
+
     // High-stiffness follow (0.42) so the car never pulls far away from the camera while scrolling
     this.camera.position.lerp(highwayCamPos, isParkedAtEnd ? 0.12 : 0.42);
     this.camera.lookAt(highwayCamLook);
 
-    const targetBlur = isParkedAtEnd || mph < 6 ? 0 : Math.min(1, mph / 150) * 0.055;
+    const targetBlur = isParkedAtEnd || mph < 4 ? 0 : Math.min(1, mph / 150) * 0.075;
     this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
     this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
     this.aoMotionPass.uniforms.tDepth.value = this.composer.readBuffer.depthTexture;
