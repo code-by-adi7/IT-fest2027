@@ -466,17 +466,17 @@ const world = new LeonidaWorld(canvas, {
 
     // Scroll-driven 3D fly-through zoom (GPU-friendly scale & cached DOM updates)
     const heroT = Math.min(1, Math.max(0, (progress - 0.015) / 0.075));
-    if (Math.abs(heroT - lastHeroT) > 0.004) {
+    if (Math.abs(heroT - lastHeroT) > 0.015) {
       lastHeroT = heroT;
       if (heroT >= 0.85) {
         heroOverlay.classList.add('hidden');
         heroOverlay.style.opacity = '0';
-        heroOverlay.style.transform = 'translate3d(0,0,0) scale(1.55)';
+        heroOverlay.style.transform = 'translate3d(0,0,0) scale(1.28)';
       } else {
         heroOverlay.classList.remove('hidden');
-        const scale = 1 + heroT * 0.55;
+        const scale = 1 + heroT * 0.28;
         const opacity = 1 - Math.pow(heroT, 1.35);
-        heroOverlay.style.opacity = opacity.toFixed(3);
+        heroOverlay.style.opacity = opacity.toFixed(2);
         heroOverlay.style.transform = `translate3d(0,0,0) scale(${scale.toFixed(3)})`;
       }
     }

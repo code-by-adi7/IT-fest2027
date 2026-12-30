@@ -16,6 +16,7 @@ const LeonidaAoMotionShader = {
     uNear: { value: 0.1 },
     uFar: { value: 820.0 },
     uBlur: { value: 0.0 },
+    uIsMobile: { value: 0.0 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -31,6 +32,7 @@ const LeonidaAoMotionShader = {
     uniform float uNear;
     uniform float uFar;
     uniform float uBlur;
+    uniform float uIsMobile;
     varying vec2 vUv;
 
     float getViewZ(vec2 uv) {
@@ -57,11 +59,11 @@ const LeonidaAoMotionShader = {
         col = accum / 6.0;
       }
 
-      // 2. Fast 8-tap Screen-Space Ambient Occlusion (contact & crevice grounding)
+      // 2. Fast Screen-Space Ambient Occlusion (4-tap on mobile, 8-tap on desktop; skipped at high blur)
       float centerZ = getViewZ(vUv);
-      if (centerZ < 150.0) {
+      if (centerZ < 140.0 && uBlur < 0.025) {
         vec2 texel = 1.0 / uResolution;
-        float radius = clamp(26.0 / max(centerZ, 3.0), 1.5, 8.5);
+        float radius = clamp(24.0 / max(centerZ, 3.0), 1.5, 7.5);
         float occ = 0.0;
 
         const vec2 dirs[8] = vec2[8](
@@ -71,8 +73,10 @@ const LeonidaAoMotionShader = {
           vec2(0.707, -0.707), vec2(-0.707, -0.707)
         );
 
+        int tapCount = uIsMobile > 0.5 ? 4 : 8;
         for (int i = 0; i < 8; i++) {
-          float ring = (i < 4) ? 0.55 : 1.0;
+          if (i >= tapCount) break;
+          float ring = (i < 4) ? 0.6 : 1.0;
           vec2 sampleUv = vUv + dirs[i] * texel * radius * ring;
           float sampleZ = getViewZ(sampleUv);
           float dz = centerZ - sampleZ;
@@ -80,7 +84,7 @@ const LeonidaAoMotionShader = {
           occ += step(0.045, dz) * rangeCheck;
         }
 
-        float ao = 1.0 - (occ / 8.0) * 0.42 * smoothstep(150.0, 28.0, centerZ);
+        float ao = 1.0 - (occ / float(tapCount)) * 0.4 * smoothstep(140.0, 26.0, centerZ);
         col *= ao;
       }
 
@@ -184,7 +188,7 @@ export class LeonidaWorld {
       antialias: !isLowEnd,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    this.renderer.setPixelRatio(isLowEnd ? 1 : Math.min(window.devicePixelRatio, 1.15));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
@@ -210,7 +214,7 @@ export class LeonidaWorld {
     const depthTex2 = new THREE.DepthTexture(rtW, rtH);
     depthTex2.type = THREE.UnsignedShortType;
     const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
-      type: THREE.HalfFloatType,
+      type: isLowEnd ? THREE.UnsignedByteType : THREE.HalfFloatType,
       depthBuffer: true,
       depthTexture: depthTex1,
     });
@@ -221,6 +225,7 @@ export class LeonidaWorld {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.aoMotionPass = new ShaderPass(LeonidaAoMotionShader);
     this.aoMotionPass.uniforms.uResolution.value.set(rtW, rtH);
+    this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
     this.composer.addPass(this.aoMotionPass);
     this.composer.addPass(new OutputPass());
 
@@ -1660,28 +1665,34 @@ export class LeonidaWorld {
     const loader = new GLTFLoader();
     loader.setDRACOLoader(draco);
 
-    // 1. Load Ferrari FIRST with full bandwidth, then stagger secondary GLBs so slow internet never chokes
+    // 1. Load Ferrari FIRST with full bandwidth, then stagger secondary GLBs with brief yields
     const loadSecondaryCars = () => {
-      loader.load('/models/2010_lamborghini_reventon_roadster.glb', (gltf) => {
-        lamboScene = gltf.scene;
-        applyNpcAndShowCars();
-        loader.load('/models/2023_de_tomaso_p900.glb', (gltf2) => {
-          p900Scene = gltf2.scene;
+      setTimeout(() => {
+        loader.load('/models/2010_lamborghini_reventon_roadster.glb', (gltf) => {
+          lamboScene = gltf.scene;
           applyNpcAndShowCars();
-          this.loadLuciaFn?.();
-          loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf3) => {
-            porscheScene = gltf3.scene;
-            applyNpcAndShowCars();
-            this.loadPedestrianGlbsFn?.();
-          }, undefined, () => this.loadPedestrianGlbsFn?.());
+          setTimeout(() => {
+            loader.load('/models/2023_de_tomaso_p900.glb', (gltf2) => {
+              p900Scene = gltf2.scene;
+              applyNpcAndShowCars();
+              setTimeout(() => {
+                this.loadLuciaFn?.();
+                loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf3) => {
+                  porscheScene = gltf3.scene;
+                  applyNpcAndShowCars();
+                  setTimeout(() => this.loadPedestrianGlbsFn?.(), 400);
+                }, undefined, () => setTimeout(() => this.loadPedestrianGlbsFn?.(), 400));
+              }, 350);
+            }, undefined, () => {
+              this.loadLuciaFn?.();
+              setTimeout(() => this.loadPedestrianGlbsFn?.(), 400);
+            });
+          }, 350);
         }, undefined, () => {
           this.loadLuciaFn?.();
-          this.loadPedestrianGlbsFn?.();
+          setTimeout(() => this.loadPedestrianGlbsFn?.(), 400);
         });
-      }, undefined, () => {
-        this.loadLuciaFn?.();
-        this.loadPedestrianGlbsFn?.();
-      });
+      }, 600);
     };
 
     const loadPlayerFerrari = (retriesLeft: number) => {
