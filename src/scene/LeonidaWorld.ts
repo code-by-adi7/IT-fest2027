@@ -847,18 +847,18 @@ export class LeonidaWorld {
 
     // Overhead Finale Gantry Archway at the plaza entrance (z = +14, well before the parking stall)
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
-    const gL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 8.5, 0.8), gantryMat);
-    gL.position.set(-9.5, 4.25, 14);
+    const gL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9.8, 0.8), gantryMat);
+    gL.position.set(-9.5, 4.9, 14);
     const gR = gL.clone();
     gR.position.x = 9.5;
-    const gTop = new THREE.Mesh(new THREE.BoxGeometry(20.2, 1.4, 1.0), gantryMat);
-    gTop.position.set(0, 8.2, 14);
+    const gTop = new THREE.Mesh(new THREE.BoxGeometry(20.2, 3.2, 0.9), gantryMat);
+    gTop.position.set(0, 8.5, 14);
 
     const neonBar = new THREE.Mesh(
-      new THREE.BoxGeometry(19.0, 0.25, 1.08),
-      new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+      new THREE.BoxGeometry(20.2, 0.22, 1.05),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff, toneMapped: false })
     );
-    neonBar.position.set(0, 7.5, 14);
+    neonBar.position.set(0, 6.82, 14);
 
     // Seawall / overlook barrier with neon rail at the far end of the plaza
     const wall = new THREE.Mesh(
@@ -872,13 +872,15 @@ export class LeonidaWorld {
     );
     wallNeon.position.set(0, 1.15, -16.5);
 
-    // Gantry overhead sign banner
+    // Gantry overhead sign banners mounted cleanly in front & back of the gantry backing beam
     const gSignTex = this.createSignTexture('TECHFIESTA 26-27', 'LEONIDA WATERFRONT FINALE', '#00f0ff');
-    const gSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(14.5, 2.8),
-      new THREE.MeshBasicMaterial({ map: gSignTex, side: THREE.DoubleSide })
-    );
-    gSign.position.set(0, 8.2, 13.4);
+    const gSignMat = new THREE.MeshBasicMaterial({ map: gSignTex, toneMapped: false });
+    const gSign = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 2.8), gSignMat);
+    gSign.position.set(0, 8.5, 14.52);
+    const gSignBack = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 2.8), gSignMat);
+    gSignBack.position.set(0, 8.5, 13.48);
+    gSignBack.rotation.y = Math.PI;
+    plaza.add(gSignBack);
 
     // Check-in / Stage Booth on the left side of the plaza
     const booth = new THREE.Group();
