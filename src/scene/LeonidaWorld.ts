@@ -706,29 +706,57 @@ export class LeonidaWorld {
     ground.position.set(0, 0.0, -360);
     this.scene.add(ground);
 
-    // 3D coastal grass tufts along roadside edges in a single InstancedMesh draw call
-    const tuftGeo = new THREE.ConeGeometry(0.32, 0.72, 4);
-    tuftGeo.translate(0, 0.36, 0);
+    // 3D wispy alpha-cutout grass-blade clusters along roadside edges in a single InstancedMesh
+    const tuftCanvas = document.createElement('canvas');
+    tuftCanvas.width = 128;
+    tuftCanvas.height = 128;
+    const gctx = tuftCanvas.getContext('2d')!;
+    gctx.clearRect(0, 0, 128, 128);
+    for (let b = 0; b < 14; b++) {
+      const bx = 20 + (b / 13) * 88;
+      const tipX = bx + (Math.random() - 0.5) * 38;
+      const tipY = 18 + Math.random() * 44;
+      const bw = 3 + Math.random() * 3;
+      const grad = gctx.createLinearGradient(bx, 128, tipX, tipY);
+      grad.addColorStop(0, '#2a4224');
+      grad.addColorStop(1, '#5d7e4a');
+      gctx.fillStyle = grad;
+      gctx.beginPath();
+      gctx.moveTo(bx - bw, 128);
+      gctx.quadraticCurveTo((bx + tipX) * 0.5, 84, tipX, tipY);
+      gctx.quadraticCurveTo((bx + tipX) * 0.5 + 2, 86, bx + bw, 128);
+      gctx.closePath();
+      gctx.fill();
+    }
+    const tuftTex = new THREE.CanvasTexture(tuftCanvas);
+    tuftTex.colorSpace = THREE.SRGBColorSpace;
+
+    const p1 = new THREE.PlaneGeometry(0.95, 0.52);
+    p1.translate(0, 0.26, 0);
+    const tuftGeo = p1;
     const tuftMat = new THREE.MeshStandardMaterial({
-      color: 0x3b5c34,
+      map: tuftTex,
+      alphaTest: 0.4,
+      side: THREE.DoubleSide,
       roughness: 0.95,
       metalness: 0.0,
     });
-    const tuftCount = 260;
+    const tuftCount = 320;
     const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < tuftCount; i++) {
-      const t = 0.03 + (i / tuftCount) * 0.92;
+      const t = 0.03 + (Math.floor(i / 2) / (tuftCount / 2)) * 0.92;
       const p = this.roadCurve.getPointAt(t);
       const tan = this.roadCurve.getTangentAt(t).normalize();
       const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
-      const side = i % 2 === 0 ? -1 : 1;
-      const dist = side === -1 ? 9.6 + (i % 7) * 1.1 : 9.6 + (i % 4) * 0.9;
+      const side = (Math.floor(i / 2) % 2 === 0) ? -1 : 1;
+      const dist = side === -1 ? 9.6 + (Math.floor(i / 2) % 7) * 1.1 : 9.6 + (Math.floor(i / 2) % 4) * 0.85;
       dummy.position.copy(p).addScaledVector(right, side * dist);
-      dummy.position.y = 0.01;
-      dummy.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.25);
-      const s = 0.7 + (i % 5) * 0.18;
-      dummy.scale.set(s, s * (0.85 + Math.random() * 0.4), s);
+      dummy.position.y = 0.0;
+      // Cross two planes per cluster (0° and 90°) so grass looks full from every angle
+      dummy.rotation.set(0, ((i % 2) * Math.PI) / 2 + (Math.floor(i / 2) % 5) * 0.4, 0);
+      const s = 0.8 + (Math.floor(i / 2) % 4) * 0.22;
+      dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       tufts.setMatrixAt(i, dummy.matrix);
     }
