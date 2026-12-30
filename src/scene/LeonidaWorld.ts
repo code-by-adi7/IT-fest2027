@@ -538,50 +538,59 @@ export class LeonidaWorld {
     b.height = 512;
     const bctx = b.getContext('2d')!;
 
-    ctx.fillStyle = '#3b3645';
+    // Dark mortar joints
+    ctx.fillStyle = '#231f2c';
     ctx.fillRect(0, 0, 512, 512);
-    bctx.fillStyle = '#909090';
+    bctx.fillStyle = '#181818';
     bctx.fillRect(0, 0, 512, 512);
 
-    for (let i = 0; i < 9000; i++) {
+    // Interlocking staggered pavers (8 rows x 4 cols) with varied stone tones & bevels
+    const rows = 8;
+    const cols = 4;
+    const bw = 512 / cols;
+    const bh = 512 / rows;
+    const gap = 5;
+    const paverPalette = ['#6b6475', '#5e5868', '#756a78', '#685b66', '#585262', '#7a6c75'];
+
+    for (let r = 0; r < rows; r++) {
+      const offset = (r % 2) * (bw * 0.5);
+      for (let col = -1; col <= cols; col++) {
+        const x = col * bw + offset + gap * 0.5;
+        const y = r * bh + gap * 0.5;
+        const w = bw - gap;
+        const h = bh - gap;
+
+        ctx.fillStyle = paverPalette[(r * 3 + col + 4) % paverPalette.length];
+        ctx.fillRect(x, y, w, h);
+
+        // Interlock notch teeth on left/right edges for classic I-shape paver silhouette
+        const notchW = 8;
+        const notchH = h * 0.42;
+        ctx.fillRect(x - notchW * 0.5, y + (h - notchH) * 0.5, notchW, notchH);
+
+        // Raised rough paver height in bump map
+        const bv = 165 + ((r * 17 + col * 31) % 45);
+        bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+      }
+    }
+
+    // Coarse stone grit across the pavers for rough tactile finish
+    for (let i = 0; i < 14000; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
-      const v = 45 + Math.floor(Math.random() * 35);
-      ctx.fillStyle = `rgba(${v},${v},${v + 6},0.22)`;
+      const light = Math.random() > 0.5;
+      ctx.fillStyle = light ? 'rgba(220,210,230,0.12)' : 'rgba(15,10,22,0.18)';
       ctx.fillRect(x, y, 2, 2);
+      bctx.fillStyle = light ? 'rgba(245,245,245,0.22)' : 'rgba(40,40,40,0.25)';
+      bctx.fillRect(x, y, 2, 2);
     }
 
-    ctx.strokeStyle = 'rgba(15, 12, 22, 0.7)';
-    ctx.lineWidth = 4;
-    bctx.strokeStyle = '#303030';
-    bctx.lineWidth = 5;
-
-    for (let y = 0; y < 512; y += 128) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(512, y);
-      ctx.stroke();
-
-      bctx.beginPath();
-      bctx.moveTo(0, y);
-      bctx.lineTo(512, y);
-      bctx.stroke();
-    }
-    for (let x = 0; x < 512; x += 128) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, 512);
-      ctx.stroke();
-
-      bctx.beginPath();
-      bctx.moveTo(x, 0);
-      bctx.lineTo(x, 512);
-      bctx.stroke();
-    }
-
+    const map = this.configureTex(new THREE.CanvasTexture(c), 1.5, 4.0);
+    map.colorSpace = THREE.SRGBColorSpace;
     return {
-      map: this.configureTex(new THREE.CanvasTexture(c), 1, 55),
-      bumpMap: this.configureTex(new THREE.CanvasTexture(b), 1, 55),
+      map,
+      bumpMap: this.configureTex(new THREE.CanvasTexture(b), 1.5, 4.0),
     };
   }
 
@@ -1081,8 +1090,10 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: swPBR.map,
         bumpMap: swPBR.bumpMap,
-        bumpScale: 0.08,
-        roughness: 0.85,
+        bumpScale: 0.22,
+        roughness: 0.94,
+        metalness: 0.0,
+        envMapIntensity: 0.35,
       })
     );
     swMesh.receiveShadow = true;
