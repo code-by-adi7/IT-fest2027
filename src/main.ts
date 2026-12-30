@@ -432,6 +432,17 @@ let currentStopIndex = 0;
 let activeConsoleStopId: string | null = null;
 let prevMph = 0;
 let lastHeroT = -1;
+let lastGpsPctStr = '';
+let lastDotCx = '';
+let lastDotCy = '';
+let lastEndVisible: boolean | null = null;
+let lastZoneText = '';
+let lastMinimapStopId: string | null | undefined = undefined;
+let lastSpeedStr = '';
+let lastGearStr = '';
+
+const mapPlayerDot = document.getElementById('map-player-dot');
+const minimapStopBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.minimap-stop'));
 
 const world = new LeonidaWorld(canvas, {
   onCarReady: () => {
@@ -442,8 +453,15 @@ const world = new LeonidaWorld(canvas, {
     }
   },
   onSpeedChange: (mph, dir) => {
-    speedVal.textContent = String(mph).padStart(2, '0');
-    gearVal.textContent = dir;
+    const mphStr = String(mph).padStart(2, '0');
+    if (mphStr !== lastSpeedStr) {
+      lastSpeedStr = mphStr;
+      speedVal.textContent = mphStr;
+    }
+    if (dir !== lastGearStr) {
+      lastGearStr = dir;
+      gearVal.textContent = dir;
+    }
     radio.updateEngine(mph, mph < prevMph - 1);
     prevMph = mph;
   },
@@ -453,15 +471,24 @@ const world = new LeonidaWorld(canvas, {
     setTimeout(() => speedoBox.classList.remove('impact'), 260);
   },
   onStopChange: (stop, progress) => {
-    gpsPct.textContent = `${Math.round(progress * 100)}%`;
+    const pctStr = `${Math.round(progress * 100)}%`;
+    if (pctStr !== lastGpsPctStr) {
+      lastGpsPctStr = pctStr;
+      gpsPct.textContent = pctStr;
+    }
 
-    // Update live player dot on GTA GPS Map
-    const dot = document.getElementById('map-player-dot');
-    if (dot) {
-      const y = 110 - progress * 100;
-      const x = 82 + Math.sin(progress * Math.PI * 3.2) * 14;
-      dot.setAttribute('cx', x.toFixed(1));
-      dot.setAttribute('cy', y.toFixed(1));
+    // Update live player dot on GTA GPS Map only when coordinates change
+    if (mapPlayerDot) {
+      const cx = (82 + Math.sin(progress * Math.PI * 3.2) * 14).toFixed(1);
+      const cy = (110 - progress * 100).toFixed(1);
+      if (cx !== lastDotCx) {
+        lastDotCx = cx;
+        mapPlayerDot.setAttribute('cx', cx);
+      }
+      if (cy !== lastDotCy) {
+        lastDotCy = cy;
+        mapPlayerDot.setAttribute('cy', cy);
+      }
     }
 
     // Scroll-driven 3D fly-through zoom (GPU-friendly scale & cached DOM updates)
@@ -481,22 +508,34 @@ const world = new LeonidaWorld(canvas, {
       }
     }
 
-    if (progress >= 0.945) {
-      endFooter.classList.add('visible');
-      eventConsole.classList.remove('visible');
-    } else {
-      endFooter.classList.remove('visible');
+    const endVisible = progress >= 0.945;
+    if (endVisible !== lastEndVisible) {
+      lastEndVisible = endVisible;
+      if (endVisible) {
+        endFooter.classList.add('visible');
+        eventConsole.classList.remove('visible');
+      } else {
+        endFooter.classList.remove('visible');
+      }
     }
 
     if (stop) {
       const idx = ROAD_STOPS.findIndex((s) => s.id === stop.id);
       if (idx !== -1) currentStopIndex = idx;
     }
-    zoneLabel.textContent = stop ? stop.label : 'LEONIDA HIGHWAY';
+    const nextZoneText = stop ? stop.label : 'LEONIDA HIGHWAY';
+    if (nextZoneText !== lastZoneText) {
+      lastZoneText = nextZoneText;
+      zoneLabel.textContent = nextZoneText;
+    }
 
-    document.querySelectorAll<HTMLButtonElement>('.minimap-stop').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.stopId === stop?.id);
-    });
+    const stopId = stop?.id ?? null;
+    if (stopId !== lastMinimapStopId) {
+      lastMinimapStopId = stopId;
+      for (const btn of minimapStopBtns) {
+        btn.classList.toggle('active', btn.dataset.stopId === stopId);
+      }
+    }
 
     if (!stop || stop.id === 'hero') {
       activeConsoleStopId = null;
@@ -676,10 +715,12 @@ function openRegisterModal(preselectEventId?: string) {
     });
   }
   regModal.classList.add('open');
+  world.setPaused(true);
 }
 
 function closeRegisterModal() {
   regModal.classList.remove('open');
+  world.setPaused(false);
 }
 
 // ================= CONTROLS & STEERING =================

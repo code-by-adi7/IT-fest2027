@@ -144,8 +144,27 @@ export class LeonidaWorld {
   private composer!: EffectComposer;
   private aoMotionPass!: ShaderPass;
   private motionBlurAmount = 0;
+  private paused = false;
+  private debugEl: HTMLDivElement | null = null;
+  private debugFrames = 0;
+  private debugLastTime = 0;
+  private debugFps = 0;
+  private plazaGroup: THREE.Group | null = null;
+  private contactShadowGeo: THREE.PlaneGeometry | null = null;
+  private contactShadowMat: THREE.MeshBasicMaterial | null = null;
   private loadLuciaFn?: () => void;
   private loadPedestrianGlbsFn?: () => void;
+
+  // Scratch vectors reused in animate() for zero per-frame allocations
+  private readonly _up = new THREE.Vector3(0, 1, 0);
+  private readonly _tmpP = new THREE.Vector3();
+  private readonly _tmpTan = new THREE.Vector3();
+  private readonly _tmpRight = new THREE.Vector3();
+  private readonly _tmpPos = new THREE.Vector3();
+  private readonly _tmpLook = new THREE.Vector3();
+  private readonly _tmpNext = new THREE.Vector3();
+  private readonly _tmpCamPos = new THREE.Vector3();
+  private readonly _tmpCamLook = new THREE.Vector3();
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -191,7 +210,19 @@ export class LeonidaWorld {
     this.renderer.toneMappingExposure = 1.1;
     this.renderer.shadowMap.enabled = !isLowEnd;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.info.autoReset = false;
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1') {
+      const dbg = document.createElement('div');
+      dbg.id = 'debug-overlay';
+      dbg.style.cssText =
+        'position:fixed;top:4.2rem;left:0.75rem;z-index:9999;pointer-events:none;background:rgba(7,3,15,0.82);border:1px solid #00f0ff;border-radius:8px;padding:0.45rem 0.65rem;color:#00f0ff;font:600 12px/1.4 monospace;white-space:pre;';
+      dbg.textContent = 'FPS: --\nCalls: --\nTris: --';
+      document.body.appendChild(dbg);
+      this.debugEl = dbg;
+      this.debugLastTime = performance.now();
+    }
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x3a1842, 0.0038);
@@ -685,6 +716,7 @@ export class LeonidaWorld {
     const endPt = this.roadCurve.getPointAt(1.0);
     const plaza = new THREE.Group();
     plaza.position.copy(endPt);
+    this.plazaGroup = plaza;
 
     const plazaPad = new THREE.Mesh(
       new THREE.CylinderGeometry(18, 18, 0.06, 32),
@@ -746,29 +778,29 @@ export class LeonidaWorld {
       luciaLoader.setDRACOLoader(draco);
 
       luciaLoader.load('/models/gta_6_lucia.glb', (gltf) => {
-      const luciaModel = gltf.scene;
-      const box = new THREE.Box3().setFromObject(luciaModel);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const scale = 1.72 / Math.max(0.01, size.y);
-      luciaModel.scale.setScalar(scale);
+        const luciaModel = gltf.scene;
+        const box = new THREE.Box3().setFromObject(luciaModel);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const scale = 1.72 / Math.max(0.01, size.y);
+        luciaModel.scale.setScalar(scale);
 
-      const scaledBox = new THREE.Box3().setFromObject(luciaModel);
-      const center = new THREE.Vector3();
-      scaledBox.getCenter(center);
-      luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
-      this.luciaModel = luciaModel;
-      luciaSpot.add(luciaModel);
+        const scaledBox = new THREE.Box3().setFromObject(luciaModel);
+        const center = new THREE.Vector3();
+        scaledBox.getCenter(center);
+        luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
+        this.luciaModel = luciaModel;
+        luciaSpot.add(luciaModel);
 
-      const idleClip =
-        gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
-      if (idleClip) {
-        this.luciaMixer = new THREE.AnimationMixer(luciaModel);
-        const action = this.luciaMixer.clipAction(idleClip);
-        action.timeScale = idleClip.name.toLowerCase().includes('idle') ? 1.0 : 0.65;
-        action.play();
-      }
-    });
+        const idleClip =
+          gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
+        if (idleClip) {
+          this.luciaMixer = new THREE.AnimationMixer(luciaModel);
+          const action = this.luciaMixer.clipAction(idleClip);
+          action.timeScale = idleClip.name.toLowerCase().includes('idle') ? 1.0 : 0.65;
+          action.play();
+        }
+      });
     };
 
     // Overhead Finale Gantry Archway at the plaza entrance (z = +14, well before the parking stall)
@@ -823,14 +855,21 @@ export class LeonidaWorld {
     boothScreen.position.set(0, 2.0, 1.62);
     booth.add(boothBase, boothScreen);
 
-    // Ring the plaza with palm trees & glowing bollards
+    // Ring the plaza with instanced palm trees & glowing bollards
     const pTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2720, roughness: 0.9 });
     const pLeafMat = new THREE.MeshStandardMaterial({ color: 0x1d4a32, roughness: 0.58 });
     const pTrunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 6.2, 6);
     const pFrondGeo = new THREE.ConeGeometry(0.6, 3.0, 4);
     const bollardGeo = new THREE.CylinderGeometry(0.14, 0.16, 1.0, 8);
+    const bollardCapGeo = new THREE.BoxGeometry(0.26, 0.12, 0.26);
     const bollardMat = new THREE.MeshStandardMaterial({ color: 0x1f1930, roughness: 0.4 });
     const bollardCapMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+
+    const bollardMatrices: THREE.Matrix4[] = [];
+    const capMatrices: THREE.Matrix4[] = [];
+    const pTrunkMatrices: THREE.Matrix4[] = [];
+    const pFrondMatrices: THREE.Matrix4[] = [];
+    const pDummy = new THREE.Object3D();
 
     for (let a = 0; a < 8; a++) {
       const ang = (a / 8) * Math.PI * 2;
@@ -838,28 +877,43 @@ export class LeonidaWorld {
       const px = Math.cos(ang) * 15.8;
       const pz = Math.sin(ang) * 15.8;
 
-      const bollard = new THREE.Mesh(bollardGeo, bollardMat);
-      bollard.position.set(px, 0.5, pz);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.26), bollardCapMat);
-      cap.position.set(px, 1.05, pz);
-      plaza.add(bollard, cap);
+      pDummy.position.set(px, 0.5, pz);
+      pDummy.rotation.set(0, 0, 0);
+      pDummy.scale.set(1, 1, 1);
+      pDummy.updateMatrix();
+      bollardMatrices.push(pDummy.matrix.clone());
+
+      pDummy.position.set(px, 1.05, pz);
+      pDummy.updateMatrix();
+      capMatrices.push(pDummy.matrix.clone());
 
       if (a % 2 === 0) {
-        const palm = new THREE.Group();
-        palm.position.set(px * 1.12, 0, pz * 1.12);
-        const tr = new THREE.Mesh(pTrunkGeo, pTrunkMat);
-        tr.position.y = 3.1;
-        palm.add(tr);
+        pDummy.position.set(px * 1.12, 3.1, pz * 1.12);
+        pDummy.rotation.set(0, 0, 0);
+        pDummy.updateMatrix();
+        pTrunkMatrices.push(pDummy.matrix.clone());
+
         for (let f = 0; f < 5; f++) {
-          const fr = new THREE.Mesh(pFrondGeo, pLeafMat);
-          fr.position.set(0, 6.0, 0);
-          fr.rotation.z = Math.PI / 2.4;
-          fr.rotation.y = (f / 5) * Math.PI * 2;
-          palm.add(fr);
+          pDummy.position.set(px * 1.12, 6.0, pz * 1.12);
+          pDummy.rotation.set(0, (f / 5) * Math.PI * 2, Math.PI / 2.4);
+          pDummy.updateMatrix();
+          pFrondMatrices.push(pDummy.matrix.clone());
         }
-        plaza.add(palm);
       }
     }
+
+    const addPlazaInst = (geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[]) => {
+      if (mats.length === 0) return;
+      const im = new THREE.InstancedMesh(geo, mat, mats.length);
+      mats.forEach((m, idx) => im.setMatrixAt(idx, m));
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      plaza.add(im);
+    };
+    addPlazaInst(bollardGeo, bollardMat, bollardMatrices);
+    addPlazaInst(bollardCapGeo, bollardCapMat, capMatrices);
+    addPlazaInst(pTrunkGeo, pTrunkMat, pTrunkMatrices);
+    addPlazaInst(pFrondGeo, pLeafMat, pFrondMatrices);
 
     // Create 3 show-car slots in the plaza (populated with ferrari.glb once loaded)
     const showCarPositions: [number, number, number][] = [
@@ -972,40 +1026,50 @@ export class LeonidaWorld {
     roadMesh.position.y = 0.015;
     this.scene.add(roadMesh);
 
-    // Painted white dashed lane markings & zebra crosswalks along the highway
+    // Painted white dashed lane markings & zebra crosswalks (chunked InstancedMesh)
     const dashGeo = new THREE.PlaneGeometry(0.18, 2.6);
     const dashMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.85 });
+    const dashItems: { chunk: number; matrix: THREE.Matrix4 }[] = [];
+    const rDummy = new THREE.Object3D();
+
     for (let i = 4; i < 156; i += 2) {
       const t = i / 160;
+      const chunk = Math.min(7, Math.floor(t * 8));
       const p = this.roadCurve.getPointAt(t);
       const tan = this.roadCurve.getTangentAt(t).normalize();
-      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+      const right = new THREE.Vector3().crossVectors(tan, this._up).normalize();
       const yaw = Math.atan2(tan.x, tan.z);
       [-2.75, 2.75].forEach((laneOff) => {
-        const dash = new THREE.Mesh(dashGeo, dashMat);
-        dash.position.copy(p).addScaledVector(right, laneOff);
-        dash.position.y = 0.028;
-        dash.rotation.set(-Math.PI / 2, 0, yaw);
-        this.scene.add(dash);
+        rDummy.position.copy(p).addScaledVector(right, laneOff);
+        rDummy.position.y = 0.028;
+        rDummy.rotation.set(-Math.PI / 2, 0, yaw);
+        rDummy.scale.set(1, 1, 1);
+        rDummy.updateMatrix();
+        dashItems.push({ chunk, matrix: rDummy.matrix.clone() });
       });
     }
+    this.addChunkedInstances(dashGeo, dashMat, dashItems);
 
     const crosswalkGeo = new THREE.PlaneGeometry(0.55, 2.4);
     const crosswalkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.82 });
+    const cwItems: { chunk: number; matrix: THREE.Matrix4 }[] = [];
     [0.18, 0.36, 0.54, 0.72, 0.88].forEach((ct) => {
+      const chunk = Math.min(7, Math.floor(ct * 8));
       const p = this.roadCurve.getPointAt(ct);
       const tan = this.roadCurve.getTangentAt(ct).normalize();
-      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+      const right = new THREE.Vector3().crossVectors(tan, this._up).normalize();
       const yaw = Math.atan2(tan.x, tan.z);
       for (let s = -4.2; s <= 4.2; s += 1.2) {
         if (Math.abs(s) < 0.7) continue;
-        const stripe = new THREE.Mesh(crosswalkGeo, crosswalkMat);
-        stripe.position.copy(p).addScaledVector(right, s);
-        stripe.position.y = 0.029;
-        stripe.rotation.set(-Math.PI / 2, 0, yaw);
-        this.scene.add(stripe);
+        rDummy.position.copy(p).addScaledVector(right, s);
+        rDummy.position.y = 0.029;
+        rDummy.rotation.set(-Math.PI / 2, 0, yaw);
+        rDummy.scale.set(1, 1, 1);
+        rDummy.updateMatrix();
+        cwItems.push({ chunk, matrix: rDummy.matrix.clone() });
       }
     });
+    this.addChunkedInstances(crosswalkGeo, crosswalkMat, cwItems);
 
     // Crisp double-yellow center divider + white shoulder edge lines along the curve
     const centerLinePts: THREE.Vector3[] = [];
@@ -1096,6 +1160,34 @@ export class LeonidaWorld {
     };
   }
 
+  private addChunkedInstances(
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    items: { chunk: number; matrix: THREE.Matrix4; color?: number }[],
+    parent: THREE.Object3D = this.scene
+  ) {
+    if (items.length === 0) return;
+    const buckets: { matrix: THREE.Matrix4; color?: number }[][] = Array.from({ length: 8 }, () => []);
+    for (const item of items) {
+      buckets[Math.max(0, Math.min(7, item.chunk))].push(item);
+    }
+    const tmpColor = new THREE.Color();
+    for (const bucket of buckets) {
+      if (bucket.length === 0) continue;
+      const im = new THREE.InstancedMesh(geo, mat, bucket.length);
+      for (let i = 0; i < bucket.length; i++) {
+        im.setMatrixAt(i, bucket[i].matrix);
+        if (bucket[i].color !== undefined) {
+          im.setColorAt(i, tmpColor.setHex(bucket[i].color!));
+        }
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.computeBoundingSphere();
+      parent.add(im);
+    }
+  }
+
   private buildPalmsAndCity() {
     const barkPBR = this.createTerrainPBR('#4c3429', '#2b1b14', 1, 10);
     const trunkMat = new THREE.MeshStandardMaterial({
@@ -1119,20 +1211,37 @@ export class LeonidaWorld {
     const bldgPink = this.createBuildingPBR('#ff2e93');
     const cityPaintColors = [0xffb5d8, 0x99e6ff, 0xfde68a, 0xd8b4fe, 0xffd29d, 0x86efac];
 
+    // Shared materials (created once, zero allocation inside loops)
+    const brickMat = new THREE.MeshStandardMaterial({ map: brickTex, color: 0xb09696, roughness: 0.85 });
+    const stuccoWhiteMat = new THREE.MeshStandardMaterial({ map: stuccoTex, color: 0xffffff, roughness: 0.75 });
+    const bldgCyanMat = new THREE.MeshStandardMaterial({ map: bldgCyan.map, roughnessMap: bldgCyan.roughnessMap, metalness: 0.55 });
+    const bldgPinkMat = new THREE.MeshStandardMaterial({ map: bldgPink.map, roughnessMap: bldgPink.roughnessMap, metalness: 0.55 });
+    const woodDeckMat = new THREE.MeshStandardMaterial({ map: woodDeckTex, roughness: 0.84 });
+    const glassBandMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: 0xffd7a8,
+      emissiveIntensity: 0.38,
+      roughness: 0.18,
+      metalness: 0.62,
+    });
+    const whiteBasicMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const umbrellaTopMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
+    const towerRoofMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
+
     const trunkGeo = new THREE.CylinderGeometry(0.11, 0.23, 6.5, 6);
     const frondGeo = new THREE.ConeGeometry(0.6, 3.1, 4);
     const postGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 5);
     const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
+    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
 
-    // Shared geometries/materials for Miami Art-Deco storefronts & beach props
     const pastelColors = [0xff85c0, 0x7dd3fc, 0xfde68a, 0xc4b5fd, 0xfdba74];
     const umbrellaPoleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 6);
     const umbrellaTopGeo = new THREE.ConeGeometry(1.6, 0.65, 8);
     const towerBaseGeo = new THREE.BoxGeometry(2.6, 2.2, 2.6);
     const towerRoofGeo = new THREE.ConeGeometry(2.2, 1.1, 4);
 
-    // Soft radial glow sprite texture for zero-cost realistic streetlight halos
+    // Crossed-quad halo geometry for instanced streetlight glow
     const glowCanvas = document.createElement('canvas');
     glowCanvas.width = 64;
     glowCanvas.height = 64;
@@ -1144,212 +1253,228 @@ export class LeonidaWorld {
     gctx.fillStyle = gGrad;
     gctx.fillRect(0, 0, 64, 64);
     const glowTex = new THREE.CanvasTexture(glowCanvas);
-    const haloMat = new THREE.SpriteMaterial({
+    const haloMat = new THREE.MeshBasicMaterial({
       map: glowTex,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      side: THREE.DoubleSide,
     });
+    const haloGeo = new THREE.PlaneGeometry(3.2, 3.2);
+
+    type InstItem = { chunk: number; matrix: THREE.Matrix4; color?: number };
+    const trunkItems: InstItem[] = [];
+    const frondItems: InstItem[] = [];
+    const postItems: InstItem[] = [];
+    const armItems: InstItem[] = [];
+    const bulbItems: InstItem[] = [];
+    const haloItems: InstItem[] = [];
+    const brickItems: InstItem[] = [];
+    const stuccoItems: InstItem[] = [];
+    const cyanItems: InstItem[] = [];
+    const pinkItems: InstItem[] = [];
+    const crownItems: InstItem[] = [];
+    const glassItems: InstItem[] = [];
+    const neonItems: InstItem[] = [];
+    const umbPoleItems: InstItem[] = [];
+    const umbTopItems: InstItem[] = [];
+    const towerBaseItems: InstItem[] = [];
+    const towerRoofItems: InstItem[] = [];
+    const woodBoxItems: InstItem[] = [];
+
+    const palmGroup = new THREE.Object3D();
+    const childDummy = new THREE.Object3D();
+    palmGroup.add(childDummy);
+    const boxDummy = new THREE.Object3D();
+    const lookTarget = new THREE.Vector3();
 
     for (let i = 2; i < 86; i++) {
       const t = i / 88;
+      const chunk = Math.min(7, Math.floor(t * 8));
       const p = this.roadCurve.getPointAt(t);
       const tan = this.roadCurve.getTangentAt(t).normalize();
-      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+      const right = new THREE.Vector3().crossVectors(tan, this._up).normalize();
 
       [-1, 1].forEach((dir) => {
-        const palm = new THREE.Group();
-        palm.position.copy(p).addScaledVector(right, dir * (8.4 + Math.random() * 1.2));
-        const palmScale = 0.85 + Math.random() * 0.35;
-        palm.scale.setScalar(palmScale);
-        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-        trunk.position.y = 3.25;
-        trunk.rotation.z = dir * -0.09;
-        palm.add(trunk);
+        // Palms (trunk + 5 fronds)
+        palmGroup.position.copy(p).addScaledVector(right, dir * (8.4 + Math.random() * 1.2));
+        palmGroup.rotation.set(0, 0, 0);
+        palmGroup.scale.setScalar(0.85 + Math.random() * 0.35);
+        palmGroup.updateMatrixWorld(true);
+
+        childDummy.position.set(0, 3.25, 0);
+        childDummy.rotation.set(0, 0, dir * -0.09);
+        childDummy.scale.set(1, 1, 1);
+        childDummy.updateMatrixWorld();
+        trunkItems.push({ chunk, matrix: childDummy.matrixWorld.clone() });
 
         for (let f = 0; f < 5; f++) {
-          const frond = new THREE.Mesh(frondGeo, leafMat);
-          frond.position.set(dir * 0.28, 6.3, 0);
-          frond.rotation.z = Math.PI / 2.4;
-          frond.rotation.y = (f / 5) * Math.PI * 2;
-          palm.add(frond);
+          childDummy.position.set(dir * 0.28, 6.3, 0);
+          childDummy.rotation.set(0, (f / 5) * Math.PI * 2, Math.PI / 2.4);
+          childDummy.updateMatrixWorld();
+          frondItems.push({ chunk, matrix: childDummy.matrixWorld.clone() });
         }
-        this.scene.add(palm);
 
+        // Streetlamps
         if (i % 4 === 0) {
-          const lamp = new THREE.Group();
-          lamp.position.copy(p).addScaledVector(right, dir * 6.3);
-          const post = new THREE.Mesh(postGeo, poleMat);
-          post.position.y = 2.7;
-          const arm = new THREE.Mesh(armGeo, poleMat);
-          arm.position.set(-dir * 0.65, 5.35, 0);
-          const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-          bulb.position.set(-dir * 1.2, 5.28, 0);
-          const halo = new THREE.Sprite(haloMat);
-          halo.position.set(-dir * 1.2, 5.15, 0);
-          halo.scale.set(3.2, 3.2, 1);
-          lamp.add(post, arm, bulb, halo);
-          this.scene.add(lamp);
+          const lp = p.clone().addScaledVector(right, dir * 6.3);
+          boxDummy.rotation.set(0, 0, 0);
+          boxDummy.scale.set(1, 1, 1);
+
+          boxDummy.position.set(lp.x, 2.7, lp.z);
+          boxDummy.updateMatrix();
+          postItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(lp.x - dir * 0.65, 5.35, lp.z);
+          boxDummy.updateMatrix();
+          armItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(lp.x - dir * 1.2, 5.28, lp.z);
+          boxDummy.updateMatrix();
+          bulbItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(lp.x - dir * 1.2, 5.15, lp.z);
+          boxDummy.updateMatrix();
+          haloItems.push({ chunk, matrix: boxDummy.matrix.clone() });
         }
 
+        // Skyscrapers
         if (!this.USE_GLB_WORLD && i % 2 === 0 && dir === -1) {
           const h = 20 + Math.random() * 42;
           const w = 7.5 + Math.random() * 8;
           const useBrick = i % 6 === 0;
           const useStucco = i % 6 === 2;
-          const bTex = Math.random() > 0.5 ? bldgCyan : bldgPink;
           const paintHex = cityPaintColors[i % cityPaintColors.length];
-          const bldg = new THREE.Mesh(
-            new THREE.BoxGeometry(w, h, w),
-            useBrick
-              ? new THREE.MeshStandardMaterial({ map: brickTex, color: 0xb09696, roughness: 0.85 })
-              : useStucco
-              ? new THREE.MeshStandardMaterial({ map: stuccoTex, color: paintHex, roughness: 0.78 })
-              : new THREE.MeshStandardMaterial({
-                map: bTex.map,
-                roughnessMap: bTex.roughnessMap,
-                metalness: 0.55,
-              })
-          );
-          bldg.position.copy(p).addScaledVector(right, -(24 + Math.random() * 24));
-          bldg.position.y = h / 2 - 0.1;
-          this.scene.add(bldg);
+          const bPos = p.clone().addScaledVector(right, -(24 + Math.random() * 24));
 
-          // Rooftop penthouse / neon crown for realistic skyline silhouette
-          const crown = new THREE.Mesh(
-            new THREE.BoxGeometry(w * 0.65, 2.4, w * 0.65),
-            poleMat
-          );
-          crown.position.set(bldg.position.x, h + 1.1, bldg.position.z);
-          this.scene.add(crown);
+          boxDummy.position.set(bPos.x, h / 2 - 0.1, bPos.z);
+          boxDummy.rotation.set(0, 0, 0);
+          boxDummy.scale.set(w, h, w);
+          boxDummy.updateMatrix();
+
+          if (useBrick) brickItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+          else if (useStucco) stuccoItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: paintHex });
+          else if (Math.random() > 0.5) cyanItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+          else pinkItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(bPos.x, h + 1.1, bPos.z);
+          boxDummy.scale.set(w * 0.65, 2.4, w * 0.65);
+          boxDummy.updateMatrix();
+          crownItems.push({ chunk, matrix: boxDummy.matrix.clone() });
         }
 
-        // Dense painted Miami Art-Deco storefronts on left side
+        // Street-level Miami Art-Deco storefronts
         if (!this.USE_GLB_WORLD && dir === -1 && i % 3 === 0) {
           const pastel = pastelColors[i % pastelColors.length];
           const sh = 5.5 + (i % 4) * 1.4;
-          const store = new THREE.Mesh(
-            new THREE.BoxGeometry(6.5, sh, 8.2),
-            new THREE.MeshStandardMaterial({ map: stuccoTex, color: pastel, roughness: 0.72 })
-          );
-          store.position.copy(p).addScaledVector(right, -15.5);
-          store.position.y = sh / 2;
-          store.lookAt(p.clone().addScaledVector(tan, 5));
+          const sPos = p.clone().addScaledVector(right, -15.5);
+          lookTarget.copy(p).addScaledVector(tan, 5);
 
-          const glassBand = new THREE.Mesh(
-            new THREE.BoxGeometry(6.62, 1.8, 6.2),
-            new THREE.MeshStandardMaterial({
-              color: 0x0f172a,
-              emissive: 0xffd7a8,
-              emissiveIntensity: 0.35,
-              roughness: 0.18,
-              metalness: 0.6,
-            })
-          );
-          glassBand.position.copy(store.position);
-          glassBand.position.y = 1.6;
-          glassBand.rotation.copy(store.rotation);
+          boxDummy.position.set(sPos.x, sh / 2, sPos.z);
+          boxDummy.lookAt(lookTarget.x, sh / 2, lookTarget.z);
+          boxDummy.scale.set(6.5, sh, 8.2);
+          boxDummy.updateMatrix();
+          stuccoItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: pastel });
 
-          const neonTrim = new THREE.Mesh(
-            new THREE.BoxGeometry(6.6, 0.24, 8.3),
-            new THREE.MeshBasicMaterial({ color: pastel })
-          );
-          neonTrim.position.copy(store.position);
-          neonTrim.position.y = sh - 0.2;
-          neonTrim.rotation.copy(store.rotation);
-          this.scene.add(store, glassBand, neonTrim);
+          boxDummy.position.set(sPos.x, 1.6, sPos.z);
+          boxDummy.scale.set(6.62, 1.8, 6.2);
+          boxDummy.updateMatrix();
+          glassItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(sPos.x, sh - 0.2, sPos.z);
+          boxDummy.scale.set(6.6, 0.24, 8.3);
+          boxDummy.updateMatrix();
+          neonItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: pastel });
         }
 
-        // Beach umbrellas & lifeguard towers placed strictly on dry sand (world X = 21..31, well west of ocean at X = 38)
+        // Beach umbrellas
         if (dir === 1 && i % 2 === 0) {
           const umbColor = pastelColors[i % pastelColors.length];
-          const umb = new THREE.Group();
-          const sandX = Math.max(p.x + 12, 20 + (i % 3) * 3.0);
-          umb.position.set(Math.min(33, sandX), 0.02, p.z);
-          const uPole = new THREE.Mesh(umbrellaPoleGeo, poleMat);
-          uPole.position.y = 1.15;
-          const uTop = new THREE.Mesh(
-            umbrellaTopGeo,
-            new THREE.MeshStandardMaterial({ color: umbColor, roughness: 0.7 })
-          );
-          uTop.position.y = 2.25;
-          umb.add(uPole, uTop);
-          this.scene.add(umb);
+          const sandX = Math.min(33, Math.max(p.x + 12, 20 + (i % 3) * 3.0));
+          boxDummy.rotation.set(0, 0, 0);
+          boxDummy.scale.set(1, 1, 1);
+
+          boxDummy.position.set(sandX, 1.17, p.z);
+          boxDummy.updateMatrix();
+          umbPoleItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(sandX, 2.27, p.z);
+          boxDummy.updateMatrix();
+          umbTopItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: umbColor });
         }
 
+        // Lifeguard towers
         if (dir === 1 && i % 12 === 0) {
-          const tower = new THREE.Group();
-          tower.position.set(Math.min(32, Math.max(p.x + 13, 25)), 0.02, p.z);
-          const tBase = new THREE.Mesh(
-            towerBaseGeo,
-            new THREE.MeshStandardMaterial({
-              map: stuccoTex,
-              color: pastelColors[(i + 1) % pastelColors.length],
-              roughness: 0.68,
-            })
-          );
-          tBase.position.y = 2.1;
-          const tRoof = new THREE.Mesh(
-            towerRoofGeo,
-            new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
-          );
-          tRoof.position.y = 3.7;
-          tRoof.rotation.y = Math.PI / 4;
-          const tPost = new THREE.Mesh(
-            new THREE.BoxGeometry(2.2, 1.2, 2.2),
-            new THREE.MeshStandardMaterial({ map: woodDeckTex, roughness: 0.85 })
-          );
-          tPost.position.y = 0.6;
-          tower.add(tPost, tBase, tRoof);
-          this.scene.add(tower);
+          const tx = Math.min(32, Math.max(p.x + 13, 25));
+          boxDummy.rotation.set(0, 0, 0);
+
+          boxDummy.position.set(tx, 0.62, p.z);
+          boxDummy.scale.set(2.2, 1.2, 2.2);
+          boxDummy.updateMatrix();
+          woodBoxItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(tx, 2.12, p.z);
+          boxDummy.scale.set(1, 1, 1);
+          boxDummy.updateMatrix();
+          towerBaseItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: pastelColors[(i + 1) % pastelColors.length] });
+
+          boxDummy.position.set(tx, 3.72, p.z);
+          boxDummy.rotation.set(0, Math.PI / 4, 0);
+          boxDummy.updateMatrix();
+          towerRoofItems.push({ chunk, matrix: boxDummy.matrix.clone() });
         }
 
-        // Painted seashore boardwalk cafes & pastel oceanfront Art-Deco resorts
+        // Seashore boardwalk cafes & pastel oceanfront resorts
         if (dir === 1 && i % 9 === 0) {
-          const resort = new THREE.Group();
           const beachX = Math.min(31.5, Math.max(p.x + 14.5, 25.5));
-          resort.position.set(beachX, 0.02, p.z);
           const resortColor = cityPaintColors[(i + 2) % cityPaintColors.length];
           const isHotel = i % 18 === 0;
           const rh = isHotel ? 8.5 + (i % 3) * 2.2 : 3.8;
           const rw = isHotel ? 6.8 : 5.2;
           const rd = isHotel ? 9.5 : 6.4;
+          boxDummy.rotation.set(0, 0, 0);
 
-          const deck = new THREE.Mesh(
-            new THREE.BoxGeometry(rw + 1.4, 0.35, rd + 1.4),
-            new THREE.MeshStandardMaterial({ map: woodDeckTex, roughness: 0.82 })
-          );
-          deck.position.y = 0.17;
+          boxDummy.position.set(beachX, 0.19, p.z);
+          boxDummy.scale.set(rw + 1.4, 0.35, rd + 1.4);
+          boxDummy.updateMatrix();
+          woodBoxItems.push({ chunk, matrix: boxDummy.matrix.clone() });
 
-          const body = new THREE.Mesh(
-            new THREE.BoxGeometry(rw, rh, rd),
-            new THREE.MeshStandardMaterial({ map: stuccoTex, color: resortColor, roughness: 0.72 })
-          );
-          body.position.y = 0.35 + rh / 2;
+          boxDummy.position.set(beachX, 0.37 + rh / 2, p.z);
+          boxDummy.scale.set(rw, rh, rd);
+          boxDummy.updateMatrix();
+          stuccoItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: resortColor });
 
-          const winBand = new THREE.Mesh(
-            new THREE.BoxGeometry(rw + 0.12, isHotel ? 3.2 : 1.4, rd * 0.74),
-            new THREE.MeshStandardMaterial({
-              color: 0x0b1324,
-              emissive: 0xffd7a8,
-              emissiveIntensity: 0.42,
-              roughness: 0.2,
-              metalness: 0.65,
-            })
-          );
-          winBand.position.y = isHotel ? rh * 0.56 : 2.1;
+          boxDummy.position.set(beachX, (isHotel ? rh * 0.56 : 2.1) + 0.02, p.z);
+          boxDummy.scale.set(rw + 0.12, isHotel ? 3.2 : 1.4, rd * 0.74);
+          boxDummy.updateMatrix();
+          glassItems.push({ chunk, matrix: boxDummy.matrix.clone() });
 
-          const roofTrim = new THREE.Mesh(
-            new THREE.BoxGeometry(rw + 0.4, 0.28, rd + 0.4),
-            new THREE.MeshBasicMaterial({ color: pastelColors[(i + 3) % pastelColors.length] })
-          );
-          roofTrim.position.y = 0.35 + rh;
-
-          resort.add(deck, body, winBand, roofTrim);
-          this.scene.add(resort);
+          boxDummy.position.set(beachX, 0.37 + rh, p.z);
+          boxDummy.scale.set(rw + 0.4, 0.28, rd + 0.4);
+          boxDummy.updateMatrix();
+          neonItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: pastelColors[(i + 3) % pastelColors.length] });
         }
       });
     }
+
+    this.addChunkedInstances(trunkGeo, trunkMat, trunkItems);
+    this.addChunkedInstances(frondGeo, leafMat, frondItems);
+    this.addChunkedInstances(postGeo, poleMat, postItems);
+    this.addChunkedInstances(armGeo, poleMat, armItems);
+    this.addChunkedInstances(bulbGeo, bulbMat, bulbItems);
+    this.addChunkedInstances(haloGeo, haloMat, haloItems);
+    this.addChunkedInstances(unitBoxGeo, brickMat, brickItems);
+    this.addChunkedInstances(unitBoxGeo, stuccoWhiteMat, stuccoItems);
+    this.addChunkedInstances(unitBoxGeo, bldgCyanMat, cyanItems);
+    this.addChunkedInstances(unitBoxGeo, bldgPinkMat, pinkItems);
+    this.addChunkedInstances(unitBoxGeo, poleMat, crownItems);
+    this.addChunkedInstances(unitBoxGeo, glassBandMat, glassItems);
+    this.addChunkedInstances(unitBoxGeo, whiteBasicMat, neonItems);
+    this.addChunkedInstances(umbrellaPoleGeo, poleMat, umbPoleItems);
+    this.addChunkedInstances(umbrellaTopGeo, umbrellaTopMat, umbTopItems);
+    this.addChunkedInstances(towerBaseGeo, stuccoWhiteMat, towerBaseItems);
+    this.addChunkedInstances(towerRoofGeo, towerRoofMat, towerRoofItems);
+    this.addChunkedInstances(unitBoxGeo, woodDeckMat, woodBoxItems);
   }
 
   private createCarMesh(
@@ -1604,7 +1729,12 @@ export class LeonidaWorld {
     return { root, wheels, frontPivots, taillights };
   }
 
-  private normalizeCarModel(raw: THREE.Object3D, targetLen = 4.55, flip180 = false): THREE.Group {
+  private normalizeCarModel(
+    raw: THREE.Object3D,
+    targetLen = 4.55,
+    flip180 = false,
+    simplify = false
+  ): THREE.Group {
     const wrapper = new THREE.Group();
     const model = raw.clone(true);
 
@@ -1626,22 +1756,41 @@ export class LeonidaWorld {
     const scale = targetLen / Math.max(0.01, size1.z);
     model.scale.setScalar(scale);
 
+    // Strip tiny interior/trim sub-meshes on simplified NPC & show cars
+    if (simplify) {
+      const tmpBox = new THREE.Box3();
+      const tmpSize = new THREE.Vector3();
+      model.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const m = child as THREE.Mesh;
+          m.castShadow = false;
+          tmpBox.setFromObject(m);
+          tmpBox.getSize(tmpSize);
+          if (tmpSize.length() < 0.28 && !m.name.includes('wheel')) {
+            m.visible = false;
+          }
+        }
+      });
+    }
+
     const box2 = new THREE.Box3().setFromObject(model);
     const center2 = new THREE.Vector3();
     box2.getCenter(center2);
     // Seat tires directly on the road surface (zero extra lift)
     model.position.set(-center2.x, -box2.min.y, -center2.z);
 
-    // Grounded contact shadow flush with the road
-    const shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.65, 4.95),
-      new THREE.MeshBasicMaterial({
+    if (!this.contactShadowGeo) {
+      this.contactShadowGeo = new THREE.PlaneGeometry(2.65, 4.95);
+    }
+    if (!this.contactShadowMat) {
+      this.contactShadowMat = new THREE.MeshBasicMaterial({
         map: this.createContactShadowTexture(),
         transparent: true,
         opacity: 0.92,
         depthWrite: false,
-      })
-    );
+      });
+    }
+    const shadow = new THREE.Mesh(this.contactShadowGeo, this.contactShadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.022;
 
@@ -1765,8 +1914,12 @@ export class LeonidaWorld {
     let porscheScene: THREE.Group | null = null;
     let ferrariScene: THREE.Group | null = null;
 
+    const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed, 0xff2e93, 0x00f0ff, 0xf59e0b, 0x3b82f6, 0xec4899, 0x22c55e];
+    const npcPaintPalette = npcColors.map(
+      (c) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.88, roughness: 0.16 })
+    );
+
     const applyNpcAndShowCars = () => {
-      const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed, 0xff2e93, 0x00f0ff, 0xf59e0b, 0x3b82f6, 0xec4899, 0x22c55e];
       this.npcCars.forEach((npc, idx) => {
         const mod = idx % 3;
         const isLambo = mod === 0 && lamboScene;
@@ -1774,13 +1927,9 @@ export class LeonidaWorld {
         const src = isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
         if (!src) return;
 
-        const norm = this.normalizeCarModel(src, 4.45, Boolean(isLambo || isP900));
+        const norm = this.normalizeCarModel(src, 4.45, Boolean(isLambo || isP900), true);
         if (!isLambo && !isP900) {
-          const npcPaint = new THREE.MeshStandardMaterial({
-            color: npcColors[idx % npcColors.length],
-            metalness: 0.88,
-            roughness: 0.16,
-          });
+          const npcPaint = npcPaintPalette[idx % npcPaintPalette.length];
           norm.traverse((child) => {
             if ((child as THREE.Mesh).isMesh) {
               const m = child as THREE.Mesh;
@@ -1800,12 +1949,7 @@ export class LeonidaWorld {
         const isP900 = idx === 2 && p900Scene;
         const src = isPorsche ? porscheScene : isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
         if (!src) return;
-        const norm = this.normalizeCarModel(src, 4.5, Boolean(isPorsche || isLambo || isP900));
-        norm.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            (child as THREE.Mesh).castShadow = true;
-          }
-        });
+        const norm = this.normalizeCarModel(src, 4.5, Boolean(isPorsche || isLambo || isP900), true);
         slot.clear();
         slot.add(norm);
       });
@@ -1875,6 +2019,24 @@ export class LeonidaWorld {
       const walkClip =
         gltf.animations.find((a) => a.name.toLowerCase().includes('walk')) || gltf.animations[0];
 
+      // Pre-create one shared material variant per outfit tint instead of cloning per pedestrian mesh
+      const tintedMatsByTint = new Map<number, Map<THREE.Material, THREE.Material>>();
+      outfitTints.forEach((tint) => {
+        const map = new Map<THREE.Material, THREE.Material>();
+        const tintCol = new THREE.Color(tint);
+        gltf.scene.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const origMat = (child as THREE.Mesh).material;
+            if (origMat && !Array.isArray(origMat) && !map.has(origMat)) {
+              const matClone = origMat.clone() as THREE.MeshStandardMaterial;
+              if (matClone.color) matClone.color.multiply(tintCol);
+              map.set(origMat, matClone);
+            }
+          }
+        });
+        tintedMatsByTint.set(tint, map);
+      });
+
       indices.forEach((pedIdx, k) => {
         const ped = this.pedestrians[pedIdx];
         const clone = SkeletonUtils.clone(gltf.scene);
@@ -1882,17 +2044,15 @@ export class LeonidaWorld {
         clone.scale.setScalar(baseScale * heightVar);
         clone.rotation.y = extraRotY;
 
-        // Give each NPC a distinct outfit tint
         const tint = outfitTints[(pedIdx + k) % outfitTints.length];
+        const matMap = tintedMatsByTint.get(tint)!;
         clone.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
             const m = child as THREE.Mesh;
+            m.castShadow = false;
             if (m.material && !Array.isArray(m.material)) {
-              const matClone = m.material.clone() as THREE.MeshStandardMaterial;
-              if (matClone.color) {
-                matClone.color.multiply(new THREE.Color(tint));
-              }
-              m.material = matClone;
+              const shared = matMap.get(m.material);
+              if (shared) m.material = shared;
             }
           }
         });
@@ -2019,6 +2179,16 @@ export class LeonidaWorld {
     this.steerInput = THREE.MathUtils.clamp(dir, -1, 1);
   }
 
+  public setPaused(paused: boolean) {
+    this.paused = paused;
+    if (!paused) {
+      this.clock.getDelta();
+      if (!this.rafId) {
+        this.animate();
+      }
+    }
+  }
+
   private onPointerDown = (e: PointerEvent) => {
     this.downX = e.clientX;
     this.downY = e.clientY;
@@ -2065,6 +2235,10 @@ export class LeonidaWorld {
   };
 
   private animate = () => {
+    if (this.paused) {
+      this.rafId = 0;
+      return;
+    }
     this.rafId = requestAnimationFrame(this.animate);
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.getElapsedTime();
@@ -2073,13 +2247,19 @@ export class LeonidaWorld {
     this.oceanMap.offset.y -= dt * 0.09;
     this.oceanBump.offset.y -= dt * 0.14;
 
-    // Update NPC Traffic Cars with latched avoidance + hard non-overlap clamp (never clip inside player car!)
+    // Update NPC Traffic Cars (zero allocations + hide/skip far-away cars)
     for (const npc of this.npcCars) {
       npc.t += npc.speed * dt;
       if (npc.t > 0.98) npc.t = 0.02;
       if (npc.t < 0.02) npc.t = 0.98;
 
       const tDist = Math.abs(npc.t - this.currentT);
+      if (tDist > 0.18) {
+        npc.group.visible = false;
+        continue;
+      }
+      npc.group.visible = true;
+
       const lDist = Math.abs(npc.laneOffset - this.laneOffset);
       if (npc.avoidLane === null) {
         if (tDist < 0.055 && lDist < 2.65) {
@@ -2090,7 +2270,7 @@ export class LeonidaWorld {
       }
 
       const targetNpcLane = npc.avoidLane !== null ? npc.avoidLane : npc.baseLane;
-      npc.laneOffset = THREE.MathUtils.lerp(npc.laneOffset, targetNpcLane, 0.12);
+      npc.laneOffset = THREE.MathUtils.damp(npc.laneOffset, targetNpcLane, 7.7, dt);
 
       // Hard separation safety so an NPC can never overlap the player's car body
       if (tDist < 0.025 && Math.abs(npc.laneOffset - this.laneOffset) < 2.3) {
@@ -2098,52 +2278,49 @@ export class LeonidaWorld {
         npc.laneOffset = THREE.MathUtils.clamp(this.laneOffset + pushSide * 2.4, -4.5, 4.5);
       }
 
-      const p = this.roadCurve.getPointAt(npc.t);
-      const tan = this.roadCurve.getTangentAt(npc.t).normalize();
-      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
-      const pos = p.clone().addScaledVector(right, npc.laneOffset);
-      npc.group.position.copy(pos);
+      this.roadCurve.getPointAt(npc.t, this._tmpP);
+      this.roadCurve.getTangentAt(npc.t, this._tmpTan).normalize();
+      this._tmpRight.crossVectors(this._tmpTan, this._up).normalize();
+      this._tmpPos.copy(this._tmpP).addScaledVector(this._tmpRight, npc.laneOffset);
+      npc.group.position.copy(this._tmpPos);
 
       const lookDir = npc.speed > 0 ? -1 : 1;
-      npc.group.lookAt(pos.clone().addScaledVector(tan, lookDir * 5));
+      this._tmpLook.copy(this._tmpPos).addScaledVector(this._tmpTan, lookDir * 5);
+      npc.group.lookAt(this._tmpLook);
     }
 
-    // Update Realistic Animated Human Pedestrians
+    // Update Realistic Animated Human Pedestrians (hide & pause far-away ones)
     for (const ped of this.pedestrians) {
       ped.baseT += ped.walkSpeed * dt;
       if (ped.baseT > 0.97) ped.baseT = 0.03;
       if (ped.baseT < 0.03) ped.baseT = 0.97;
 
-      const p = this.roadCurve.getPointAt(ped.baseT);
-      const tan = this.roadCurve.getTangentAt(ped.baseT).normalize();
-      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
-      const pos = p.clone().addScaledVector(right, ped.sideOffset);
-      pos.y = 0.16;
-      ped.group.position.copy(pos);
+      if (Math.abs(ped.baseT - this.currentT) > 0.16) {
+        ped.group.visible = false;
+        continue;
+      }
+      ped.group.visible = true;
+
+      this.roadCurve.getPointAt(ped.baseT, this._tmpP);
+      this.roadCurve.getTangentAt(ped.baseT, this._tmpTan).normalize();
+      this._tmpRight.crossVectors(this._tmpTan, this._up).normalize();
+      this._tmpPos.copy(this._tmpP).addScaledVector(this._tmpRight, ped.sideOffset);
+      this._tmpPos.y = 0.16;
+      ped.group.position.copy(this._tmpPos);
 
       const walkDir = ped.walkSpeed >= 0 ? 1 : -1;
-      ped.group.lookAt(pos.clone().addScaledVector(tan, walkDir * 3));
+      this._tmpLook.copy(this._tmpPos).addScaledVector(this._tmpTan, walkDir * 3);
+      ped.group.lookAt(this._tmpLook);
       ped.mixer?.update(dt);
-    }
-
-    this.luciaMixer?.update(dt);
-    if (this.luciaSpot) {
-      // Gentle pacing, breathing bob, & look-around so Lucia feels alive
-      this.luciaSpot.position.x = this.luciaBasePos.x + Math.sin(elapsed * 0.9) * 0.5;
-      this.luciaSpot.position.z = this.luciaBasePos.z + Math.cos(elapsed * 0.9) * 0.35;
-      this.luciaSpot.rotation.y = Math.sin(elapsed * 0.9) * 0.38 - 0.35;
-      if (this.luciaModel) {
-        this.luciaModel.position.y = Math.abs(Math.sin(elapsed * 3.2)) * 0.035;
-      }
     }
 
     // Player Car movement & smooth NPC Overtake Logic
     const prevT = this.currentT;
-    this.currentT = THREE.MathUtils.lerp(this.currentT, this.targetT, 0.14);
+    this.currentT = THREE.MathUtils.damp(this.currentT, this.targetT, 9.0, dt);
     const deltaT = this.currentT - prevT;
     const instVel = deltaT / Math.max(dt, 0.008);
-    const velLerp = Math.abs(instVel) < Math.abs(this.velocity) ? 0.38 : 0.24;
-    this.velocity = THREE.MathUtils.lerp(this.velocity, instVel, velLerp);
+    const velLambda = Math.abs(instVel) < Math.abs(this.velocity) ? 28.7 : 16.5;
+    this.velocity = THREE.MathUtils.damp(this.velocity, instVel, velLambda, dt);
 
     if (this.steerInput !== 0) {
       this.baseLaneOffset = THREE.MathUtils.clamp(
@@ -2153,10 +2330,28 @@ export class LeonidaWorld {
       );
     }
 
-    // Latched, jitter-free overtaking: only trigger when moving and hold target lane until fully clear
     const normProgress = this.toNormProgress(this.currentT);
     const isApproachingPlaza = normProgress >= 0.91;
     const isParkedAtEnd = normProgress >= 0.975;
+
+    // Hide distant finale plaza & Lucia when driving early road
+    if (this.plazaGroup) {
+      this.plazaGroup.visible = normProgress >= 0.72;
+    }
+    if (this.luciaSpot) {
+      const nearLucia = normProgress >= 0.75;
+      this.luciaSpot.visible = nearLucia;
+      if (nearLucia) {
+        this.luciaMixer?.update(dt);
+        this.luciaSpot.position.x = this.luciaBasePos.x + Math.sin(elapsed * 0.9) * 0.5;
+        this.luciaSpot.position.z = this.luciaBasePos.z + Math.cos(elapsed * 0.9) * 0.35;
+        this.luciaSpot.rotation.y = Math.sin(elapsed * 0.9) * 0.38 - 0.35;
+        if (this.luciaModel) {
+          this.luciaModel.position.y = Math.abs(Math.sin(elapsed * 3.2)) * 0.035;
+        }
+      }
+    }
+
     if (isApproachingPlaza) {
       this.overtakeTargetLane = null;
     } else if (Math.abs(this.velocity) > 0.004) {
@@ -2193,35 +2388,36 @@ export class LeonidaWorld {
       this.overtakeTargetLane !== null ? (this.overtakeTargetLane < 0 ? 0.035 : -0.035) : 0;
 
     const prevLane = this.laneOffset;
-    this.laneOffset = THREE.MathUtils.lerp(this.laneOffset, desiredLane, 0.065);
+    this.laneOffset = THREE.MathUtils.damp(this.laneOffset, desiredLane, 4.0, dt);
     const lateralSpeed = (this.laneOffset - prevLane) / Math.max(dt, 0.008);
 
-    const roadPos = this.roadCurve.getPointAt(this.currentT);
+    this.roadCurve.getPointAt(this.currentT, this._tmpP);
     const lookT = Math.min(0.999, this.currentT + 0.014);
-    const nextRoadPos = this.roadCurve.getPointAt(lookT);
-    const tangent = this.roadCurve.getTangentAt(this.currentT).normalize();
-    const right = new THREE.Vector3().crossVectors(tangent, new THREE.Vector3(0, 1, 0)).normalize();
+    this.roadCurve.getPointAt(lookT, this._tmpLook);
+    this.roadCurve.getTangentAt(this.currentT, this._tmpTan).normalize();
+    this._tmpRight.crossVectors(this._tmpTan, this._up).normalize();
 
-    const playerPos = roadPos.clone().addScaledVector(right, this.laneOffset);
-    const laneNextPos = nextRoadPos.clone().addScaledVector(right, this.laneOffset);
+    this._tmpPos.copy(this._tmpP).addScaledVector(this._tmpRight, this.laneOffset);
+    this._tmpNext.copy(this._tmpLook).addScaledVector(this._tmpRight, this.laneOffset);
 
     const mph = isParkedAtEnd ? 0 : Math.min(165, Math.round(Math.abs(this.velocity) * 2400));
     const dir: 'DRIVE' | 'REVERSE' | 'PARK' =
       isParkedAtEnd || mph < 2 ? 'PARK' : this.velocity >= 0 ? 'DRIVE' : 'REVERSE';
     this.callbacks.onSpeedChange(mph, dir);
 
-    this.carGroup.position.copy(playerPos);
-    this.carGroup.lookAt(laneNextPos);
+    this.carGroup.position.copy(this._tmpPos);
+    this.carGroup.lookAt(this._tmpNext);
     this.carBody.position.y = mph > 2 ? Math.sin(this.currentT * 900) * 0.014 : 0;
-    this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI, 0.08);
+    this.carBody.rotation.y = THREE.MathUtils.damp(this.carBody.rotation.y, Math.PI, 5.0, dt);
 
     // Keep tight sun shadow frustum centered on the player car
-    this.sunTarget.position.copy(playerPos);
-    this.sunLight.position.set(playerPos.x + 18, 28, playerPos.z - 22);
-    this.carBody.rotation.z = THREE.MathUtils.lerp(
+    this.sunTarget.position.copy(this._tmpPos);
+    this.sunLight.position.set(this._tmpPos.x + 18, 28, this._tmpPos.z - 22);
+    this.carBody.rotation.z = THREE.MathUtils.damp(
       this.carBody.rotation.z,
       overtakeRoll - this.steerInput * 0.045,
-      0.12
+      7.7,
+      dt
     );
 
     this.allWheels.forEach((w) => {
@@ -2246,11 +2442,11 @@ export class LeonidaWorld {
 
     const desiredFocusYaw =
       active?.side === 'left' ? -0.18 : active?.side === 'right' ? 0.18 : 0;
-    this.focusSideYaw = THREE.MathUtils.lerp(this.focusSideYaw, desiredFocusYaw, 0.06);
+    this.focusSideYaw = THREE.MathUtils.damp(this.focusSideYaw, desiredFocusYaw, 3.7, dt);
 
     const wheelSteer = THREE.MathUtils.clamp(-lateralSpeed * 0.05 - this.steerInput * 0.25, -0.35, 0.35);
     this.frontWheels.forEach((fw) => {
-      fw.rotation.y = THREE.MathUtils.lerp(fw.rotation.y, wheelSteer, 0.15);
+      fw.rotation.y = THREE.MathUtils.damp(fw.rotation.y, wheelSteer, 9.8, dt);
     });
 
     // Brighten brake lights when braking, reversing, or stopped!
@@ -2263,57 +2459,66 @@ export class LeonidaWorld {
 
     // Smoothly swing camera to show the FRONT of the vehicle when scrolling in reverse
     const targetRev = !isParkedAtEnd && this.velocity < -0.002 ? 1 : 0;
-    this.reverseCamBlend = THREE.MathUtils.lerp(this.reverseCamBlend, targetRev, 0.08);
-    const dirSign = 1 - 2 * this.reverseCamBlend; // +1 forward (behind car), -1 reverse (in front looking at front)
+    this.reverseCamBlend = THREE.MathUtils.damp(this.reverseCamBlend, targetRev, 5.0, dt);
+    const dirSign = 1 - 2 * this.reverseCamBlend;
 
     const isMobile = window.innerWidth < 768;
     const isPortrait = window.innerHeight > window.innerWidth;
-    let highwayCamPos: THREE.Vector3;
-    let highwayCamLook: THREE.Vector3;
 
     if (isParkedAtEnd) {
-      // Cinematic 360° GTA-style showcase orbit around the car in the center of the plaza
       this.finaleOrbitAngle += dt * 0.35;
       const orbitRadius = isPortrait ? 10.5 : isMobile ? 8.6 : 7.6;
-      highwayCamPos = new THREE.Vector3(
-        playerPos.x + Math.sin(this.finaleOrbitAngle) * orbitRadius,
+      this._tmpCamPos.set(
+        this._tmpPos.x + Math.sin(this.finaleOrbitAngle) * orbitRadius,
         isPortrait ? 3.3 : isMobile ? 2.85 : 2.6,
-        playerPos.z + Math.cos(this.finaleOrbitAngle) * orbitRadius
+        this._tmpPos.z + Math.cos(this.finaleOrbitAngle) * orbitRadius
       );
-      highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
+      this._tmpCamLook.set(this._tmpPos.x, 1.15, this._tmpPos.z);
     } else {
       this.finaleOrbitAngle = 0;
       const camBack = isPortrait ? 8.2 : isMobile ? 7.0 : 6.0;
       const camHeight = isPortrait ? 3.2 : isMobile ? 2.75 : 2.35;
       const lookAhead = isPortrait ? 13 : 10;
-      highwayCamPos = playerPos
-        .clone()
-        .addScaledVector(tangent, -camBack * dirSign)
-        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.2 : 5))
-        .add(new THREE.Vector3(0, camHeight, 0));
-      highwayCamLook = playerPos
-        .clone()
-        .addScaledVector(tangent, lookAhead * dirSign)
-        .addScaledVector(right, this.focusSideYaw * (isMobile ? 6 : 10))
-        .add(new THREE.Vector3(0, 1.25, 0));
+      this._tmpCamPos
+        .copy(this._tmpPos)
+        .addScaledVector(this._tmpTan, -camBack * dirSign)
+        .addScaledVector(this._tmpRight, -this.focusSideYaw * (isMobile ? 3.2 : 5));
+      this._tmpCamPos.y += camHeight;
+      this._tmpCamLook
+        .copy(this._tmpPos)
+        .addScaledVector(this._tmpTan, lookAhead * dirSign)
+        .addScaledVector(this._tmpRight, this.focusSideYaw * (isMobile ? 6 : 10));
+      this._tmpCamLook.y += 1.25;
     }
 
-    // Wide vertical FOV (72) on portrait phones so horizontal view stays immersive
     const targetFov = isPortrait ? 72 : 48;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.1);
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6.3, dt);
       this.camera.updateProjectionMatrix();
     }
 
-    // High-stiffness follow (0.42) so the car never pulls far away from the camera while scrolling
-    this.camera.position.lerp(highwayCamPos, isParkedAtEnd ? 0.12 : 0.42);
-    this.camera.lookAt(highwayCamLook);
+    const camLambda = isParkedAtEnd ? 7.7 : 32.7;
+    this.camera.position.lerp(this._tmpCamPos, 1 - Math.exp(-camLambda * dt));
+    this.camera.lookAt(this._tmpCamLook);
 
     const targetBlur = isParkedAtEnd || mph < 6 ? 0 : Math.min(1, mph / 150) * 0.055;
-    this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
+    this.motionBlurAmount = THREE.MathUtils.damp(this.motionBlurAmount, targetBlur, 11.9, dt);
     this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
     this.aoMotionPass.uniforms.tDepth.value = this.composer.readBuffer.depthTexture;
+
+    this.renderer.info.reset();
     this.composer.render();
+
+    if (this.debugEl) {
+      this.debugFrames++;
+      const now = performance.now();
+      if (now - this.debugLastTime >= 250) {
+        this.debugFps = Math.round((this.debugFrames * 1000) / (now - this.debugLastTime));
+        this.debugFrames = 0;
+        this.debugLastTime = now;
+        this.debugEl.textContent = `FPS: ${this.debugFps}\nCalls: ${this.renderer.info.render.calls}\nTris: ${this.renderer.info.render.triangles.toLocaleString()}`;
+      }
+    }
   };
 
   public destroy() {
