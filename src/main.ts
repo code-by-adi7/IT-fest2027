@@ -20,7 +20,7 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 if ('scrollRestoration' in history) {
   history.scrollRestoration = 'manual';
 }
-window.scrollTo(0, 0);
+window.scrollTo({ top: 0, behavior: 'instant' });
 
 app.innerHTML = `
   <div id="scroll-track"></div>
@@ -387,7 +387,7 @@ btnEnterLeonida.addEventListener('click', () => {
   radio.playEngineStart();
   // Call start() synchronously in click handler so mobile browsers allow autoplay!
   radio.start(850);
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: 'instant' });
   world.setScrollProgress(0);
   if (document.documentElement.requestFullscreen) {
     document.documentElement.requestFullscreen().catch(() => { });

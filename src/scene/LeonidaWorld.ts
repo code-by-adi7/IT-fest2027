@@ -2284,13 +2284,14 @@ export class LeonidaWorld {
       }
     }
 
-    // Player Car movement & smooth NPC Overtake Logic
+    // Smooth frame-rate-independent scroll-to-drive damping (silky across 60Hz/120Hz)
     const prevT = this.currentT;
-    this.currentT = THREE.MathUtils.lerp(this.currentT, this.targetT, 0.14);
+    const tAlpha = 1 - Math.exp(-8.5 * dt);
+    this.currentT = THREE.MathUtils.lerp(this.currentT, this.targetT, tAlpha);
     const deltaT = this.currentT - prevT;
     const instVel = deltaT / Math.max(dt, 0.008);
-    const velLerp = Math.abs(instVel) < Math.abs(this.velocity) ? 0.38 : 0.24;
-    this.velocity = THREE.MathUtils.lerp(this.velocity, instVel, velLerp);
+    const velRate = Math.abs(instVel) < Math.abs(this.velocity) ? 24 : 14;
+    this.velocity = THREE.MathUtils.lerp(this.velocity, instVel, 1 - Math.exp(-velRate * dt));
 
     if (this.steerInput !== 0) {
       this.baseLaneOffset = THREE.MathUtils.clamp(
@@ -2476,8 +2477,9 @@ export class LeonidaWorld {
     this.streetPoolLight.position.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
     this.hemiLight.intensity = 0.56 + Math.sin(normProgress * Math.PI) * 0.1;
 
-    // High-stiffness follow (0.42) so the car never pulls far away from the camera while scrolling
-    this.camera.position.lerp(highwayCamPos, isParkedAtEnd ? 0.12 : 0.42);
+    // Frame-rate-independent camera follow so driving & scrolling feel silky smooth
+    const camAlpha = 1 - Math.exp(-(isParkedAtEnd ? 6.5 : 16) * dt);
+    this.camera.position.lerp(highwayCamPos, camAlpha);
     this.camera.lookAt(highwayCamLook);
 
     const targetBlur = isParkedAtEnd || mph < 4 ? 0 : Math.min(1, mph / 150) * 0.075;
