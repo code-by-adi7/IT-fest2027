@@ -192,13 +192,13 @@ export class LeonidaWorld {
     this.renderer.setPixelRatio(initialPr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
-    this.renderer.shadowMap.enabled = !isLowEnd;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x3a1842, 0.0038);
+    this.scene.fog = new THREE.FogExp2(0x281036, 0.0042);
 
     this.camera = new THREE.PerspectiveCamera(
       window.innerHeight > window.innerWidth ? 72 : 48,
@@ -314,35 +314,34 @@ export class LeonidaWorld {
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
-    this.hemiLight = new THREE.HemisphereLight(0xffb894, 0x24163d, 1.2);
+    this.hemiLight = new THREE.HemisphereLight(0xff8b6b, 0x130824, 0.58);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffa46b, 2.6);
-    this.sunLight.position.set(22, 34, -40);
+    this.sunLight = new THREE.DirectionalLight(0xff7b47, 3.2);
+    this.sunLight.position.set(38, 11.5, -28);
     this.sunLight.target = this.sunTarget;
     this.scene.add(this.sunLight, this.sunTarget);
 
-    if (window.innerWidth >= 768) {
-      this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(512, 512);
-      this.sunLight.shadow.camera.near = 2;
-      this.sunLight.shadow.camera.far = 120;
-      const d = 28;
-      this.sunLight.shadow.camera.left = -d;
-      this.sunLight.shadow.camera.right = d;
-      this.sunLight.shadow.camera.top = d;
-      this.sunLight.shadow.camera.bottom = -d;
-      this.sunLight.shadow.bias = -0.0005;
-    }
+    const shadowRes = window.innerWidth >= 768 ? 768 : 512;
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 135;
+    const d = 34;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
 
-    const rearFill = new THREE.DirectionalLight(0x7dd3fc, 1.05);
-    rearFill.position.set(-20, 18, 35);
+    const rearFill = new THREE.DirectionalLight(0x4f68a8, 0.48);
+    rearFill.position.set(-20, 14, 35);
     this.scene.add(rearFill);
 
-    // Procedural dynamic lighting: car headlight beam, neon underglow, & moving streetlight pool
-    this.carHeadlight = new THREE.PointLight(0xfff1d6, 3.8, 28, 1.6);
-    this.carNeonLight = new THREE.PointLight(0x00f0ff, 2.2, 14, 1.8);
-    this.streetPoolLight = new THREE.PointLight(0xffb86c, 4.2, 24, 1.7);
+    // Procedural dynamic lighting: strong evening headlight beam, neon underglow, & warm streetlight pools
+    this.carHeadlight = new THREE.PointLight(0xfff1d6, 5.2, 34, 1.55);
+    this.carNeonLight = new THREE.PointLight(0x00f0ff, 2.8, 15, 1.75);
+    this.streetPoolLight = new THREE.PointLight(0xffae52, 6.2, 28, 1.6);
     this.scene.add(this.carHeadlight, this.carNeonLight, this.streetPoolLight);
   }
 
@@ -1175,6 +1174,7 @@ export class LeonidaWorld {
         const trunk = new THREE.Mesh(trunkGeo, trunkMat);
         trunk.position.y = 3.25;
         trunk.rotation.z = dir * -0.09;
+        trunk.castShadow = true;
         palm.add(trunk);
 
         for (let f = 0; f < 5; f++) {
@@ -1191,6 +1191,7 @@ export class LeonidaWorld {
           lamp.position.copy(p).addScaledVector(right, dir * 6.3);
           const post = new THREE.Mesh(postGeo, poleMat);
           post.position.y = 2.7;
+          post.castShadow = true;
           const arm = new THREE.Mesh(armGeo, poleMat);
           arm.position.set(-dir * 0.65, 5.35, 0);
           const bulb = new THREE.Mesh(bulbGeo, bulbMat);
@@ -1242,6 +1243,8 @@ export class LeonidaWorld {
             new THREE.BoxGeometry(6.5, sh, 8.2),
             new THREE.MeshStandardMaterial({ map: stuccoTex, color: pastel, roughness: 0.72 })
           );
+          store.castShadow = true;
+          store.receiveShadow = true;
           store.position.copy(p).addScaledVector(right, -15.5);
           store.position.y = sh / 2;
           store.lookAt(p.clone().addScaledVector(tan, 5));
@@ -2225,9 +2228,9 @@ export class LeonidaWorld {
     this.carBody.position.y = mph > 2 ? Math.sin(this.currentT * 900) * 0.014 : 0;
     this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI, 0.08);
 
-    // Keep tight sun shadow frustum centered on the player car
+    // Low golden-hour evening sun casts long dramatic shadows across the road & buildings
     this.sunTarget.position.copy(playerPos);
-    this.sunLight.position.set(playerPos.x + 18, 28, playerPos.z - 22);
+    this.sunLight.position.set(playerPos.x + 38, 11.5, playerPos.z - 28);
     this.carBody.rotation.z = THREE.MathUtils.lerp(
       this.carBody.rotation.z,
       overtakeRoll - this.steerInput * 0.045,
@@ -2326,7 +2329,7 @@ export class LeonidaWorld {
     const lampRight = new THREE.Vector3().crossVectors(lampTan, new THREE.Vector3(0, 1, 0)).normalize();
     const lampSide = this.laneOffset >= 0 ? 5.2 : -5.2;
     this.streetPoolLight.position.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
-    this.hemiLight.intensity = 1.15 + Math.sin(normProgress * Math.PI) * 0.18;
+    this.hemiLight.intensity = 0.56 + Math.sin(normProgress * Math.PI) * 0.1;
 
     // High-stiffness follow (0.42) so the car never pulls far away from the camera while scrolling
     this.camera.position.lerp(highwayCamPos, isParkedAtEnd ? 0.12 : 0.42);
