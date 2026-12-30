@@ -167,6 +167,7 @@ export class LeonidaWorld {
   private carHeadlight!: THREE.PointLight;
   private carNeonLight!: THREE.PointLight;
   private streetPoolLight!: THREE.PointLight;
+  private boardPoolLight!: THREE.PointLight;
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
@@ -223,13 +224,13 @@ export class LeonidaWorld {
     this.renderer.setPixelRatio(initialPr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 0.86;
     this.renderer.shadowMap.enabled = !isLowEnd;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x281036, 0.0042);
+    this.scene.fog = new THREE.FogExp2(0x160924, 0.0048);
 
     this.camera = new THREE.PerspectiveCamera(
       window.innerHeight > window.innerWidth ? 72 : 48,
@@ -329,8 +330,8 @@ export class LeonidaWorld {
           varying vec3 vP;
           void main(){
             float h = normalize(vP).y;
-            vec3 c = mix(vec3(1.0, 0.42, 0.35), vec3(0.24, 0.08, 0.36), smoothstep(-0.1, 0.35, h));
-            c = mix(c, vec3(0.04, 0.02, 0.1), smoothstep(0.35, 0.9, h));
+            vec3 c = mix(vec3(0.65, 0.24, 0.28), vec3(0.14, 0.05, 0.24), smoothstep(-0.1, 0.35, h));
+            c = mix(c, vec3(0.02, 0.01, 0.06), smoothstep(0.35, 0.9, h));
             gl_FragColor = vec4(c, 1.0);
           }
         `,
@@ -346,10 +347,10 @@ export class LeonidaWorld {
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
-    this.hemiLight = new THREE.HemisphereLight(0xff8b6b, 0x130824, 0.58);
+    this.hemiLight = new THREE.HemisphereLight(0x8c527a, 0x090412, 0.34);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xff7b47, 3.2);
+    this.sunLight = new THREE.DirectionalLight(0xff6840, 1.45);
     this.sunLight.position.set(38, 11.5, -28);
     this.sunLight.target = this.sunTarget;
     this.scene.add(this.sunLight, this.sunTarget);
@@ -367,15 +368,16 @@ export class LeonidaWorld {
       this.sunLight.shadow.bias = -0.0005;
     }
 
-    const rearFill = new THREE.DirectionalLight(0x4f68a8, 0.48);
+    const rearFill = new THREE.DirectionalLight(0x324678, 0.28);
     rearFill.position.set(-20, 14, 35);
     this.scene.add(rearFill);
 
-    // Procedural dynamic lighting: real light pools glinting off wet asphalt from headlights, neon, & streetlamps
-    this.carHeadlight = new THREE.PointLight(0xfff1d6, 8.5, 38, 1.5);
-    this.carNeonLight = new THREE.PointLight(0x00f0ff, 3.4, 16, 1.7);
-    this.streetPoolLight = new THREE.PointLight(0xffae52, 8.2, 34, 1.5);
-    this.scene.add(this.carHeadlight, this.carNeonLight, this.streetPoolLight);
+    // Procedural dynamic lighting: bright headlight, streetlamp, neon, & billboard reflections on dark wet asphalt
+    this.carHeadlight = new THREE.PointLight(0xfff1d6, 11.0, 42, 1.45);
+    this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
+    this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
+    this.boardPoolLight = new THREE.PointLight(0x00f0ff, 9.0, 26, 1.55);
+    this.scene.add(this.carHeadlight, this.carNeonLight, this.streetPoolLight, this.boardPoolLight);
   }
 
   private configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
@@ -821,10 +823,10 @@ export class LeonidaWorld {
         map: plazaAsphalt,
         normalMap: plazaAsphaltNm,
         normalScale: new THREE.Vector2(3.6, 3.6),
-        color: 0x585866,
-        roughness: 0.16,
-        metalness: 0.08,
-        envMapIntensity: 1.85,
+        color: 0x282832,
+        roughness: 0.14,
+        metalness: 0.1,
+        envMapIntensity: 0.95,
       })
     );
     plazaPad.receiveShadow = true;
@@ -1114,10 +1116,10 @@ export class LeonidaWorld {
         map: asphaltDiff,
         normalMap: asphaltNm,
         normalScale: new THREE.Vector2(3.6, 3.6),
-        color: 0x565664,
-        roughness: 0.16,
-        metalness: 0.08,
-        envMapIntensity: 1.85,
+        color: 0x262630,
+        roughness: 0.14,
+        metalness: 0.1,
+        envMapIntensity: 0.95,
       })
     );
     roadMesh.receiveShadow = true;
@@ -1199,9 +1201,10 @@ export class LeonidaWorld {
         map: swPBR.map,
         bumpMap: swPBR.bumpMap,
         bumpScale: 0.22,
+        color: 0x9a92a8,
         roughness: 0.34,
         metalness: 0.06,
-        envMapIntensity: 1.15,
+        envMapIntensity: 0.65,
       })
     );
     swMesh.receiveShadow = true;
@@ -2853,7 +2856,19 @@ export class LeonidaWorld {
     const lampRight = new THREE.Vector3().crossVectors(lampTan, new THREE.Vector3(0, 1, 0)).normalize();
     const lampSide = this.laneOffset >= 0 ? 5.2 : -5.2;
     this.streetPoolLight.position.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
-    this.hemiLight.intensity = 0.56 + Math.sin(normProgress * Math.PI) * 0.1;
+
+    // Nearest event board casts neon cyan/pink light onto the wet road & car
+    if (nearest && nearest.id !== 'hero' && nearest.id !== 'register') {
+      const bRoadT = this.toRoadT(nearest.t);
+      const bp = this.roadCurve.getPointAt(bRoadT);
+      const bTan = this.roadCurve.getTangentAt(bRoadT).normalize();
+      const bRight = new THREE.Vector3().crossVectors(bTan, new THREE.Vector3(0, 1, 0)).normalize();
+      const bSide = nearest.side === 'left' ? -1 : 1;
+      this.boardPoolLight.position.copy(bp).addScaledVector(bRight, bSide * 7.2).setY(4.5);
+      const bEv = EVENTS.find((e) => e.id === nearest.id);
+      this.boardPoolLight.color.setHex(bEv ? bEv.accentHex : nearest.side === 'left' ? 0x00f0ff : 0xff2e93);
+    }
+    this.hemiLight.intensity = 0.32 + Math.sin(normProgress * Math.PI) * 0.08;
 
     // Frame-rate-independent Steadicam camera follow, gimbal look smoothing & cornering roll
     const camLerp = 1 - Math.exp(-(isParkedAtEnd ? 5.0 : 14) * dt);
