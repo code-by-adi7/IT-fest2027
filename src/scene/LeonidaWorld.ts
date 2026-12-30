@@ -819,11 +819,12 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: plazaAsphalt,
         normalMap: plazaAsphaltNm,
-        normalScale: new THREE.Vector2(6.0, 6.0),
-        color: 0x7c7c88,
-        roughness: 0.96,
-        metalness: 0.0,
-        envMapIntensity: 0.35,
+        normalScale: new THREE.Vector2(4.8, 4.8),
+        roughnessMap: this.createWetRoadRoughnessMap(2, 2),
+        color: 0x626270,
+        roughness: 1.0,
+        metalness: 0.14,
+        envMapIntensity: 1.65,
       })
     );
     plazaPad.receiveShadow = true;
@@ -1112,11 +1113,12 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(6.0, 6.0),
-        color: 0x7c7c88,
-        roughness: 0.96,
-        metalness: 0.0,
-        envMapIntensity: 0.35,
+        normalScale: new THREE.Vector2(4.8, 4.8),
+        roughnessMap: this.createWetRoadRoughnessMap(1.0, 1.8),
+        color: 0x60606e,
+        roughness: 1.0,
+        metalness: 0.14,
+        envMapIntensity: 1.65,
       })
     );
     roadMesh.receiveShadow = true;
@@ -1198,13 +1200,51 @@ export class LeonidaWorld {
         map: swPBR.map,
         bumpMap: swPBR.bumpMap,
         bumpScale: 0.22,
-        roughness: 0.94,
-        metalness: 0.0,
-        envMapIntensity: 0.35,
+        roughness: 0.72,
+        metalness: 0.06,
+        envMapIntensity: 0.75,
       })
     );
     swMesh.receiveShadow = true;
     this.scene.add(swMesh);
+  }
+
+  private createWetRoadRoughnessMap(rx: number, ry: number): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const ctx = c.getContext('2d')!;
+
+    // Dry coarse asphalt base (rough ~0.92)
+    ctx.fillStyle = '#ebebe8';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Organic post-rain puddles & damp tire-track reflections (smooth ~0.08)
+    for (let i = 0; i < 22; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      const r = 38 + Math.random() * 88;
+      const grad = ctx.createRadialGradient(x, y, r * 0.12, x, y, r);
+      grad.addColorStop(0.0, 'rgba(18, 18, 18, 0.95)');
+      grad.addColorStop(0.55, 'rgba(42, 42, 42, 0.75)');
+      grad.addColorStop(1.0, 'rgba(235, 235, 235, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * 0.75, r * 1.25, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle damp tire-track gloss along lanes
+    [135, 190, 322, 377].forEach((tx) => {
+      const tg = ctx.createLinearGradient(tx - 18, 0, tx + 18, 0);
+      tg.addColorStop(0, 'rgba(235,235,235,0)');
+      tg.addColorStop(0.5, 'rgba(85,85,85,0.45)');
+      tg.addColorStop(1, 'rgba(235,235,235,0)');
+      ctx.fillStyle = tg;
+      ctx.fillRect(tx - 18, 0, 36, 512);
+    });
+
+    return this.configureTex(new THREE.CanvasTexture(c), rx, ry);
   }
 
   private createBuildingPBR(accentHex: string): {
@@ -2149,8 +2189,9 @@ export class LeonidaWorld {
 
           const playerPaint = new THREE.MeshStandardMaterial({
             color: 0x162d59,
-            metalness: 0.9,
-            roughness: 0.14,
+            metalness: 0.92,
+            roughness: 0.1,
+            envMapIntensity: 1.6,
           });
 
           const realWheels: THREE.Mesh[] = [];
