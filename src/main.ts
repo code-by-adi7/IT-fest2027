@@ -379,7 +379,7 @@ setTimeout(() => {
     clearInterval(loadTimer);
     finishLoading();
   }
-}, 15000);
+}, 25000);
 
 btnEnterLeonida.addEventListener('click', () => {
   clearInterval(tipTimer);

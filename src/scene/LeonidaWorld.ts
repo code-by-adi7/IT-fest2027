@@ -2389,14 +2389,33 @@ export class LeonidaWorld {
       });
     };
 
-    // Defer Mixamo human models (5.2 MB) until Ferrari & song have loaded
+    // Defer Mixamo human models (5.2 MB) until Ferrari & song have loaded, with retry on slow networks
     this.loadPedestrianGlbsFn = () => {
-      loader.load('/models/human.glb', (gltf) => {
-        attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
-        loader.load('/models/michelle.glb', (gltf2) => {
-          attachPedestrianModel(gltf2, [1, 3, 5, 7, 9, 11, 13], 0);
-        });
-      });
+      const loadHuman = (retries: number) => {
+        loader.load(
+          '/models/human.glb',
+          (gltf) => {
+            attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
+            loadMichelle(2);
+          },
+          undefined,
+          () => {
+            if (retries > 0) setTimeout(() => loadHuman(retries - 1), 1000);
+            else loadMichelle(2);
+          }
+        );
+      };
+      const loadMichelle = (retries: number) => {
+        loader.load(
+          '/models/michelle.glb',
+          (gltf2) => attachPedestrianModel(gltf2, [1, 3, 5, 7, 9, 11, 13], 0),
+          undefined,
+          () => {
+            if (retries > 0) setTimeout(() => loadMichelle(retries - 1), 1000);
+          }
+        );
+      };
+      loadHuman(2);
     };
   }
 
