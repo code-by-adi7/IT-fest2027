@@ -165,6 +165,7 @@ export class LeonidaWorld {
   private sunTarget = new THREE.Object3D();
   private hemiLight!: THREE.HemisphereLight;
   private carHeadlight!: THREE.PointLight;
+  private carBrakeLight!: THREE.PointLight;
   private carNeonLight!: THREE.PointLight;
   private streetPoolLight!: THREE.PointLight;
   private boardPoolLight!: THREE.PointLight;
@@ -373,12 +374,13 @@ export class LeonidaWorld {
     rearFill.position.set(-20, 14, 35);
     this.scene.add(rearFill);
 
-    // Procedural dynamic lighting: bright headlight, streetlamp, neon, & billboard reflections on dark wet asphalt
-    this.carHeadlight = new THREE.PointLight(0xfff1d6, 11.0, 42, 1.45);
+    // Procedural dynamic lighting: white headlight, crimson brake light, streetlamp, neon, & billboard reflections on dark wet asphalt
+    this.carHeadlight = new THREE.PointLight(0xfff6e0, 12.5, 44, 1.4);
+    this.carBrakeLight = new THREE.PointLight(0xff1e3c, 8.5, 18, 1.55);
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
     this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
     this.boardPoolLight = new THREE.PointLight(0x00f0ff, 9.0, 26, 1.55);
-    this.scene.add(this.carHeadlight, this.carNeonLight, this.streetPoolLight, this.boardPoolLight);
+    this.scene.add(this.carHeadlight, this.carBrakeLight, this.carNeonLight, this.streetPoolLight, this.boardPoolLight);
   }
 
   private configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
@@ -2103,6 +2105,21 @@ export class LeonidaWorld {
         return;
       }
 
+      const isFrontLight =
+        full.includes('headlight') ||
+        full.includes('head_light') ||
+        full.includes('front_light') ||
+        full.includes('far') ||
+        full.includes('light_glass');
+      if (isFrontLight) {
+        m.material = new THREE.MeshBasicMaterial({
+          color: 0xfff6dc,
+          toneMapped: false,
+        });
+        m.castShadow = false;
+        return;
+      }
+
       if (
         full.includes('glass') ||
         full.includes('windshield') ||
@@ -2930,8 +2947,10 @@ export class LeonidaWorld {
       this.camera.updateProjectionMatrix();
     }
 
-    // Procedural dynamic lighting updates (real light pool ahead on road, neon aura, passing streetlamp pool)
-    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 7.5).setY(0.95);
+    // Procedural dynamic lighting updates (white headlight & red brake reflections on wet road, neon aura, streetlamp)
+    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 7.2).setY(0.95);
+    this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
+    this.carBrakeLight.intensity = isBraking ? 10.5 : 3.8;
     this.carNeonLight.position.copy(playerPos).setY(0.55);
     this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
 
