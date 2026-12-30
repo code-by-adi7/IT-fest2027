@@ -1281,6 +1281,67 @@ export class LeonidaWorld {
     return tex;
   }
 
+  private createMetalPolePBR(): {
+    map: THREE.CanvasTexture;
+    bumpMap: THREE.CanvasTexture;
+    roughnessMap: THREE.CanvasTexture;
+  } {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+
+    const b = document.createElement('canvas');
+    b.width = 128;
+    b.height = 256;
+    const bctx = b.getContext('2d')!;
+
+    const r = document.createElement('canvas');
+    r.width = 128;
+    r.height = 256;
+    const rctx = r.getContext('2d')!;
+
+    ctx.fillStyle = '#313344';
+    ctx.fillRect(0, 0, 128, 256);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 128, 256);
+    rctx.fillStyle = '#707070';
+    rctx.fillRect(0, 0, 128, 256);
+
+    // Vertical cast-iron fluting & brushed steel grain
+    for (let x = 0; x < 128; x += 8) {
+      ctx.fillStyle = x % 16 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(10,12,20,0.18)';
+      ctx.fillRect(x, 0, 4, 256);
+      bctx.fillStyle = x % 16 === 0 ? '#b8b8b8' : '#4a4a4a';
+      bctx.fillRect(x, 0, 4, 256);
+    }
+
+    // Horizontal collar bands & weathered patina
+    for (let y = 24; y < 256; y += 64) {
+      ctx.fillStyle = '#202230';
+      ctx.fillRect(0, y, 128, 6);
+      bctx.fillStyle = '#e0e0e0';
+      bctx.fillRect(0, y, 128, 6);
+      rctx.fillStyle = '#a8a8a8';
+      rctx.fillRect(0, y, 128, 6);
+    }
+
+    for (let i = 0; i < 1800; i++) {
+      const px = Math.random() * 128;
+      const py = Math.random() * 256;
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(180,190,210,0.08)' : 'rgba(15,15,25,0.14)';
+      ctx.fillRect(px, py, 1, 6);
+    }
+
+    const map = this.configureTex(new THREE.CanvasTexture(c), 1, 3);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return {
+      map,
+      bumpMap: this.configureTex(new THREE.CanvasTexture(b), 1, 3),
+      roughnessMap: this.configureTex(new THREE.CanvasTexture(r), 1, 3),
+    };
+  }
+
   private buildPalmsAndCity() {
     const barkPBR = this.createPalmBarkPBR();
     const trunkMat = new THREE.MeshStandardMaterial({
@@ -1298,7 +1359,15 @@ export class LeonidaWorld {
       roughness: 0.78,
       metalness: 0.02,
     });
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x30303e, metalness: 0.85, roughness: 0.25 });
+    const polePBR = this.createMetalPolePBR();
+    const poleMat = new THREE.MeshStandardMaterial({
+      map: polePBR.map,
+      bumpMap: polePBR.bumpMap,
+      bumpScale: 0.12,
+      roughnessMap: polePBR.roughnessMap,
+      metalness: 0.78,
+      roughness: 0.48,
+    });
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe0b2 });
 
     const texLoader = new THREE.TextureLoader();
@@ -1323,7 +1392,9 @@ export class LeonidaWorld {
       fPos.setZ(k, frac * frac * 1.15);
     }
     frondGeo.computeVertexNormals();
-    const postGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 5);
+    const postGeo = new THREE.CylinderGeometry(0.075, 0.11, 5.4, 8);
+    const lampBaseGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.55, 8);
+    const lampHoodGeo = new THREE.BoxGeometry(0.56, 0.12, 0.32);
     const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
 
@@ -1385,14 +1456,18 @@ export class LeonidaWorld {
           lamp.position.copy(p).addScaledVector(right, dir * 6.3);
           const post = new THREE.Mesh(postGeo, poleMat);
           post.position.y = 2.7;
+          const base = new THREE.Mesh(lampBaseGeo, poleMat);
+          base.position.y = 0.28;
           const arm = new THREE.Mesh(armGeo, poleMat);
           arm.position.set(-dir * 0.65, 5.35, 0);
+          const hood = new THREE.Mesh(lampHoodGeo, poleMat);
+          hood.position.set(-dir * 1.2, 5.36, 0);
           const bulb = new THREE.Mesh(bulbGeo, bulbMat);
           bulb.position.set(-dir * 1.2, 5.28, 0);
           const halo = new THREE.Sprite(haloMat);
           halo.position.set(-dir * 1.2, 5.15, 0);
           halo.scale.set(3.2, 3.2, 1);
-          lamp.add(post, arm, bulb, halo);
+          lamp.add(post, base, arm, hood, bulb, halo);
           this.scene.add(lamp);
         }
 
@@ -2360,14 +2435,14 @@ export class LeonidaWorld {
       group.position.y = 0.16; // Sit flush on sidewalk surface
       group.lookAt(p.clone().addScaledVector(tan, -18).setY(0.16));
 
-      const pillarGeo = new THREE.BoxGeometry(0.32, 6.4, 0.32);
+      const pillarGeo = new THREE.BoxGeometry(0.32, 5.0, 0.32);
       const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e1433, metalness: 0.7, roughness: 0.35 });
-      const stripGeo = new THREE.BoxGeometry(0.1, 6.0, 0.38);
+      const stripGeo = new THREE.BoxGeometry(0.1, 4.6, 0.36);
       const stripMat = new THREE.MeshBasicMaterial({ color: accentHex, toneMapped: false });
       const pL = new THREE.Mesh(pillarGeo, pillarMat);
-      pL.position.set(-2.2, 3.2, 0);
+      pL.position.set(-2.2, 2.5, -0.34);
       const sL = new THREE.Mesh(stripGeo, stripMat);
-      sL.position.set(-2.2, 3.2, 0);
+      sL.position.set(-2.2, 2.5, -0.34);
       const pR = pL.clone();
       pR.position.x = 2.2;
       const sR = sL.clone();
@@ -2375,7 +2450,7 @@ export class LeonidaWorld {
       group.add(pL, pR, sL, sR);
 
       const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(6.8, 3.5, 0.18),
+        new THREE.BoxGeometry(6.8, 3.5, 0.16),
         new THREE.MeshBasicMaterial({ color: accentHex, toneMapped: false })
       );
       frame.position.set(0, 4.9, -0.1);
@@ -2386,7 +2461,7 @@ export class LeonidaWorld {
         new THREE.PlaneGeometry(6.5, 3.25),
         new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false })
       );
-      board.position.set(0, 4.9, 0.02);
+      board.position.set(0, 4.9, 0.06);
       board.userData = { stopId: stop.id };
       group.add(board);
 
