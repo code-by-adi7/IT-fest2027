@@ -203,8 +203,7 @@ export class LeonidaWorld {
     this.callbacks = callbacks;
 
     const isLowEnd = window.innerWidth < 768;
-    const maxCap = isLowEnd ? 1.5 : 1.75;
-    this.currentPr = Math.min(window.devicePixelRatio, maxCap);
+    this.currentPr = this.maxPixelRatio();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
@@ -217,7 +216,7 @@ export class LeonidaWorld {
     this.renderer.shadowMap.enabled = !isLowEnd;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;
-    this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    this.maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1') {
       const dbg = document.createElement('div');
@@ -249,7 +248,7 @@ export class LeonidaWorld {
     const depthTex2 = new THREE.DepthTexture(rtW, rtH);
     depthTex2.type = THREE.UnsignedShortType;
     const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
-      type: THREE.UnsignedByteType,
+      type: THREE.HalfFloatType,
       depthBuffer: true,
       depthTexture: depthTex1,
     });
@@ -389,7 +388,7 @@ export class LeonidaWorld {
       hdrTex.dispose();
     });
 
-    const hemi = new THREE.HemisphereLight(0xffb894, 0x24163d, 0.85);
+    const hemi = new THREE.HemisphereLight(0xe8d2c8, 0x343040, 0.85);
     this.scene.add(hemi);
 
     this.sunLight = new THREE.DirectionalLight(0xffa46b, 2.0);
@@ -399,7 +398,7 @@ export class LeonidaWorld {
 
     if (window.innerWidth >= 768) {
       this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(512, 512);
+      this.sunLight.shadow.mapSize.set(1024, 1024);
       this.sunLight.shadow.camera.near = 2;
       this.sunLight.shadow.camera.far = 120;
       const d = 28;
@@ -410,7 +409,7 @@ export class LeonidaWorld {
       this.sunLight.shadow.bias = -0.0005;
     }
 
-    const rearFill = new THREE.DirectionalLight(0x7dd3fc, 1.05);
+    const rearFill = new THREE.DirectionalLight(0xb4c6dc, 0.7);
     rearFill.position.set(-20, 18, 35);
     this.scene.add(rearFill);
   }
@@ -839,6 +838,7 @@ export class LeonidaWorld {
         luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
         this.luciaModel = luciaModel;
         luciaSpot.add(luciaModel);
+        this.scheduleWarmUp();
 
         const idleClip =
           gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
@@ -1367,7 +1367,7 @@ export class LeonidaWorld {
     woodDeckTex.colorSpace = THREE.SRGBColorSpace;
     const bldgCyan = this.createBuildingPBR('#00f0ff');
     const bldgPink = this.createBuildingPBR('#ff2e93');
-    const cityPaintColors = [0xffb5d8, 0x99e6ff, 0xfde68a, 0xd8b4fe, 0xffd29d, 0x86efac];
+    const cityPaintColors = [0xd9b8bf, 0xaebfc6, 0xd8cba6, 0xbdb3c6, 0xd6bda0, 0xb3c2b1];
 
     // Shared materials (created once, zero allocation inside loops)
     const brickMat = new THREE.MeshStandardMaterial({ map: brickTex, color: 0xb09696, roughness: 0.85 });
@@ -1395,7 +1395,7 @@ export class LeonidaWorld {
     const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
     const cornerCylGeo = new THREE.CylinderGeometry(0.45, 0.45, 1, 8);
 
-    const pastelColors = [0xff85c0, 0x7dd3fc, 0xfde68a, 0xc4b5fd, 0xfdba74];
+    const pastelColors = [0xc98f9f, 0x8fb0bd, 0xd5c493, 0xa99fbd, 0xcf9f7c];
     const umbrellaPoleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 6);
     const umbrellaTopGeo = new THREE.ConeGeometry(1.6, 0.65, 8);
     const towerBaseGeo = new THREE.BoxGeometry(2.6, 2.2, 2.6);
@@ -1973,20 +1973,10 @@ export class LeonidaWorld {
     const scale = targetLen / Math.max(0.01, size1.z);
     model.scale.setScalar(scale);
 
-    // Strip tiny interior/trim sub-meshes on simplified NPC & show cars
+    // NPC & show cars keep every part; only skip their shadow casting
     if (simplify) {
-      const tmpBox = new THREE.Box3();
-      const tmpSize = new THREE.Vector3();
       model.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const m = child as THREE.Mesh;
-          m.castShadow = false;
-          tmpBox.setFromObject(m);
-          tmpBox.getSize(tmpSize);
-          if (tmpSize.length() < 0.28 && !m.name.includes('wheel')) {
-            m.visible = false;
-          }
-        }
+        if ((child as THREE.Mesh).isMesh) child.castShadow = false;
       });
     }
 
@@ -2206,6 +2196,7 @@ export class LeonidaWorld {
         slot.clear();
         slot.add(norm);
       });
+      this.scheduleWarmUp();
     };
 
     // Secondary car GLBs are staggered inside loadSecondaryCars() after Ferrari loads
@@ -2328,6 +2319,7 @@ export class LeonidaWorld {
         attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
         loader.load('/models/michelle.glb', (gltf2) => {
           attachPedestrianModel(gltf2, [1, 3, 5, 7, 9, 11, 13], 0);
+          this.scheduleWarmUp();
         });
       });
     };
@@ -2472,11 +2464,46 @@ export class LeonidaWorld {
     const w = window.innerWidth;
     const h = window.innerHeight;
     if (w <= 768) {
-      // Shift frustum window down so the whole car sits cleanly above the ~110px bottom card
-      this.camera.setViewOffset(w, h, 0, Math.round(h * 0.1), w, h);
+      // Shift frustum window down so the whole car sits cleanly above the bottom card
+      this.camera.setViewOffset(w, h, 0, Math.round(h * 0.16), w, h);
     } else {
       this.camera.clearViewOffset();
     }
+  }
+
+  // Sharpest allowed ratio: native up to 2x, capped at about 4 million pixels
+  private maxPixelRatio(): number {
+    const area = Math.max(1, window.innerWidth * window.innerHeight);
+    return Math.min(window.devicePixelRatio, 2, Math.max(1, Math.sqrt(4_000_000 / area)));
+  }
+
+  private warmTimer = 0;
+
+  private scheduleWarmUp() {
+    window.clearTimeout(this.warmTimer);
+    this.warmTimer = window.setTimeout(() => this.warmUp(), 120);
+  }
+
+  // Draw everything once off screen, hidden areas included, so shaders, textures and
+  // geometry are already on the GPU before the player first reaches them
+  private warmUp() {
+    const hidden: THREE.Object3D[] = [];
+    const culled: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+      if (o.frustumCulled) {
+        culled.push(o);
+        o.frustumCulled = false;
+      }
+    });
+    this.renderer.setRenderTarget(this.composer.readBuffer);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    hidden.forEach((o) => (o.visible = false));
+    culled.forEach((o) => (o.frustumCulled = true));
   }
 
   private applyRendererSize(pr: number) {
@@ -2493,8 +2520,7 @@ export class LeonidaWorld {
 
   private onResize = () => {
     const isLowEnd = window.innerWidth < 768;
-    const maxCap = isLowEnd ? 1.5 : 1.75;
-    const pr = Math.min(window.devicePixelRatio, maxCap, this.currentPr || maxCap);
+    const pr = this.maxPixelRatio();
 
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.applyPhoneCameraOffset();
@@ -2776,7 +2802,7 @@ export class LeonidaWorld {
     this.camera.position.lerp(this._tmpCamPos, 1 - Math.exp(-camLambda * dt));
     this.camera.lookAt(this._tmpCamLook);
 
-    const targetBlur = isParkedAtEnd || mph < 6 ? 0 : Math.min(1, mph / 150) * 0.055;
+    const targetBlur = 0; // radial blur made the picture look soft
     this.motionBlurAmount = THREE.MathUtils.damp(this.motionBlurAmount, targetBlur, 11.9, dt);
     this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
     this.aoMotionPass.uniforms.tDepth.value = this.composer.readBuffer.depthTexture;
@@ -2788,9 +2814,17 @@ export class LeonidaWorld {
     const frameMs = dt * 1000;
     this.avgFrameMs = THREE.MathUtils.lerp(this.avgFrameMs, frameMs, 0.06);
     const nowPerf = performance.now();
-    if (this.avgFrameMs > 20 && this.currentPr > 0.75 && nowPerf - this.lastAdaptTime > 1500) {
-      this.lastAdaptTime = nowPerf;
-      this.applyRendererSize(Math.max(0.75, Number((this.currentPr - 0.2).toFixed(2))));
+    // Skip the loading period, then move resolution down or back up as speed allows
+    if (elapsed > 10 && nowPerf - this.lastAdaptTime > 2000) {
+      const maxPr = this.maxPixelRatio();
+      const minPr = Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.25 : 1);
+      let next = this.currentPr;
+      if (this.avgFrameMs > 28) next = Math.max(minPr, this.currentPr - 0.2);
+      else if (this.avgFrameMs < 18) next = Math.min(maxPr, this.currentPr + 0.2);
+      if (Math.abs(next - this.currentPr) > 0.01) {
+        this.lastAdaptTime = nowPerf;
+        this.applyRendererSize(next);
+      }
     }
 
     if (this.debugEl) {
@@ -2806,6 +2840,7 @@ export class LeonidaWorld {
 
   public destroy() {
     cancelAnimationFrame(this.rafId);
+    window.clearTimeout(this.warmTimer);
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('fullscreenchange', this.onResize);
     window.removeEventListener('pointerdown', this.onPointerDown);

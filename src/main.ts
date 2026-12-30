@@ -149,7 +149,7 @@ app.innerHTML = `
       <div class="console-nav">
         <button class="console-arrow" id="console-prev" title="Previous Stop" aria-label="Previous Stop">◀</button>
         <button class="console-arrow" id="console-next" title="Next Stop" aria-label="Next Stop">▶</button>
-        <button class="console-arrow" id="console-toggle" title="Collapse / Expand">Details</button>
+        <button class="console-arrow" id="console-toggle" title="Collapse / Expand">More</button>
       </div>
     </div>
     <div class="console-header-row">
@@ -585,11 +585,15 @@ interface ConsoleTab {
 }
 
 function setConsoleTabs(tabs: ConsoleTab[]) {
-  consoleTabs.style.display = tabs.length <= 1 ? 'none' : '';
   consoleTabs.innerHTML = tabs
     .map((t, i) => `<button class="console-tab ${i === 0 ? 'active' : ''}" data-tab="${i}">${t.label}</button>`)
     .join('');
   consoleBody.innerHTML = tabs[0].html;
+  consoleBody.scrollTop = 0;
+  const single = tabs.length < 2;
+  consoleTabs.style.display = single ? 'none' : '';
+  // On phones the card already shows the overview, so "More" is only needed for extra tabs
+  eventConsole.classList.toggle('single-tab', single);
 
   consoleTabs.querySelectorAll<HTMLButtonElement>('.console-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -804,7 +808,7 @@ function syncBodyScrollLock() {
 function updateToggleBtn() {
   const isCollapsed = eventConsole.classList.contains('collapsed');
   if (window.innerWidth <= 768) {
-    consoleToggleBtn.textContent = isCollapsed ? 'Details' : '✕';
+    consoleToggleBtn.textContent = isCollapsed ? 'More' : '✕';
   } else {
     consoleToggleBtn.textContent = isCollapsed ? '▸' : '▾';
   }

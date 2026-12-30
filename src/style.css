@@ -1918,3 +1918,67 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Phone card: show the event details without a tap */
+@media (max-width: 768px) {
+  .event-console.collapsed {
+    max-height: 46dvh;
+  }
+
+  .event-console.collapsed .console-body {
+    display: block;
+    flex: 0 1 auto;
+    max-height: 19dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-top: 0.4rem;
+    font-size: 0.84rem;
+    line-height: 1.45;
+  }
+
+  .event-console.collapsed.single-tab #console-toggle {
+    display: none;
+  }
+
+  /* The large bottom button is enough inside the open sheet */
+  .event-console:not(.collapsed) #console-mini-reg {
+    display: none !important;
+  }
+}
+
+@media (max-width: 430px) {
+  #radio-label {
+    display: none;
+  }
+}
+
+/* Desktop: one Register button in the card, and the card does not sit over the map */
+@media (min-width: 769px) {
+  .event-console .console-mini-reg {
+    display: none !important;
+  }
+
+  .event-console.visible:not(.collapsed) ~ .bottom-hud .minimap-box {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 400px) {
+  #btn-register-top,
+  #btn-mobile-menu {
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+    letter-spacing: 0.02em;
+    font-size: 0.72rem;
+  }
+
+  #brand-home {
+    padding-left: 0.45rem;
+    padding-right: 0.45rem;
+    font-size: 0.85rem;
+  }
+
+  #brand-home * {
+    letter-spacing: 0.04em;
+  }
+}
