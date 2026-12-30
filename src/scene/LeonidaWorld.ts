@@ -2231,10 +2231,20 @@ export class LeonidaWorld {
     const scale = targetLen / Math.max(0.01, size1.z);
     model.scale.setScalar(scale);
 
-    // NPC & show cars keep every part; only skip their shadow casting
+    // Strip tiny interior/trim sub-meshes and disable shadows on NPC & show cars
     if (simplify) {
+      const tmpBox = new THREE.Box3();
+      const tmpSize = new THREE.Vector3();
       model.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) child.castShadow = false;
+        if ((child as THREE.Mesh).isMesh) {
+          const m = child as THREE.Mesh;
+          m.castShadow = false;
+          tmpBox.setFromObject(m);
+          tmpBox.getSize(tmpSize);
+          if (tmpSize.length() < 0.28 && !m.name.includes('wheel')) {
+            m.visible = false;
+          }
+        }
       });
     }
 
@@ -2365,14 +2375,6 @@ export class LeonidaWorld {
             }
           });
 
-          // At most 2 real SpotLights for the player's headlights + additive road light pools
-          const hlLeft = new THREE.SpotLight(0xfff2d6, 26, 36, 0.44, 0.65, 1.6);
-          hlLeft.position.set(-0.68, 0.72, 1.9);
-          hlLeft.target.position.set(-0.9, 0.05, 16);
-          const hlRight = new THREE.SpotLight(0xfff2d6, 26, 36, 0.44, 0.65, 1.6);
-          hlRight.position.set(0.68, 0.72, 1.9);
-          hlRight.target.position.set(0.9, 0.05, 16);
-
           const beamCanvas = document.createElement('canvas');
           beamCanvas.width = 128;
           beamCanvas.height = 256;
@@ -2410,7 +2412,7 @@ export class LeonidaWorld {
           taillightPool.rotation.z = Math.PI;
           taillightPool.position.set(0, 0.035, -3.9);
 
-          model.add(hlLeft, hlLeft.target, hlRight, hlRight.target, headlightPool, taillightPool);
+          model.add(headlightPool, taillightPool);
 
           for (const wg of wheelGroups) {
             spinWheels.push(wg);
@@ -2477,13 +2479,17 @@ export class LeonidaWorld {
       (c) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.88, roughness: 0.16 })
     );
 
+    const npcSlotApplied = new Array<THREE.Group | null>(this.npcCars.length).fill(null);
+    const showSlotApplied = new Array<THREE.Group | null>(this.plazaShowCars.length).fill(null);
+
     const applyNpcAndShowCars = () => {
       this.npcCars.forEach((npc, idx) => {
         const mod = idx % 3;
         const isLambo = mod === 0 && lamboScene;
         const isP900 = mod === 1 && p900Scene;
         const src = isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
-        if (!src) return;
+        if (!src || npcSlotApplied[idx] === src) return;
+        npcSlotApplied[idx] = src;
 
         const norm = this.normalizeCarModel(src, 4.45, Boolean(isLambo || isP900), true);
         if (!isLambo && !isP900) {
@@ -2506,12 +2512,13 @@ export class LeonidaWorld {
         const isLambo = idx === 1 && lamboScene;
         const isP900 = idx === 2 && p900Scene;
         const src = isPorsche ? porscheScene : isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
-        if (!src) return;
+        if (!src || showSlotApplied[idx] === src) return;
+        showSlotApplied[idx] = src;
+
         const norm = this.normalizeCarModel(src, 4.5, Boolean(isPorsche || isLambo || isP900), true);
         slot.clear();
         slot.add(norm);
       });
-      this.scheduleWarmUp();
     };
 
     // Secondary car GLBs are staggered inside loadSecondaryCars() after Ferrari loads
@@ -2812,25 +2819,7 @@ export class LeonidaWorld {
   }
 
   private warmUp() {
-    const hidden: THREE.Object3D[] = [];
-    const culled: THREE.Object3D[] = [];
-    this.scene.traverse((o) => {
-      if (!o.visible) {
-        hidden.push(o);
-        o.visible = true;
-      }
-      if (o.frustumCulled) {
-        culled.push(o);
-        o.frustumCulled = false;
-      }
-    });
-    if (this.composer) {
-      this.composer.render();
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
-    hidden.forEach((o) => (o.visible = false));
-    culled.forEach((o) => (o.frustumCulled = true));
+    this.renderer.compile(this.scene, this.camera);
   }
 
   private applyRendererSize(pr: number) {
