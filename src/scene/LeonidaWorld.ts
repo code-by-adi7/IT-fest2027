@@ -142,9 +142,11 @@ export class LeonidaWorld {
   private sunLight!: THREE.DirectionalLight;
   private sunTarget = new THREE.Object3D();
   private hemiLight!: THREE.HemisphereLight;
-  private carHeadlight!: THREE.PointLight;
+  private carHeadlight!: THREE.SpotLight;
+  private carHeadlightTarget = new THREE.Object3D();
   private carNeonLight!: THREE.PointLight;
   private streetPoolLight!: THREE.PointLight;
+  private beamTex?: THREE.CanvasTexture;
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
@@ -341,11 +343,12 @@ export class LeonidaWorld {
     rearFill.position.set(-20, 14, 35);
     this.scene.add(rearFill);
 
-    // Procedural dynamic lighting: strong evening headlight beam, neon underglow, & warm streetlight pools
-    this.carHeadlight = new THREE.PointLight(0xfff1d6, 5.2, 34, 1.55);
+    // Procedural dynamic lighting: directional headlight spotlight beam, neon underglow, & warm streetlight pools
+    this.carHeadlight = new THREE.SpotLight(0xfff1d6, 12.0, 46, Math.PI / 5.2, 0.72, 1.35);
+    this.carHeadlight.target = this.carHeadlightTarget;
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 2.8, 15, 1.75);
-    this.streetPoolLight = new THREE.PointLight(0xffae52, 6.2, 28, 1.6);
-    this.scene.add(this.carHeadlight, this.carNeonLight, this.streetPoolLight);
+    this.streetPoolLight = new THREE.PointLight(0xffae52, 6.8, 30, 1.55);
+    this.scene.add(this.carHeadlight, this.carHeadlightTarget, this.carNeonLight, this.streetPoolLight);
   }
 
   private configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
@@ -1162,6 +1165,16 @@ export class LeonidaWorld {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
+    const lampBeamGeo = new THREE.CylinderGeometry(0.18, 2.5, 5.1, 14, 1, true);
+    const lampBeamMat = new THREE.MeshBasicMaterial({
+      map: this.getBeamTexture(),
+      color: 0xffc87a,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
 
     for (let i = 2; i < 86; i++) {
       const t = i / 88;
@@ -1202,7 +1215,9 @@ export class LeonidaWorld {
           const halo = new THREE.Sprite(haloMat);
           halo.position.set(-dir * 1.2, 5.15, 0);
           halo.scale.set(3.2, 3.2, 1);
-          lamp.add(post, arm, bulb, halo);
+          const beamCone = new THREE.Mesh(lampBeamGeo, lampBeamMat);
+          beamCone.position.set(-dir * 1.2, 2.7, 0);
+          lamp.add(post, arm, bulb, halo, beamCone);
           this.scene.add(lamp);
         }
 
@@ -1719,6 +1734,34 @@ export class LeonidaWorld {
     return tex;
   }
 
+  private getBeamTexture(): THREE.CanvasTexture {
+    if (this.beamTex) return this.beamTex;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    const vGrad = ctx.createLinearGradient(0, 0, 0, 128);
+    vGrad.addColorStop(0.0, 'rgba(255, 245, 220, 0.95)');
+    vGrad.addColorStop(0.35, 'rgba(255, 235, 195, 0.45)');
+    vGrad.addColorStop(0.75, 'rgba(255, 220, 170, 0.12)');
+    vGrad.addColorStop(1.0, 'rgba(255, 210, 150, 0.0)');
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, 64, 128);
+
+    // Soften left/right edges so beams never show hard rectangle borders
+    ctx.globalCompositeOperation = 'destination-in';
+    const hGrad = ctx.createLinearGradient(0, 0, 64, 0);
+    hGrad.addColorStop(0.0, 'rgba(0,0,0,0)');
+    hGrad.addColorStop(0.28, 'rgba(0,0,0,1)');
+    hGrad.addColorStop(0.72, 'rgba(0,0,0,1)');
+    hGrad.addColorStop(1.0, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(0, 0, 64, 128);
+
+    this.beamTex = new THREE.CanvasTexture(c);
+    return this.beamTex;
+  }
+
   private addSoftCarLights(carRoot: THREE.Object3D, attachTarget: THREE.Object3D, trackPlayerBrakes: boolean) {
     // Compute bounding box in carRoot's own unparented/local space so lights never offset with world position
     const prevParent = carRoot.parent;
@@ -1755,11 +1798,15 @@ export class LeonidaWorld {
 
     const headTex = this.getFlareTexture('head');
     const brakeTex = this.getFlareTexture('brake');
-    const xOff = Math.max(0.55, size.x * 0.34);
-    const headY = box.min.y + size.y * 0.42;
-    const brakeY = box.min.y + size.y * 0.47;
-    const frontZ = box.min.z - 0.03;
-    const rearZ = box.max.z + 0.03;
+    const beamTex = this.getBeamTexture();
+    // Seat lights tightly inside the tapered bumper corners
+    const xOff = size.x * 0.28;
+    const headY = box.min.y + size.y * 0.38;
+    const brakeY = box.min.y + size.y * 0.45;
+    const frontZ = box.min.z + 0.14;
+    const rearZ = box.max.z - 0.12;
+    const beamLen = trackPlayerBrakes ? 8.5 : 5.2;
+    const beamWidth = trackPlayerBrakes ? 1.85 : 1.35;
 
     [-xOff, xOff].forEach((x) => {
       const headSprite = new THREE.Sprite(
@@ -1772,8 +1819,25 @@ export class LeonidaWorld {
         })
       );
       headSprite.position.set(center.x + x, headY, frontZ);
-      headSprite.scale.set(0.75, 0.48, 1);
+      headSprite.scale.set(0.5, 0.32, 1);
       attachTarget.add(headSprite);
+
+      // Forward volumetric headlight beam projected over the asphalt
+      const beamMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(beamWidth, beamLen),
+        new THREE.MeshBasicMaterial({
+          map: beamTex,
+          color: 0xfff0cc,
+          transparent: true,
+          opacity: trackPlayerBrakes ? 0.34 : 0.22,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      beamMesh.rotation.x = Math.PI / 2 - 0.05;
+      beamMesh.position.set(center.x + x * 1.15, 0.24, frontZ - beamLen * 0.5);
+      attachTarget.add(beamMesh);
 
       const brakeSprite = new THREE.Sprite(
         new THREE.SpriteMaterial({
@@ -1785,7 +1849,7 @@ export class LeonidaWorld {
         })
       );
       brakeSprite.position.set(center.x + x, brakeY, rearZ);
-      brakeSprite.scale.set(0.68, 0.42, 1);
+      brakeSprite.scale.set(0.48, 0.3, 1);
       attachTarget.add(brakeSprite);
       if (trackPlayerBrakes) {
         this.playerBrakeSprites.push(brakeSprite);
@@ -2464,8 +2528,9 @@ export class LeonidaWorld {
       this.camera.updateProjectionMatrix();
     }
 
-    // Procedural dynamic lighting updates (headlight beam, neon aura, passing streetlamp pool, sunset shift)
-    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 6.2).setY(1.1);
+    // Procedural dynamic lighting updates (directional headlight spotlight beam, neon aura, passing streetlamp pool)
+    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 1.9).setY(0.75);
+    this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 18.0).setY(0.15);
     this.carNeonLight.position.copy(playerPos).setY(0.55);
     this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
 
