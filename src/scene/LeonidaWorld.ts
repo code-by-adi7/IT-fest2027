@@ -59,24 +59,24 @@ const LeonidaAoMotionShader = {
         col = accum / 6.0;
       }
 
-      // 2. Fast Screen-Space Ambient Occlusion (4-tap on mobile, 8-tap on desktop; skipped at high blur)
+      // 2. Fast Screen-Space Ambient Occlusion (adaptive taps for smooth fullscreen FPS; skipped at high blur)
       float centerZ = getViewZ(vUv);
       if (centerZ < 140.0 && uBlur < 0.025) {
         vec2 texel = 1.0 / uResolution;
         float radius = clamp(24.0 / max(centerZ, 3.0), 1.5, 7.5);
         float occ = 0.0;
 
-        const vec2 dirs[8] = vec2[8](
-          vec2(1.0, 0.0), vec2(-1.0, 0.0),
-          vec2(0.0, 1.0), vec2(0.0, -1.0),
+        const vec2 dirs[6] = vec2[6](
           vec2(0.707, 0.707), vec2(-0.707, 0.707),
-          vec2(0.707, -0.707), vec2(-0.707, -0.707)
+          vec2(0.707, -0.707), vec2(-0.707, -0.707),
+          vec2(1.0, 0.0), vec2(0.0, 1.0)
         );
 
-        int tapCount = uIsMobile > 0.5 ? 4 : 8;
-        for (int i = 0; i < 8; i++) {
+        bool fastAo = uIsMobile > 0.5 || (uResolution.x * uResolution.y) > 1100000.0;
+        int tapCount = fastAo ? 4 : 6;
+        for (int i = 0; i < 6; i++) {
           if (i >= tapCount) break;
-          float ring = (i < 4) ? 0.6 : 1.0;
+          float ring = (i < 4) ? 0.85 : 0.55;
           vec2 sampleUv = vUv + dirs[i] * texel * radius * ring;
           float sampleZ = getViewZ(sampleUv);
           float dz = centerZ - sampleZ;
@@ -183,12 +183,13 @@ export class LeonidaWorld {
     this.callbacks = callbacks;
 
     const isLowEnd = window.innerWidth < 768;
+    const isLargeViewport = window.innerWidth * window.innerHeight >= 1_200_000;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !isLowEnd,
+      antialias: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(isLowEnd ? 1 : Math.min(window.devicePixelRatio, 1.15));
+    this.renderer.setPixelRatio(isLowEnd || isLargeViewport ? 1 : Math.min(window.devicePixelRatio, 1.15));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
@@ -214,7 +215,7 @@ export class LeonidaWorld {
     const depthTex2 = new THREE.DepthTexture(rtW, rtH);
     depthTex2.type = THREE.UnsignedShortType;
     const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
-      type: isLowEnd ? THREE.UnsignedByteType : THREE.HalfFloatType,
+      type: THREE.UnsignedByteType,
       depthBuffer: true,
       depthTexture: depthTex1,
     });
@@ -2048,11 +2049,18 @@ export class LeonidaWorld {
   };
 
   private onResize = () => {
+    const isLowEnd = window.innerWidth < 768;
+    const isLargeOrFs =
+      Boolean(document.fullscreenElement) || window.innerWidth * window.innerHeight >= 1_200_000;
+    const pr = isLowEnd || isLargeOrFs ? 1 : Math.min(window.devicePixelRatio, 1.15);
+
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    const pr = this.renderer.getPixelRatio();
+    this.composer.setPixelRatio(pr);
     this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
     this.aoMotionPass.uniforms.uResolution.value.set(
       Math.max(1, Math.floor(window.innerWidth * pr)),
       Math.max(1, Math.floor(window.innerHeight * pr))
