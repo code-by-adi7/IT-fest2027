@@ -2055,9 +2055,40 @@ export class LeonidaWorld {
     return box;
   }
 
+  private applyTransparentGlass(carObj: THREE.Object3D) {
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0d1b2a,
+      metalness: 0.1,
+      roughness: 0.05,
+      transparent: true,
+      opacity: 0.38,
+      envMapIntensity: 1.8,
+      reflectivity: 0.95,
+      depthWrite: false,
+    });
+    carObj.traverse((child) => {
+      if (!(child as THREE.Mesh).isMesh) return;
+      const m = child as THREE.Mesh;
+      const matName = ((m.material as THREE.Material)?.name ?? '').toLowerCase();
+      const meshName = m.name.toLowerCase();
+      const full = `${meshName} ${matName}`;
+      if (
+        full.includes('glass') ||
+        full.includes('windshield') ||
+        full.includes('windscreen') ||
+        full.includes('window') ||
+        full.includes('vitre')
+      ) {
+        m.material = glassMat;
+        m.castShadow = false;
+      }
+    });
+  }
+
   private normalizeCarModel(raw: THREE.Object3D, targetLen = 4.55, flip180 = false): THREE.Group {
     const wrapper = new THREE.Group();
     const model = raw.clone(true);
+    this.applyTransparentGlass(model);
 
     const box0 = this.getCarMeshesBox(model);
     const size0 = new THREE.Vector3();
@@ -2171,6 +2202,8 @@ export class LeonidaWorld {
               }
             }
           });
+
+          this.applyTransparentGlass(model);
 
           const shadow = new THREE.Mesh(
             new THREE.PlaneGeometry(2.6, 4.8),
