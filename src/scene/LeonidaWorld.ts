@@ -44,47 +44,41 @@ const LeonidaAoMotionShader = {
     void main() {
       vec4 baseCol = texture2D(tDiffuse, vUv);
 
-      // 1. Speed-Reactive Radial Motion Blur (car center stays crisp, road & sides streak)
+      // 1. Speed-Reactive Radial Motion Blur (3-tap fast path)
       vec3 col = baseCol.rgb;
-      if (uBlur > 0.0015) {
+      if (uBlur > 0.004) {
         vec2 radial = vUv - vec2(0.5, 0.42);
-        float dist = length(radial);
-        float edgeMask = smoothstep(0.16, 0.72, dist);
-        vec2 stepVec = radial * uBlur * edgeMask * 0.22;
-        vec3 accum = col;
-        for (int i = 1; i <= 5; i++) {
-          vec2 sampleUv = clamp(vUv - stepVec * float(i), 0.001, 0.999);
-          accum += texture2D(tDiffuse, sampleUv).rgb;
-        }
-        col = accum / 6.0;
+        float edgeMask = smoothstep(0.18, 0.72, length(radial));
+        vec2 stepVec = radial * uBlur * edgeMask * 0.34;
+        col = (
+          col +
+          texture2D(tDiffuse, clamp(vUv - stepVec, 0.001, 0.999)).rgb +
+          texture2D(tDiffuse, clamp(vUv - stepVec * 2.0, 0.001, 0.999)).rgb
+        ) * 0.333333;
       }
 
-      // 2. Fast Screen-Space Ambient Occlusion (adaptive taps for smooth fullscreen FPS; skipped at high blur)
+      // 2. Ultra-Fast 3-tap Near-Field Ambient Occlusion (skipped at high speed & distant sky)
       float centerZ = getViewZ(vUv);
-      if (centerZ < 140.0 && uBlur < 0.025) {
+      if (centerZ < 75.0 && uBlur < 0.015) {
         vec2 texel = 1.0 / uResolution;
-        float radius = clamp(24.0 / max(centerZ, 3.0), 1.5, 7.5);
+        float radius = clamp(20.0 / max(centerZ, 3.0), 1.5, 6.5);
         float occ = 0.0;
 
-        const vec2 dirs[6] = vec2[6](
-          vec2(0.707, 0.707), vec2(-0.707, 0.707),
-          vec2(0.707, -0.707), vec2(-0.707, -0.707),
-          vec2(1.0, 0.0), vec2(0.0, 1.0)
+        const vec2 dirs[3] = vec2[3](
+          vec2(0.866, 0.5),
+          vec2(-0.866, 0.5),
+          vec2(0.0, -1.0)
         );
 
-        bool fastAo = uIsMobile > 0.5 || (uResolution.x * uResolution.y) > 1100000.0;
-        int tapCount = fastAo ? 4 : 6;
-        for (int i = 0; i < 6; i++) {
-          if (i >= tapCount) break;
-          float ring = (i < 4) ? 0.85 : 0.55;
-          vec2 sampleUv = vUv + dirs[i] * texel * radius * ring;
+        for (int i = 0; i < 3; i++) {
+          vec2 sampleUv = vUv + dirs[i] * texel * radius;
           float sampleZ = getViewZ(sampleUv);
           float dz = centerZ - sampleZ;
-          float rangeCheck = smoothstep(2.6, 0.12, abs(dz));
+          float rangeCheck = smoothstep(2.4, 0.12, abs(dz));
           occ += step(0.045, dz) * rangeCheck;
         }
 
-        float ao = 1.0 - (occ / float(tapCount)) * 0.4 * smoothstep(140.0, 26.0, centerZ);
+        float ao = 1.0 - (occ / 3.0) * 0.38 * smoothstep(75.0, 20.0, centerZ);
         col *= ao;
       }
 
@@ -183,18 +177,20 @@ export class LeonidaWorld {
     this.callbacks = callbacks;
 
     const isLowEnd = window.innerWidth < 768;
-    const isLargeViewport = window.innerWidth * window.innerHeight >= 1_200_000;
+    const area = Math.max(1, window.innerWidth * window.innerHeight);
+    const maxPixels = isLowEnd ? 720_000 : 1_150_000;
+    const initialPr = Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), isLowEnd ? 1 : 1.15);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(isLowEnd || isLargeViewport ? 1 : Math.min(window.devicePixelRatio, 1.15));
+    this.renderer.setPixelRatio(initialPr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
     this.renderer.shadowMap.enabled = !isLowEnd;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
@@ -246,6 +242,7 @@ export class LeonidaWorld {
     this.spawnNpcPedestrians();
 
     window.addEventListener('resize', this.onResize);
+    document.addEventListener('fullscreenchange', this.onResize);
     window.addEventListener('pointerdown', this.onPointerDown, { passive: true });
     window.addEventListener('pointerup', this.onPointerUp);
 
@@ -323,7 +320,7 @@ export class LeonidaWorld {
 
     if (window.innerWidth >= 768) {
       this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(1024, 1024);
+      this.sunLight.shadow.mapSize.set(512, 512);
       this.sunLight.shadow.camera.near = 2;
       this.sunLight.shadow.camera.far = 120;
       const d = 28;
@@ -2050,9 +2047,9 @@ export class LeonidaWorld {
 
   private onResize = () => {
     const isLowEnd = window.innerWidth < 768;
-    const isLargeOrFs =
-      Boolean(document.fullscreenElement) || window.innerWidth * window.innerHeight >= 1_200_000;
-    const pr = isLowEnd || isLargeOrFs ? 1 : Math.min(window.devicePixelRatio, 1.15);
+    const area = Math.max(1, window.innerWidth * window.innerHeight);
+    const maxPixels = isLowEnd ? 720_000 : 1_150_000;
+    const pr = Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), isLowEnd ? 1 : 1.15);
 
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
@@ -2322,6 +2319,7 @@ export class LeonidaWorld {
   public destroy() {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('fullscreenchange', this.onResize);
     window.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointerup', this.onPointerUp);
     this.composer.dispose();
