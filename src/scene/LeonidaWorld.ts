@@ -980,9 +980,10 @@ export class LeonidaWorld {
     }
 
     const texLoader = new THREE.TextureLoader();
-    const asphaltDiff = this.configureTex(texLoader.load('/textures/highway-asphalt.jpg'), 3.5, 160);
+    // uvs already tile 55x along the curve, so 2.2x repeat gives ~7m per asphalt tile instead of mipmapping smooth
+    const asphaltDiff = this.configureTex(texLoader.load('/textures/highway-asphalt.jpg'), 2.2, 2.2);
     asphaltDiff.colorSpace = THREE.SRGBColorSpace;
-    const asphaltNm = this.configureTex(texLoader.load('/textures/asphalt-nm.jpg'), 3.5, 160);
+    const asphaltNm = this.configureTex(texLoader.load('/textures/asphalt-nm.jpg'), 2.2, 2.2);
 
     const roadGeo = new THREE.BufferGeometry();
     roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -995,10 +996,11 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(3.0, 3.0),
-        color: 0x767682,
-        roughness: 0.88,
-        metalness: 0.04,
+        normalScale: new THREE.Vector2(6.0, 6.0),
+        color: 0x7c7c88,
+        roughness: 0.96,
+        metalness: 0.0,
+        envMapIntensity: 0.35,
       })
     );
     roadMesh.receiveShadow = true;
