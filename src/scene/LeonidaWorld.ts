@@ -7,7 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { EVENTS, ROAD_STOPS, RoadStop } from '../data/festData';
 
 const LeonidaAoMotionShader = {
@@ -193,7 +193,7 @@ export class LeonidaWorld {
   private reverseCamBlend = 0;
   private finaleOrbitAngle = 0;
   private callbacks: WorldCallbacks;
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
   private rafId = 0;
 
   private downX = 0;
@@ -350,8 +350,8 @@ export class LeonidaWorld {
     pmrem.dispose();
 
     // Load public/hdri/sunset.hdr for scene.environment (keeping sky shader as visible background)
-    const rgbeLoader = new RGBELoader();
-    rgbeLoader.load('/hdri/sunset.hdr', (hdrTex) => {
+    const hdrLoader = new HDRLoader();
+    hdrLoader.load('/hdri/sunset.hdr', (hdrTex) => {
       const pmremHdri = new THREE.PMREMGenerator(this.renderer);
       pmremHdri.compileEquirectangularShader();
       this.scene.environment = pmremHdri.fromEquirectangular(hdrTex).texture;
@@ -692,10 +692,10 @@ export class LeonidaWorld {
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.24, h));
           col = mix(col, topColor, smoothstep(0.22, 0.72, h));
 
-          // Sun disc + atmospheric corona
+          // Sun disc + atmospheric corona (compact disc & gentle glow so horizon stays crisp)
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.68, 0.38) * pow(sunDot, 12.0) * 0.45;
-          col += vec3(1.0, 0.92, 0.75) * smoothstep(0.996, 0.9985, sunDot) * 1.1;
+          col += vec3(1.0, 0.68, 0.38) * pow(sunDot, 28.0) * 0.24;
+          col += vec3(1.0, 0.92, 0.75) * smoothstep(0.9988, 0.9994, sunDot) * 0.85;
 
           // Soft procedural sunset clouds
           if (dir.y > 0.03) {
@@ -2435,7 +2435,7 @@ export class LeonidaWorld {
   public setPaused(paused: boolean) {
     this.paused = paused;
     if (!paused) {
-      this.clock.getDelta();
+      this.timer.update();
       if (!this.rafId) {
         this.animate();
       }
@@ -2509,8 +2509,9 @@ export class LeonidaWorld {
       return;
     }
     this.rafId = requestAnimationFrame(this.animate);
-    const dt = Math.min(this.clock.getDelta(), 0.05);
-    const elapsed = this.clock.getElapsedTime();
+    this.timer.update();
+    const dt = Math.min(this.timer.getDelta(), 0.05);
+    const elapsed = this.timer.getElapsed();
 
     // Animate ocean wave shimmer
     this.oceanMap.offset.y -= dt * 0.09;

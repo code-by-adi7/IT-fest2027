@@ -116,7 +116,6 @@ app.innerHTML = `
   (s) => `
           <button class="mobile-nav-item" data-mobile-jump="${s.id}">
             <span class="mobile-nav-name">${s.label}</span>
-            <span class="mobile-nav-badge">${s.id === 'hero' ? 'START' : s.id === 'register' ? 'FINALE' : s.side.toUpperCase()}</span>
           </button>`
 ).join('')}
       </div>
@@ -586,6 +585,7 @@ interface ConsoleTab {
 }
 
 function setConsoleTabs(tabs: ConsoleTab[]) {
+  consoleTabs.style.display = tabs.length <= 1 ? 'none' : '';
   consoleTabs.innerHTML = tabs
     .map((t, i) => `<button class="console-tab ${i === 0 ? 'active' : ''}" data-tab="${i}">${t.label}</button>`)
     .join('');
