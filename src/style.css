@@ -935,6 +935,35 @@ body {
   cursor: pointer;
 }
 
+.bottom-right-hud {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.42rem;
+}
+
+.cam-toggle-btn {
+  background: rgba(14, 7, 30, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #e4ddf5;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 0.34rem 0.7rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cam-toggle-btn.active {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.28);
+}
+
 .speedo-box {
   background: var(--glass);
   border: 1px solid var(--border);
@@ -1703,6 +1732,11 @@ body {
     right: 0.65rem;
     bottom: calc(0.65rem + env(safe-area-inset-bottom));
     gap: 0.45rem;
+  }
+
+  .cam-toggle-btn {
+    font-size: 0.58rem;
+    padding: 0.28rem 0.55rem;
   }
 
   .speedo-box {

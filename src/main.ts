@@ -204,10 +204,13 @@ app.innerHTML = `
       <button class="drive-btn" id="btn-steer-right">▶</button>
     </div>
 
-    <div class="speedo-box" id="speedo-box">
-      <div class="speed-val" id="speed-val">00</div>
-      <div class="speed-unit">MPH • <span id="gear-val">PARK</span></div>
-      <div class="zone-label" id="zone-label">START / HERO</div>
+    <div class="bottom-right-hud">
+      <button class="cam-toggle-btn" id="btn-cam-toggle" title="Switch 1st / 3rd Person View">CAM • 3RD</button>
+      <div class="speedo-box" id="speedo-box">
+        <div class="speed-val" id="speed-val">00</div>
+        <div class="speed-unit">MPH • <span id="gear-val">PARK</span></div>
+        <div class="zone-label" id="zone-label">START / HERO</div>
+      </div>
     </div>
   </div>
 
@@ -750,6 +753,13 @@ consoleTitle.addEventListener('click', () => {
 });
 document.getElementById('btn-prev-stop')!.addEventListener('click', goPrevStop);
 document.getElementById('btn-next-stop')!.addEventListener('click', goNextStop);
+
+const btnCamToggle = document.getElementById('btn-cam-toggle')!;
+btnCamToggle.addEventListener('click', () => {
+  const isFp = world.toggleCameraView();
+  btnCamToggle.textContent = isFp ? 'CAM • 1ST' : 'CAM • 3RD';
+  btnCamToggle.classList.toggle('active', isFp);
+});
 
 document.getElementById('brand-home')!.addEventListener('click', () => scrollToT(0.015));
 document.getElementById('footer-top-btn')!.addEventListener('click', () => scrollToT(0.015));

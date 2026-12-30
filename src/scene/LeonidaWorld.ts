@@ -187,7 +187,7 @@ export class LeonidaWorld {
   private pointer = new THREE.Vector2();
 
   private readonly USE_GLB_WORLD = false;
-  private readonly FIRST_PERSON_CAM = true;
+  private isFirstPerson = false;
   private readonly PLAYER_MIN_T = 0.21;
   private readonly PLAYER_MAX_T = 0.996;
 
@@ -2540,6 +2540,11 @@ export class LeonidaWorld {
     this.steerInput = THREE.MathUtils.clamp(dir, -1, 1);
   }
 
+  public toggleCameraView(): boolean {
+    this.isFirstPerson = !this.isFirstPerson;
+    return this.isFirstPerson;
+  }
+
   private onPointerDown = (e: PointerEvent) => {
     this.downX = e.clientX;
     this.downY = e.clientY;
@@ -2838,7 +2843,7 @@ export class LeonidaWorld {
         playerPos.z + Math.cos(this.finaleOrbitAngle) * orbitRadius
       );
       highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
-    } else if (this.FIRST_PERSON_CAM) {
+    } else if (this.isFirstPerson) {
       this.finaleOrbitAngle = 0;
       const speedNorm = Math.min(1, mph / 150);
       const shakeAmt = mph > 45 ? speedNorm * 0.008 : 0;
@@ -2922,14 +2927,14 @@ export class LeonidaWorld {
     this.hemiLight.intensity = 0.32 + Math.sin(normProgress * Math.PI) * 0.08;
 
     // Frame-rate-independent Steadicam camera follow, gimbal look smoothing & cornering roll
-    const camLerp = this.FIRST_PERSON_CAM && !isParkedAtEnd ? 0.92 : 1 - Math.exp(-(isParkedAtEnd ? 5.0 : 14) * dt);
+    const camLerp = this.isFirstPerson && !isParkedAtEnd ? 0.92 : 1 - Math.exp(-(isParkedAtEnd ? 5.0 : 14) * dt);
     this.camera.position.lerp(highwayCamPos, camLerp);
     if (!this.camLookInit) {
       this.camLookCurrent.copy(highwayCamLook);
       this.camLookInit = true;
     } else {
       const lookLerp =
-        this.FIRST_PERSON_CAM && !isParkedAtEnd ? 0.85 : 1 - Math.exp(-(isParkedAtEnd ? 6.0 : 13) * dt);
+        this.isFirstPerson && !isParkedAtEnd ? 0.85 : 1 - Math.exp(-(isParkedAtEnd ? 6.0 : 13) * dt);
       this.camLookCurrent.lerp(highwayCamLook, lookLerp);
     }
     this.camera.lookAt(this.camLookCurrent);
