@@ -178,6 +178,7 @@ export class LeonidaWorld {
   private camLookInit = false;
   private speedParticles!: THREE.Points;
   private speedParticleMat!: THREE.PointsMaterial;
+  private rainLines!: THREE.LineSegments;
   private loadLuciaFn?: () => void;
   private loadPedestrianGlbsFn?: () => void;
 
@@ -370,10 +371,10 @@ export class LeonidaWorld {
     rearFill.position.set(-20, 14, 35);
     this.scene.add(rearFill);
 
-    // Procedural dynamic lighting: real light pools on asphalt from headlights, neon, & streetlamps
-    this.carHeadlight = new THREE.PointLight(0xfff1d6, 6.5, 32, 1.55);
-    this.carNeonLight = new THREE.PointLight(0x00f0ff, 2.6, 14, 1.75);
-    this.streetPoolLight = new THREE.PointLight(0xffae52, 6.8, 30, 1.55);
+    // Procedural dynamic lighting: real light pools glinting off wet asphalt from headlights, neon, & streetlamps
+    this.carHeadlight = new THREE.PointLight(0xfff1d6, 8.5, 38, 1.5);
+    this.carNeonLight = new THREE.PointLight(0x00f0ff, 3.4, 16, 1.7);
+    this.streetPoolLight = new THREE.PointLight(0xffae52, 8.2, 34, 1.5);
     this.scene.add(this.carHeadlight, this.carNeonLight, this.streetPoolLight);
   }
 
@@ -819,12 +820,11 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: plazaAsphalt,
         normalMap: plazaAsphaltNm,
-        normalScale: new THREE.Vector2(4.5, 4.5),
-        roughnessMap: this.createWetRoadRoughnessMap(2, 2),
-        color: 0x6c6c78,
-        roughness: 1.0,
-        metalness: 0.0,
-        envMapIntensity: 1.25,
+        normalScale: new THREE.Vector2(3.6, 3.6),
+        color: 0x585866,
+        roughness: 0.16,
+        metalness: 0.08,
+        envMapIntensity: 1.85,
       })
     );
     plazaPad.receiveShadow = true;
@@ -1113,12 +1113,11 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(4.5, 4.5),
-        roughnessMap: this.createWetRoadRoughnessMap(1.0, 2.0),
-        color: 0x6a6a76,
-        roughness: 1.0,
-        metalness: 0.0,
-        envMapIntensity: 1.25,
+        normalScale: new THREE.Vector2(3.6, 3.6),
+        color: 0x565664,
+        roughness: 0.16,
+        metalness: 0.08,
+        envMapIntensity: 1.85,
       })
     );
     roadMesh.receiveShadow = true;
@@ -1200,50 +1199,13 @@ export class LeonidaWorld {
         map: swPBR.map,
         bumpMap: swPBR.bumpMap,
         bumpScale: 0.22,
-        roughness: 0.72,
+        roughness: 0.34,
         metalness: 0.06,
-        envMapIntensity: 0.75,
+        envMapIntensity: 1.15,
       })
     );
     swMesh.receiveShadow = true;
     this.scene.add(swMesh);
-  }
-
-  private createWetRoadRoughnessMap(rx: number, ry: number): THREE.CanvasTexture {
-    const size = 256;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d')!;
-    const img = ctx.createImageData(size, size);
-    const d = img.data;
-    const TAU = Math.PI * 2;
-
-    // Seamless periodic multi-octave noise so damp sheen & rough asphalt blend with zero tile seams
-    for (let y = 0; y < size; y++) {
-      const v = (y / size) * TAU;
-      for (let x = 0; x < size; x++) {
-        const u = (x / size) * TAU;
-        const n =
-          Math.sin(u + Math.cos(v * 2.0)) * 0.42 +
-          Math.cos(v * 2.0 - Math.sin(u * 2.0)) * 0.32 +
-          Math.sin(u * 3.0 + v * 3.0) * 0.16 +
-          Math.cos(u * 5.0 - v * 4.0) * 0.1;
-
-        // Smooth S-curve transition between wet (0.16) and rough damp asphalt (0.82)
-        const t = THREE.MathUtils.clamp((n + 0.65) / 1.3, 0, 1);
-        const smooth = t * t * (3 - 2 * t);
-        const val = Math.round((0.16 + smooth * 0.66) * 255);
-        const idx = (y * size + x) * 4;
-        d[idx] = val;
-        d[idx + 1] = val;
-        d[idx + 2] = val;
-        d[idx + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-
-    return this.configureTex(new THREE.CanvasTexture(c), rx, ry);
   }
 
   private createBuildingPBR(accentHex: string): {
@@ -2930,6 +2892,33 @@ export class LeonidaWorld {
       }
     }
 
+    // Update light evening rain streaks around the player car
+    if (this.rainLines) {
+      this.rainLines.position.set(playerPos.x, 0, playerPos.z);
+      const rAttr = this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const rArr = rAttr.array as Float32Array;
+      const fallY = dt * 21;
+      const slantZ = dt * 3.2;
+      for (let i = 0; i < rArr.length; i += 6) {
+        rArr[i + 1] -= fallY;
+        rArr[i + 4] -= fallY;
+        rArr[i + 2] += slantZ;
+        rArr[i + 5] += slantZ;
+        if (rArr[i + 4] < 0) {
+          const rx = (Math.random() - 0.5) * 30;
+          const ry = 10 + Math.random() * 5;
+          const rz = (Math.random() - 0.5) * 42;
+          rArr[i] = rx;
+          rArr[i + 1] = ry;
+          rArr[i + 2] = rz;
+          rArr[i + 3] = rx - 0.08;
+          rArr[i + 4] = ry - 0.85;
+          rArr[i + 5] = rz + 0.16;
+        }
+      }
+      rAttr.needsUpdate = true;
+    }
+
     const targetBlur = isParkedAtEnd || mph < 4 ? 0 : Math.min(1, mph / 150) * 0.075;
     this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
     this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
@@ -2968,5 +2957,31 @@ export class LeonidaWorld {
     });
     this.speedParticles = new THREE.Points(pGeo, this.speedParticleMat);
     this.scene.add(this.speedParticles);
+
+    // Light evening rain (160 thin streaks in 1 single LineSegments draw call)
+    const rainCount = 160;
+    const rainPos = new Float32Array(rainCount * 6);
+    for (let i = 0; i < rainCount; i++) {
+      const rx = (Math.random() - 0.5) * 30;
+      const ry = Math.random() * 14;
+      const rz = (Math.random() - 0.5) * 42;
+      const idx = i * 6;
+      rainPos[idx] = rx;
+      rainPos[idx + 1] = ry;
+      rainPos[idx + 2] = rz;
+      rainPos[idx + 3] = rx - 0.08;
+      rainPos[idx + 4] = ry - 0.85;
+      rainPos[idx + 5] = rz + 0.16;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.LineBasicMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    this.rainLines = new THREE.LineSegments(rainGeo, rainMat);
+    this.scene.add(this.rainLines);
   }
 }
