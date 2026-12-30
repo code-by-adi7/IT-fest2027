@@ -321,7 +321,7 @@ export class LeonidaWorld {
   private taillightPoolMat: THREE.MeshBasicMaterial | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private gtaoPass: HalfResGtaoPass | null = null;
-  private motionBlurPass!: ShaderPass;
+  private motionBlurPass: ShaderPass | null = null;
   private qualityTier = 0; // 0=full, 1=no AO, 2=no bloom, 3=no blur
   private lastQualityDropTime = 0;
   private sunOffset = new THREE.Vector3(14, 15, -38);
@@ -345,7 +345,7 @@ export class LeonidaWorld {
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
-  private composer!: EffectComposer;
+  private composer: EffectComposer | null = null;
   private motionBlurAmount = 0;
   private paused = false;
   private debugEl: HTMLDivElement | null = null;
@@ -407,18 +407,18 @@ export class LeonidaWorld {
     this.callbacks = callbacks;
 
     const isLowEnd = window.innerWidth < 768;
-    this.currentPr = this.maxPixelRatio();
+    this.currentPr = isLowEnd ? 1 : Math.min(window.devicePixelRatio, 1.25);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: false,
+      antialias: !isLowEnd,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(this.currentPr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = !isLowEnd;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;
     this.maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
@@ -444,56 +444,45 @@ export class LeonidaWorld {
     );
     this.applyPhoneCameraOffset();
 
-    const pr = this.renderer.getPixelRatio();
-    const rtW = Math.max(1, Math.floor(window.innerWidth * pr));
-    const rtH = Math.max(1, Math.floor(window.innerHeight * pr));
-    const depthTex1 = new THREE.DepthTexture(rtW, rtH);
-    depthTex1.type = THREE.UnsignedShortType;
-    const depthTex2 = new THREE.DepthTexture(rtW, rtH);
-    depthTex2.type = THREE.UnsignedShortType;
-    const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
-      type: THREE.HalfFloatType,
-      depthBuffer: true,
-      depthTexture: depthTex1,
-    });
     const qualityParam =
       typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('quality') : null;
-    const isLowQuality = qualityParam === 'low';
-    const isHighQuality = qualityParam === 'high';
+    const useComposer = qualityParam === 'high' && !isLowEnd;
 
-    this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.renderTarget2.depthTexture = depthTex2;
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (useComposer) {
+      const pr = this.renderer.getPixelRatio();
+      const rtW = Math.max(1, Math.floor(window.innerWidth * pr));
+      const rtH = Math.max(1, Math.floor(window.innerHeight * pr));
+      const depthTex1 = new THREE.DepthTexture(rtW, rtH);
+      depthTex1.type = THREE.UnsignedShortType;
+      const depthTex2 = new THREE.DepthTexture(rtW, rtH);
+      depthTex2.type = THREE.UnsignedShortType;
+      const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
+        type: THREE.HalfFloatType,
+        depthBuffer: true,
+        depthTexture: depthTex1,
+      });
+      this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.renderTarget2.depthTexture = depthTex2;
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(window.innerWidth, window.innerHeight);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-    // Desktop only: half-resolution subtle denoised GTAO (phones use contact shadows only)
-    if (!isLowEnd) {
       this.gtaoPass = new HalfResGtaoPass(rtW, rtH, this.camera);
-      this.gtaoPass.enabled = !isLowQuality || isHighQuality;
       this.composer.addPass(this.gtaoPass);
-    }
 
-    this.motionBlurPass = new ShaderPass(EdgeMotionBlurShader);
-    this.motionBlurPass.enabled = !isLowQuality || isHighQuality;
-    this.composer.addPass(this.motionBlurPass);
+      this.motionBlurPass = new ShaderPass(EdgeMotionBlurShader);
+      this.composer.addPass(this.motionBlurPass);
 
-    if (!isLowEnd) {
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.floor(window.innerWidth * 0.5), Math.floor(window.innerHeight * 0.5)),
-        0.26,
-        0.42,
-        0.88
+        0.22,
+        0.4,
+        0.9
       );
-      this.bloomPass.enabled = !isLowQuality || isHighQuality;
       this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new SMAAPass());
+      this.composer.addPass(new OutputPass());
     }
-    if (isLowQuality && !isHighQuality) {
-      this.qualityTier = 3;
-      this.renderer.shadowMap.enabled = false;
-    }
-    this.composer.addPass(new OutputPass());
-    this.composer.addPass(new SMAAPass());
 
     this.roadCurve = this.createRoadCurve();
     this.roadLength = this.roadCurve.getLength();
@@ -586,7 +575,7 @@ export class LeonidaWorld {
       const pmremHdri = new THREE.PMREMGenerator(this.renderer);
       pmremHdri.compileEquirectangularShader();
       this.scene.environment = pmremHdri.fromEquirectangular(hdrTex).texture;
-      this.scene.environmentIntensity = 0.62;
+      this.scene.environmentIntensity = 0.88;
       pmremHdri.dispose();
 
       const data = hdrTex.image?.data as Float32Array | Uint16Array | undefined;
@@ -620,22 +609,22 @@ export class LeonidaWorld {
       hdrTex.dispose();
     });
 
-    // Soft sky-ground fill; HDRI provides main ambient reflections
-    const hemi = new THREE.HemisphereLight(0xd9b8a8, 0x24163d, 0.35);
+    // Vibrant golden-hour sky-ground fill + HDRI reflections
+    const hemi = new THREE.HemisphereLight(0xffc8b0, 0x2c1b47, 0.72);
     this.scene.add(hemi);
 
     // One warm low golden-hour sun matching the sky
-    this.sunLight = new THREE.DirectionalLight(0xff9e68, 1.85);
+    this.sunLight = new THREE.DirectionalLight(0xffa670, 2.35);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.target = this.sunTarget;
     this.scene.add(this.sunLight, this.sunTarget);
 
     if (window.innerWidth >= 768) {
       this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(2048, 2048);
+      this.sunLight.shadow.mapSize.set(1024, 1024);
       this.sunLight.shadow.camera.near = 2;
       this.sunLight.shadow.camera.far = 110;
-      const d = 18;
+      const d = 20;
       this.sunLight.shadow.camera.left = -d;
       this.sunLight.shadow.camera.right = d;
       this.sunLight.shadow.camera.top = d;
@@ -2808,10 +2797,11 @@ export class LeonidaWorld {
     }
   }
 
-  // Sharpest allowed ratio: native up to 2x, capped at about 4 million pixels
   private maxPixelRatio(): number {
+    const isLowEnd = window.innerWidth < 768;
     const area = Math.max(1, window.innerWidth * window.innerHeight);
-    return Math.min(window.devicePixelRatio, 2, Math.max(1, Math.sqrt(4_000_000 / area)));
+    const maxPixels = isLowEnd ? 720_000 : 1_350_000;
+    return Math.min(window.devicePixelRatio, isLowEnd ? 1 : 1.25, Math.sqrt(maxPixels / area));
   }
 
   private warmTimer = 0;
@@ -2821,8 +2811,6 @@ export class LeonidaWorld {
     this.warmTimer = window.setTimeout(() => this.warmUp(), 120);
   }
 
-  // Draw everything once off screen, hidden areas included, so shaders, textures and
-  // geometry are already on the GPU before the player first reaches them
   private warmUp() {
     const hidden: THREE.Object3D[] = [];
     const culled: THREE.Object3D[] = [];
@@ -2836,14 +2824,11 @@ export class LeonidaWorld {
         o.frustumCulled = false;
       }
     });
-    const prevBlur = this.motionBlurPass.uniforms.uBlur.value;
-    this.motionBlurPass.uniforms.uBlur.value = 0.04;
-    if (this.gtaoPass) {
-      this.gtaoPass.tDepth = this.composer.readBuffer.depthTexture;
-      this.gtaoPass.syncCamera(this.camera);
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
     }
-    this.composer.render();
-    this.motionBlurPass.uniforms.uBlur.value = prevBlur;
     hidden.forEach((o) => (o.visible = false));
     culled.forEach((o) => (o.frustumCulled = true));
   }
@@ -2852,8 +2837,10 @@ export class LeonidaWorld {
     this.currentPr = pr;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
+    if (this.composer) {
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(window.innerWidth, window.innerHeight);
+    }
     if (this.bloomPass) {
       this.bloomPass.resolution.set(
         Math.max(1, Math.floor(window.innerWidth * 0.5)),
@@ -3064,7 +3051,7 @@ export class LeonidaWorld {
     this._sunLightDir.copy(this.sunOffset).normalize();
     this._sunRight.crossVectors(this._up, this._sunLightDir).normalize();
     this._sunUp.crossVectors(this._sunLightDir, this._sunRight).normalize();
-    const texelSize = (18 * 2) / 2048;
+    const texelSize = (20 * 2) / 1024;
     const rightDot = Math.round(this._tmpPos.dot(this._sunRight) / texelSize) * texelSize;
     const upDot = Math.round(this._tmpPos.dot(this._sunUp) / texelSize) * texelSize;
     const fwdDot = this._tmpPos.dot(this._sunLightDir);
@@ -3181,35 +3168,40 @@ export class LeonidaWorld {
     }
     this.camera.lookAt(this._camLookCurr);
 
-    // Edge-only motion blur above 60 mph, fading smoothly in and out
-    const targetBlur =
-      !isParkedAtEnd && mph > 60 ? Math.min(1, (mph - 60) / 90) * 0.068 : 0;
-    this.motionBlurAmount = THREE.MathUtils.damp(this.motionBlurAmount, targetBlur, 8.0, dt);
-    this.motionBlurPass.uniforms.uBlur.value = this.motionBlurAmount;
-
-    if (this.gtaoPass && this.gtaoPass.enabled) {
-      this.gtaoPass.tDepth = this.composer.readBuffer.depthTexture;
-      this.gtaoPass.syncCamera(this.camera);
+    this.renderer.info.reset();
+    if (this.composer && this.motionBlurPass) {
+      const targetBlur =
+        !isParkedAtEnd && mph > 60 ? Math.min(1, (mph - 60) / 90) * 0.068 : 0;
+      this.motionBlurAmount = THREE.MathUtils.damp(this.motionBlurAmount, targetBlur, 8.0, dt);
+      this.motionBlurPass.uniforms.uBlur.value = this.motionBlurAmount;
+      if (this.gtaoPass && this.gtaoPass.enabled) {
+        this.gtaoPass.tDepth = this.composer.readBuffer.depthTexture;
+        this.gtaoPass.syncCamera(this.camera);
+      }
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
     }
 
-    this.renderer.info.reset();
-    this.composer.render();
-
-    // Adaptive pixel ratio + FPS < 45 effect downgrade ladder (AO -> Bloom -> Blur)
+    // Adaptive pixel ratio + FPS < 45 effect downgrade ladder
     const frameMs = dt * 1000;
     this.avgFrameMs = THREE.MathUtils.lerp(this.avgFrameMs, frameMs, 0.06);
     const nowPerf = performance.now();
-    if (elapsed > 10 && nowPerf - this.lastQualityDropTime > 2000 && this.avgFrameMs > 22.2) {
+    if (elapsed > 8 && nowPerf - this.lastQualityDropTime > 2000 && this.avgFrameMs > 22.2) {
       this.lastQualityDropTime = nowPerf;
-      if (this.qualityTier === 0 && this.gtaoPass?.enabled) {
-        this.gtaoPass.enabled = false;
-        this.qualityTier = 1;
-      } else if (this.qualityTier <= 1 && this.bloomPass?.enabled) {
-        this.bloomPass.enabled = false;
-        this.qualityTier = 2;
-      } else if (this.qualityTier <= 2 && this.motionBlurPass.enabled) {
-        this.motionBlurPass.enabled = false;
-        this.qualityTier = 3;
+      if (this.composer) {
+        if (this.qualityTier === 0 && this.gtaoPass?.enabled) {
+          this.gtaoPass.enabled = false;
+          this.qualityTier = 1;
+        } else if (this.qualityTier <= 1 && this.bloomPass?.enabled) {
+          this.bloomPass.enabled = false;
+          this.qualityTier = 2;
+        } else if (this.qualityTier <= 2 && this.motionBlurPass?.enabled) {
+          this.motionBlurPass.enabled = false;
+          this.qualityTier = 3;
+        }
+      } else if (this.currentPr > 0.75) {
+        this.applyRendererSize(Math.max(0.75, Number((this.currentPr - 0.15).toFixed(2))));
       }
     }
     // Skip the loading period, then move resolution down or back up as speed allows
@@ -3244,7 +3236,7 @@ export class LeonidaWorld {
     window.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointerup', this.onPointerUp);
     this.gtaoPass?.dispose();
-    this.composer.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
   }
 }
