@@ -1129,9 +1129,54 @@ export class LeonidaWorld {
     roadMesh.position.y = 0.015;
     this.scene.add(roadMesh);
 
+    // Weathered, rough road-paint PBR textures (white dashes/crosswalks/edges + yellow center line)
+    const createPaintPBR = (hex: string, rx: number, ry: number) => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d')!;
+      const b = document.createElement('canvas');
+      b.width = 128;
+      b.height = 128;
+      const bctx = b.getContext('2d')!;
+
+      ctx.fillStyle = hex;
+      ctx.fillRect(0, 0, 128, 128);
+      bctx.fillStyle = '#a0a0a0';
+      bctx.fillRect(0, 0, 128, 128);
+
+      // Asphalt grit & chipped tire-wear specks bleeding through the paint
+      for (let i = 0; i < 1600; i++) {
+        const px = Math.random() * 128;
+        const py = Math.random() * 128;
+        const chip = Math.random() > 0.72;
+        ctx.fillStyle = chip ? 'rgba(32, 32, 42, 0.55)' : 'rgba(255, 255, 255, 0.14)';
+        ctx.fillRect(px, py, chip ? 3 : 2, chip ? 4 : 2);
+        bctx.fillStyle = chip ? '#303030' : '#e8e8e8';
+        bctx.fillRect(px, py, 2, 2);
+      }
+      const map = this.configureTex(new THREE.CanvasTexture(c), rx, ry);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const bumpMap = this.configureTex(new THREE.CanvasTexture(b), rx, ry);
+      return { map, bumpMap };
+    };
+
+    const whiteDashPBR = createPaintPBR('#cbd5e1', 1, 2);
+    const yellowLinePBR = createPaintPBR('#ca8a04', 85, 1);
+    const whiteEdgePBR = createPaintPBR('#cbd5e1', 85, 1);
+
     // Painted white dashed lane markings & zebra crosswalks along the highway
     const dashGeo = new THREE.PlaneGeometry(0.18, 2.6);
-    const dashMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.85 });
+    const dashMat = new THREE.MeshStandardMaterial({
+      map: whiteDashPBR.map,
+      bumpMap: whiteDashPBR.bumpMap,
+      bumpScale: 0.12,
+      roughness: 0.44,
+      metalness: 0.05,
+      envMapIntensity: 1.15,
+      transparent: true,
+      opacity: 0.9,
+    });
     for (let i = 4; i < 156; i += 2) {
       const t = i / 160;
       const p = this.roadCurve.getPointAt(t);
@@ -1143,12 +1188,22 @@ export class LeonidaWorld {
         dash.position.copy(p).addScaledVector(right, laneOff);
         dash.position.y = 0.028;
         dash.rotation.set(-Math.PI / 2, 0, yaw);
+        dash.receiveShadow = true;
         this.scene.add(dash);
       });
     }
 
     const crosswalkGeo = new THREE.PlaneGeometry(0.55, 2.4);
-    const crosswalkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.82 });
+    const crosswalkMat = new THREE.MeshStandardMaterial({
+      map: whiteDashPBR.map,
+      bumpMap: whiteDashPBR.bumpMap,
+      bumpScale: 0.12,
+      roughness: 0.46,
+      metalness: 0.05,
+      envMapIntensity: 1.15,
+      transparent: true,
+      opacity: 0.88,
+    });
     [0.18, 0.36, 0.54, 0.72, 0.88].forEach((ct) => {
       const p = this.roadCurve.getPointAt(ct);
       const tan = this.roadCurve.getTangentAt(ct).normalize();
@@ -1160,11 +1215,12 @@ export class LeonidaWorld {
         stripe.position.copy(p).addScaledVector(right, s);
         stripe.position.y = 0.029;
         stripe.rotation.set(-Math.PI / 2, 0, yaw);
+        stripe.receiveShadow = true;
         this.scene.add(stripe);
       }
     });
 
-    // Crisp double-yellow center divider + white shoulder edge lines along the curve
+    // Textured, rain-damp double-yellow center divider + white shoulder edge lines along the curve
     const centerLinePts: THREE.Vector3[] = [];
     const leftEdgePts: THREE.Vector3[] = [];
     const rightEdgePts: THREE.Vector3[] = [];
@@ -1179,17 +1235,34 @@ export class LeonidaWorld {
     }
     const centerTube = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(centerLinePts), 160, 0.08, 4, false),
-      new THREE.MeshBasicMaterial({ color: 0xeab308 })
+      new THREE.MeshStandardMaterial({
+        map: yellowLinePBR.map,
+        bumpMap: yellowLinePBR.bumpMap,
+        bumpScale: 0.12,
+        roughness: 0.42,
+        metalness: 0.05,
+        envMapIntensity: 1.15,
+      })
     );
-    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    centerTube.receiveShadow = true;
+    const edgeMat = new THREE.MeshStandardMaterial({
+      map: whiteEdgePBR.map,
+      bumpMap: whiteEdgePBR.bumpMap,
+      bumpScale: 0.12,
+      roughness: 0.44,
+      metalness: 0.05,
+      envMapIntensity: 1.15,
+    });
     const leftEdgeTube = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftEdgePts), 160, 0.07, 4, false),
       edgeMat
     );
+    leftEdgeTube.receiveShadow = true;
     const rightEdgeTube = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightEdgePts), 160, 0.07, 4, false),
       edgeMat
     );
+    rightEdgeTube.receiveShadow = true;
     this.scene.add(centerTube, leftEdgeTube, rightEdgeTube);
 
     const swPBR = this.createSidewalkPBR();
