@@ -685,20 +685,55 @@ export class LeonidaWorld {
 
     const texLoader = new THREE.TextureLoader();
 
-    // Real web grass terrain texture (natural dark-olive coastal ground)
-    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 110, 110);
+    // Real web grass terrain texture with coarse blade bump relief & matte roughness
+    const grassTex = this.configureTex(texLoader.load('/textures/grass.jpg'), 160, 160);
     grassTex.colorSpace = THREE.SRGBColorSpace;
+    const grassBump = this.configureTex(texLoader.load('/textures/grass.jpg'), 160, 160);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(1600, 1600),
       new THREE.MeshStandardMaterial({
         map: grassTex,
-        color: 0x526650,
-        roughness: 0.92,
+        bumpMap: grassBump,
+        bumpScale: 0.32,
+        color: 0x5d7854,
+        roughness: 0.98,
+        metalness: 0.0,
+        envMapIntensity: 0.25,
       })
     );
+    ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, 0.0, -360);
     this.scene.add(ground);
+
+    // 3D coastal grass tufts along roadside edges in a single InstancedMesh draw call
+    const tuftGeo = new THREE.ConeGeometry(0.32, 0.72, 4);
+    tuftGeo.translate(0, 0.36, 0);
+    const tuftMat = new THREE.MeshStandardMaterial({
+      color: 0x3b5c34,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    const tuftCount = 260;
+    const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < tuftCount; i++) {
+      const t = 0.03 + (i / tuftCount) * 0.92;
+      const p = this.roadCurve.getPointAt(t);
+      const tan = this.roadCurve.getTangentAt(t).normalize();
+      const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+      const side = i % 2 === 0 ? -1 : 1;
+      const dist = side === -1 ? 9.6 + (i % 7) * 1.1 : 9.6 + (i % 4) * 0.9;
+      dummy.position.copy(p).addScaledVector(right, side * dist);
+      dummy.position.y = 0.01;
+      dummy.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.25);
+      const s = 0.7 + (i % 5) * 0.18;
+      dummy.scale.set(s, s * (0.85 + Math.random() * 0.4), s);
+      dummy.updateMatrix();
+      tufts.setMatrixAt(i, dummy.matrix);
+    }
+    tufts.instanceMatrix.needsUpdate = true;
+    this.scene.add(tufts);
 
     // Ocean starts at x = +38 (368 - 330) so sand & beach props stay 100% on dry land!
     const oceanPBR = this.createOceanPBR();
