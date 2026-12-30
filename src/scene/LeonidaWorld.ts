@@ -1102,6 +1102,8 @@ export class LeonidaWorld {
 
   private createBuildingPBR(accentHex: string): {
     map: THREE.CanvasTexture;
+    emissiveMap: THREE.CanvasTexture;
+    bumpMap: THREE.CanvasTexture;
     roughnessMap: THREE.CanvasTexture;
   } {
     const c = document.createElement('canvas');
@@ -1109,35 +1111,82 @@ export class LeonidaWorld {
     c.height = 512;
     const ctx = c.getContext('2d')!;
 
+    const e = document.createElement('canvas');
+    e.width = 256;
+    e.height = 512;
+    const ectx = e.getContext('2d')!;
+
+    const b = document.createElement('canvas');
+    b.width = 256;
+    b.height = 512;
+    const bctx = b.getContext('2d')!;
+
     const r = document.createElement('canvas');
     r.width = 256;
     r.height = 512;
     const rctx = r.getContext('2d')!;
 
-    ctx.fillStyle = '#151221';
+    // Architectural concrete facade + horizontal floor spandrels
+    ctx.fillStyle = '#241e33';
     ctx.fillRect(0, 0, 256, 512);
-    rctx.fillStyle = '#b0b0b0';
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, 256, 512);
+    bctx.fillStyle = '#c8c8c8';
+    bctx.fillRect(0, 0, 256, 512);
+    rctx.fillStyle = '#dedede';
     rctx.fillRect(0, 0, 256, 512);
 
-    for (let y = 16; y < 496; y += 26) {
-      for (let x = 14; x < 242; x += 28) {
-        rctx.fillStyle = '#202020'; // Glass panes are glossy
-        rctx.fillRect(x, y, 18, 16);
+    // Subtle concrete surface grit
+    for (let i = 0; i < 4500; i++) {
+      const gx = Math.random() * 256;
+      const gy = Math.random() * 512;
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+      ctx.fillRect(gx, gy, 2, 2);
+      bctx.fillStyle = Math.random() > 0.5 ? 'rgba(240,240,240,0.18)' : 'rgba(90,90,90,0.18)';
+      bctx.fillRect(gx, gy, 2, 2);
+    }
 
-        if (Math.random() > 0.34) {
-          ctx.fillStyle = Math.random() > 0.84 ? accentHex : '#ffd7a8';
-          ctx.globalAlpha = 0.4 + Math.random() * 0.55;
+    for (let y = 14; y < 498; y += 26) {
+      // Concrete floor ledge
+      ctx.fillStyle = '#342c47';
+      ctx.fillRect(0, y - 4, 256, 3);
+      bctx.fillStyle = '#f0f0f0';
+      bctx.fillRect(0, y - 4, 256, 3);
+
+      for (let x = 12; x < 244; x += 28) {
+        rctx.fillStyle = '#222222'; // Glossy window glass
+        rctx.fillRect(x, y, 18, 16);
+        bctx.fillStyle = '#383838'; // Recessed window pane
+        bctx.fillRect(x, y, 18, 16);
+
+        const lit = Math.random();
+        if (lit > 0.36) {
+          const winCol = lit > 0.88 ? accentHex : lit > 0.62 ? '#ffd7a8' : '#ffe8c8';
+          const alpha = 0.45 + Math.random() * 0.5;
+          ctx.fillStyle = winCol;
+          ctx.globalAlpha = alpha;
           ctx.fillRect(x, y, 18, 16);
+          ectx.fillStyle = winCol;
+          ectx.globalAlpha = alpha * 0.85;
+          ectx.fillRect(x, y, 18, 16);
         } else {
           ctx.fillStyle = '#0b1324';
-          ctx.globalAlpha = 0.9;
+          ctx.globalAlpha = 0.92;
           ctx.fillRect(x, y, 18, 16);
         }
       }
     }
     ctx.globalAlpha = 1;
+    ectx.globalAlpha = 1;
+
+    const map = this.configureTex(new THREE.CanvasTexture(c), 1, 1);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const emissiveMap = this.configureTex(new THREE.CanvasTexture(e), 1, 1);
+    emissiveMap.colorSpace = THREE.SRGBColorSpace;
     return {
-      map: this.configureTex(new THREE.CanvasTexture(c), 1, 1),
+      map,
+      emissiveMap,
+      bumpMap: this.configureTex(new THREE.CanvasTexture(b), 1, 1),
       roughnessMap: this.configureTex(new THREE.CanvasTexture(r), 1, 1),
     };
   }
@@ -1357,14 +1406,37 @@ export class LeonidaWorld {
           const bldg = new THREE.Mesh(
             new THREE.BoxGeometry(w, h, w),
             useBrick
-              ? new THREE.MeshStandardMaterial({ map: brickTex, color: 0xb09696, roughness: 0.85 })
-              : useStucco
-                ? new THREE.MeshStandardMaterial({ map: stuccoTex, color: paintHex, roughness: 0.78 })
-                : new THREE.MeshStandardMaterial({
-                  map: bTex.map,
-                  roughnessMap: bTex.roughnessMap,
-                  metalness: 0.55,
+              ? new THREE.MeshStandardMaterial({
+                  map: brickTex,
+                  bumpMap: brickTex,
+                  bumpScale: 0.18,
+                  emissiveMap: bTex.emissiveMap,
+                  emissive: new THREE.Color(0xffe0b2),
+                  emissiveIntensity: 0.45,
+                  color: 0xb59a9a,
+                  roughness: 0.9,
                 })
+              : useStucco
+                ? new THREE.MeshStandardMaterial({
+                    map: stuccoTex,
+                    bumpMap: stuccoTex,
+                    bumpScale: 0.16,
+                    emissiveMap: bTex.emissiveMap,
+                    emissive: new THREE.Color(0xffe0b2),
+                    emissiveIntensity: 0.42,
+                    color: paintHex,
+                    roughness: 0.88,
+                  })
+                : new THREE.MeshStandardMaterial({
+                    map: bTex.map,
+                    emissiveMap: bTex.emissiveMap,
+                    emissive: new THREE.Color(0xffffff),
+                    emissiveIntensity: 0.85,
+                    bumpMap: bTex.bumpMap,
+                    bumpScale: 0.15,
+                    roughnessMap: bTex.roughnessMap,
+                    metalness: 0.45,
+                  })
           );
           bldg.position.copy(p).addScaledVector(right, -(24 + Math.random() * 24));
           bldg.position.y = h / 2 - 0.1;
@@ -1385,7 +1457,13 @@ export class LeonidaWorld {
           const sh = 5.5 + (i % 4) * 1.4;
           const store = new THREE.Mesh(
             new THREE.BoxGeometry(6.5, sh, 8.2),
-            new THREE.MeshStandardMaterial({ map: stuccoTex, color: pastel, roughness: 0.72 })
+            new THREE.MeshStandardMaterial({
+              map: stuccoTex,
+              bumpMap: stuccoTex,
+              bumpScale: 0.14,
+              color: pastel,
+              roughness: 0.86,
+            })
           );
           store.receiveShadow = true;
           store.position.copy(p).addScaledVector(right, -15.5);
@@ -1479,7 +1557,13 @@ export class LeonidaWorld {
 
           const body = new THREE.Mesh(
             new THREE.BoxGeometry(rw, rh, rd),
-            new THREE.MeshStandardMaterial({ map: stuccoTex, color: resortColor, roughness: 0.72 })
+            new THREE.MeshStandardMaterial({
+              map: stuccoTex,
+              bumpMap: stuccoTex,
+              bumpScale: 0.14,
+              color: resortColor,
+              roughness: 0.86,
+            })
           );
           body.position.y = 0.35 + rh / 2;
 
