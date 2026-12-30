@@ -1142,15 +1142,113 @@ export class LeonidaWorld {
     };
   }
 
+  private createPalmBarkPBR(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 512;
+    const ctx = c.getContext('2d')!;
+
+    const b = document.createElement('canvas');
+    b.width = 256;
+    b.height = 512;
+    const bctx = b.getContext('2d')!;
+
+    ctx.fillStyle = '#4e372b';
+    ctx.fillRect(0, 0, 256, 512);
+    bctx.fillStyle = '#909090';
+    bctx.fillRect(0, 0, 256, 512);
+
+    // Fibrous horizontal palm leaf-scar rings
+    for (let y = 0; y < 512; y += 22) {
+      ctx.fillStyle = 'rgba(28, 17, 12, 0.72)';
+      ctx.fillRect(0, y, 256, 6);
+      ctx.fillStyle = 'rgba(116, 86, 66, 0.45)';
+      ctx.fillRect(0, y + 6, 256, 5);
+
+      bctx.fillStyle = '#262626';
+      bctx.fillRect(0, y, 256, 6);
+      bctx.fillStyle = '#e0e0e0';
+      bctx.fillRect(0, y + 6, 256, 6);
+    }
+
+    for (let i = 0; i < 4500; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 512;
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(95,68,52,0.28)' : 'rgba(24,14,10,0.32)';
+      ctx.fillRect(x, y, 2, 7);
+      bctx.fillStyle = Math.random() > 0.5 ? 'rgba(235,235,235,0.25)' : 'rgba(35,35,35,0.25)';
+      bctx.fillRect(x, y, 2, 7);
+    }
+
+    const map = this.configureTex(new THREE.CanvasTexture(c), 1, 5);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return {
+      map,
+      bumpMap: this.configureTex(new THREE.CanvasTexture(b), 1, 5),
+    };
+  }
+
+  private createPalmFrondTexture(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 512;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 512);
+
+    // Central woody rib
+    const ribGrad = ctx.createLinearGradient(0, 512, 0, 0);
+    ribGrad.addColorStop(0, '#5a4b2a');
+    ribGrad.addColorStop(0.3, '#3c6e2f');
+    ribGrad.addColorStop(1, '#265324');
+    ctx.fillStyle = ribGrad;
+    ctx.beginPath();
+    ctx.moveTo(123, 512);
+    ctx.lineTo(133, 512);
+    ctx.lineTo(129, 8);
+    ctx.lineTo(127, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Feathered pairs of palm leaflets along the frond
+    for (let i = 0; i < 24; i++) {
+      const t = i / 23;
+      const y = 490 - t * 470;
+      const span = Math.sin(Math.pow(t, 0.72) * Math.PI * 0.96) * 116 + 14;
+      const droop = 18 + t * 22;
+
+      [-1, 1].forEach((side) => {
+        ctx.fillStyle = i % 3 === 0 ? '#2b6a38' : i % 3 === 1 ? '#1f532c' : '#3a7a3e';
+        ctx.beginPath();
+        ctx.moveTo(128, y);
+        ctx.quadraticCurveTo(128 + side * span * 0.55, y - 14, 128 + side * span, y - droop);
+        ctx.quadraticCurveTo(128 + side * span * 0.52, y - 2, 128, y + 7);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   private buildPalmsAndCity() {
-    const barkPBR = this.createTerrainPBR('#4c3429', '#2b1b14', 1, 10);
+    const barkPBR = this.createPalmBarkPBR();
     const trunkMat = new THREE.MeshStandardMaterial({
       map: barkPBR.map,
       bumpMap: barkPBR.bumpMap,
-      bumpScale: 0.15,
-      roughness: 0.92,
+      bumpScale: 0.28,
+      roughness: 0.95,
+      metalness: 0.0,
     });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x1d4a32, roughness: 0.58 });
+    const frondTex = this.createPalmFrondTexture();
+    const leafMat = new THREE.MeshStandardMaterial({
+      map: frondTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.78,
+      metalness: 0.02,
+    });
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x30303e, metalness: 0.85, roughness: 0.25 });
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe0b2 });
 
@@ -1165,8 +1263,17 @@ export class LeonidaWorld {
     const bldgPink = this.createBuildingPBR('#ff2e93');
     const cityPaintColors = [0xffb5d8, 0x99e6ff, 0xfde68a, 0xd8b4fe, 0xffd29d, 0x86efac];
 
-    const trunkGeo = new THREE.CylinderGeometry(0.11, 0.23, 6.5, 6);
-    const frondGeo = new THREE.ConeGeometry(0.6, 3.1, 4);
+    const trunkGeo = new THREE.CylinderGeometry(0.11, 0.24, 6.5, 8);
+    // Arched palm frond plane anchored at base (y=0 -> +3.4) and curved gently downward
+    const frondGeo = new THREE.PlaneGeometry(1.65, 3.5, 1, 5);
+    frondGeo.translate(0, 1.75, 0);
+    const fPos = frondGeo.attributes.position;
+    for (let k = 0; k < fPos.count; k++) {
+      const fy = fPos.getY(k);
+      const frac = fy / 3.5;
+      fPos.setZ(k, frac * frac * 1.15);
+    }
+    frondGeo.computeVertexNormals();
     const postGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 5);
     const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
@@ -1213,12 +1320,14 @@ export class LeonidaWorld {
         trunk.rotation.z = dir * -0.09;
         palm.add(trunk);
 
-        for (let f = 0; f < 5; f++) {
+        for (let f = 0; f < 7; f++) {
+          const frondHolder = new THREE.Group();
+          frondHolder.position.set(dir * 0.28, 6.35, 0);
+          frondHolder.rotation.y = (f / 7) * Math.PI * 2 + (i % 3) * 0.3;
           const frond = new THREE.Mesh(frondGeo, leafMat);
-          frond.position.set(dir * 0.28, 6.3, 0);
-          frond.rotation.z = Math.PI / 2.4;
-          frond.rotation.y = (f / 5) * Math.PI * 2;
-          palm.add(frond);
+          frond.rotation.x = 0.72 + (f % 2) * 0.22;
+          frondHolder.add(frond);
+          palm.add(frondHolder);
         }
         this.scene.add(palm);
 
