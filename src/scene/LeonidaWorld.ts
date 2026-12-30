@@ -6,6 +6,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { EVENTS, ROAD_STOPS, RoadStop } from '../data/festData';
 
 const LeonidaAoMotionShader = {
@@ -126,8 +128,13 @@ export class LeonidaWorld {
   private carGroup: THREE.Group;
   private carBody: THREE.Group;
   private frontWheels: THREE.Group[] = [];
-  private allWheels: THREE.Mesh[] = [];
+  private allWheels: THREE.Object3D[] = [];
   private taillights: THREE.Mesh[] = [];
+  private ferrariTaillightMat: THREE.MeshStandardMaterial | null = null;
+  private sunOffset = new THREE.Vector3(18, 28, -22);
+  private currentPr = 1;
+  private avgFrameMs = 16.6;
+  private lastAdaptTime = 0;
   private landmarks: Landmark[] = [];
   private npcCars: NpcCar[] = [];
   private plazaShowCars: THREE.Group[] = [];
@@ -196,18 +203,17 @@ export class LeonidaWorld {
     this.callbacks = callbacks;
 
     const isLowEnd = window.innerWidth < 768;
-    const area = Math.max(1, window.innerWidth * window.innerHeight);
-    const maxPixels = isLowEnd ? 720_000 : 1_150_000;
-    const initialPr = Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), isLowEnd ? 1 : 1.15);
+    const maxCap = isLowEnd ? 1.5 : 1.75;
+    this.currentPr = Math.min(window.devicePixelRatio, maxCap);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(initialPr);
+    this.renderer.setPixelRatio(this.currentPr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.shadowMap.enabled = !isLowEnd;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = false;
@@ -233,6 +239,7 @@ export class LeonidaWorld {
       0.1,
       820
     );
+    this.applyPhoneCameraOffset();
 
     const pr = this.renderer.getPixelRatio();
     const rtW = Math.max(1, Math.floor(window.innerWidth * pr));
@@ -256,6 +263,7 @@ export class LeonidaWorld {
     this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
     this.composer.addPass(this.aoMotionPass);
     this.composer.addPass(new OutputPass());
+    this.composer.addPass(new SMAAPass());
 
     this.roadCurve = this.createRoadCurve();
     this.setupEnvironmentAndLights();
@@ -341,11 +349,51 @@ export class LeonidaWorld {
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xffb894, 0x24163d, 1.2);
+    // Load public/hdri/sunset.hdr for scene.environment (keeping sky shader as visible background)
+    const rgbeLoader = new RGBELoader();
+    rgbeLoader.load('/hdri/sunset.hdr', (hdrTex) => {
+      const pmremHdri = new THREE.PMREMGenerator(this.renderer);
+      pmremHdri.compileEquirectangularShader();
+      this.scene.environment = pmremHdri.fromEquirectangular(hdrTex).texture;
+      this.scene.environmentIntensity = 0.72;
+      pmremHdri.dispose();
+
+      const data = hdrTex.image?.data as Float32Array | Uint16Array | undefined;
+      const w = hdrTex.image?.width ?? 0;
+      const h = hdrTex.image?.height ?? 0;
+      if (data && w > 0 && h > 0) {
+        let bestLum = -1;
+        let bestU = 0.5;
+        let bestV = 0.35;
+        for (let y = 0; y < h; y += 4) {
+          for (let x = 0; x < w; x += 4) {
+            const idx = (y * w + x) * 4;
+            const lum =
+              0.2126 * Number(data[idx]) +
+              0.7152 * Number(data[idx + 1]) +
+              0.0722 * Number(data[idx + 2]);
+            if (lum > bestLum) {
+              bestLum = lum;
+              bestU = x / w;
+              bestV = y / h;
+            }
+          }
+        }
+        const phi = bestV * Math.PI;
+        const theta = (bestU - 0.5) * Math.PI * 2;
+        const sx = -Math.sin(phi) * Math.sin(theta);
+        const sy = Math.max(0.32, Math.cos(phi));
+        const sz = -Math.sin(phi) * Math.cos(theta);
+        this.sunOffset.set(sx, sy, sz).normalize().multiplyScalar(42);
+      }
+      hdrTex.dispose();
+    });
+
+    const hemi = new THREE.HemisphereLight(0xffb894, 0x24163d, 0.85);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xffa46b, 2.6);
-    this.sunLight.position.set(22, 34, -40);
+    this.sunLight = new THREE.DirectionalLight(0xffa46b, 2.0);
+    this.sunLight.position.copy(this.sunOffset);
     this.sunLight.target = this.sunTarget;
     this.scene.add(this.sunLight, this.sunTarget);
 
@@ -1016,7 +1064,7 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(3.0, 3.0),
+        normalScale: new THREE.Vector2(1.0, 1.0),
         color: 0x767682,
         roughness: 0.88,
         metalness: 0.04,
@@ -1188,15 +1236,125 @@ export class LeonidaWorld {
     }
   }
 
+  private createPalmBarkTextures(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    const b = document.createElement('canvas');
+    b.width = 128;
+    b.height = 256;
+    const bctx = b.getContext('2d')!;
+
+    ctx.fillStyle = '#4e3629';
+    ctx.fillRect(0, 0, 128, 256);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 128, 256);
+
+    for (let y = 0; y < 256; y += 10) {
+      ctx.fillStyle = y % 20 === 0 ? '#684a39' : '#3a271d';
+      ctx.fillRect(0, y, 128, 6);
+      ctx.fillStyle = '#251710';
+      ctx.fillRect(0, y + 6, 128, 3);
+      bctx.fillStyle = '#c8c8c8';
+      bctx.fillRect(0, y, 128, 5);
+      bctx.fillStyle = '#383838';
+      bctx.fillRect(0, y + 6, 128, 3);
+    }
+    return {
+      map: this.configureTex(new THREE.CanvasTexture(c), 1, 6),
+      bumpMap: this.configureTex(new THREE.CanvasTexture(b), 1, 6),
+    };
+  }
+
+  private createPalmLeafTexture(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+
+    // Central stem (rachis)
+    ctx.strokeStyle = '#3f6a34';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(128, 252);
+    ctx.lineTo(128, 8);
+    ctx.stroke();
+
+    // Pinnate leaflets
+    for (let i = 0; i < 24; i++) {
+      const t = i / 23;
+      const y = 242 - t * 224;
+      const span = Math.sin(Math.pow(t, 0.75) * Math.PI) * 108 + 14;
+      const droop = 10 + t * 14;
+      [-1, 1].forEach((side) => {
+        ctx.fillStyle = i % 2 === 0 ? '#27633b' : '#327846';
+        ctx.beginPath();
+        ctx.moveTo(128, y);
+        ctx.quadraticCurveTo(128 + side * span * 0.55, y - droop * 0.5, 128 + side * span, y - droop);
+        ctx.quadraticCurveTo(128 + side * span * 0.5, y - droop * 0.2 + 5, 128, y + 5);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private createCurvedPalmTrunkGeo(): THREE.BufferGeometry {
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.28, 3.2, 0.08),
+      new THREE.Vector3(0.75, 6.4, 0.14)
+    );
+    const geo = new THREE.TubeGeometry(curve, 8, 0.18, 7, false);
+    const pos = geo.attributes.position;
+    const center = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = THREE.MathUtils.clamp(y / 6.4, 0, 1);
+      curve.getPointAt(t, center);
+      const taper = THREE.MathUtils.lerp(1.28, 0.56, t);
+      pos.setX(i, center.x + (pos.getX(i) - center.x) * taper);
+      pos.setZ(i, center.z + (pos.getZ(i) - center.z) * taper);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  private createCurvedPalmFrondGeo(): THREE.BufferGeometry {
+    const geo = new THREE.PlaneGeometry(1.4, 3.4, 3, 6);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, 0, 1.7); // Base at origin, extending along +Z
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const u = THREE.MathUtils.clamp(z / 3.4, 0, 1);
+      const archY = 0.42 * u - 1.15 * u * u - Math.abs(x) * 0.22;
+      pos.setY(i, archY);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   private buildPalmsAndCity() {
-    const barkPBR = this.createTerrainPBR('#4c3429', '#2b1b14', 1, 10);
+    const barkPBR = this.createPalmBarkTextures();
+    barkPBR.map.colorSpace = THREE.SRGBColorSpace;
     const trunkMat = new THREE.MeshStandardMaterial({
       map: barkPBR.map,
       bumpMap: barkPBR.bumpMap,
-      bumpScale: 0.15,
-      roughness: 0.92,
+      bumpScale: 0.18,
+      roughness: 0.9,
     });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x1d4a32, roughness: 0.58 });
+    const leafMat = new THREE.MeshStandardMaterial({
+      map: this.createPalmLeafTexture(),
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.62,
+    });
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x30303e, metalness: 0.85, roughness: 0.25 });
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe0b2 });
 
@@ -1217,6 +1375,7 @@ export class LeonidaWorld {
     const bldgCyanMat = new THREE.MeshStandardMaterial({ map: bldgCyan.map, roughnessMap: bldgCyan.roughnessMap, metalness: 0.55 });
     const bldgPinkMat = new THREE.MeshStandardMaterial({ map: bldgPink.map, roughnessMap: bldgPink.roughnessMap, metalness: 0.55 });
     const woodDeckMat = new THREE.MeshStandardMaterial({ map: woodDeckTex, roughness: 0.84 });
+    const ledgeMat = new THREE.MeshStandardMaterial({ color: 0xe2dcf0, roughness: 0.65, metalness: 0.12 });
     const glassBandMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
       emissive: 0xffd7a8,
@@ -1228,12 +1387,13 @@ export class LeonidaWorld {
     const umbrellaTopMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
     const towerRoofMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
 
-    const trunkGeo = new THREE.CylinderGeometry(0.11, 0.23, 6.5, 6);
-    const frondGeo = new THREE.ConeGeometry(0.6, 3.1, 4);
+    const trunkGeo = this.createCurvedPalmTrunkGeo();
+    const frondGeo = this.createCurvedPalmFrondGeo();
     const postGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.4, 5);
     const armGeo = new THREE.BoxGeometry(1.5, 0.08, 0.08);
     const bulbGeo = new THREE.BoxGeometry(0.38, 0.09, 0.18);
     const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const cornerCylGeo = new THREE.CylinderGeometry(0.45, 0.45, 1, 8);
 
     const pastelColors = [0xff85c0, 0x7dd3fc, 0xfde68a, 0xc4b5fd, 0xfdba74];
     const umbrellaPoleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 6);
@@ -1276,6 +1436,8 @@ export class LeonidaWorld {
     const crownItems: InstItem[] = [];
     const glassItems: InstItem[] = [];
     const neonItems: InstItem[] = [];
+    const ledgeItems: InstItem[] = [];
+    const cornerItems: InstItem[] = [];
     const umbPoleItems: InstItem[] = [];
     const umbTopItems: InstItem[] = [];
     const towerBaseItems: InstItem[] = [];
@@ -1296,21 +1458,21 @@ export class LeonidaWorld {
       const right = new THREE.Vector3().crossVectors(tan, this._up).normalize();
 
       [-1, 1].forEach((dir) => {
-        // Palms (trunk + 5 fronds)
+        // Curved ringed palm trunk + 6 arched pinnate fronds
         palmGroup.position.copy(p).addScaledVector(right, dir * (8.4 + Math.random() * 1.2));
-        palmGroup.rotation.set(0, 0, 0);
+        palmGroup.rotation.set(0, dir > 0 ? 0.25 : Math.PI - 0.25, 0);
         palmGroup.scale.setScalar(0.85 + Math.random() * 0.35);
         palmGroup.updateMatrixWorld(true);
 
-        childDummy.position.set(0, 3.25, 0);
-        childDummy.rotation.set(0, 0, dir * -0.09);
+        childDummy.position.set(0, 0, 0);
+        childDummy.rotation.set(0, 0, 0);
         childDummy.scale.set(1, 1, 1);
         childDummy.updateMatrixWorld();
         trunkItems.push({ chunk, matrix: childDummy.matrixWorld.clone() });
 
-        for (let f = 0; f < 5; f++) {
-          childDummy.position.set(dir * 0.28, 6.3, 0);
-          childDummy.rotation.set(0, (f / 5) * Math.PI * 2, Math.PI / 2.4);
+        for (let f = 0; f < 6; f++) {
+          childDummy.position.set(0.75, 6.32, 0.14);
+          childDummy.rotation.set(0, (f / 6) * Math.PI * 2 + (i % 3) * 0.2, 0);
           childDummy.updateMatrixWorld();
           frondItems.push({ chunk, matrix: childDummy.matrixWorld.clone() });
         }
@@ -1338,7 +1500,7 @@ export class LeonidaWorld {
           haloItems.push({ chunk, matrix: boxDummy.matrix.clone() });
         }
 
-        // Skyscrapers
+        // Art-Deco Skyscrapers (rounded corners, floor ledges, parapets, balconies)
         if (!this.USE_GLB_WORLD && i % 2 === 0 && dir === -1) {
           const h = 20 + Math.random() * 42;
           const w = 7.5 + Math.random() * 8;
@@ -1357,13 +1519,52 @@ export class LeonidaWorld {
           else if (Math.random() > 0.5) cyanItems.push({ chunk, matrix: boxDummy.matrix.clone() });
           else pinkItems.push({ chunk, matrix: boxDummy.matrix.clone() });
 
-          boxDummy.position.set(bPos.x, h + 1.1, bPos.z);
-          boxDummy.scale.set(w * 0.65, 2.4, w * 0.65);
+          // Rounded Art-Deco corner pilasters
+          const cw = w * 0.48;
+          [
+            [-cw, -cw],
+            [cw, -cw],
+            [-cw, cw],
+            [cw, cw],
+          ].forEach(([cx, cz]) => {
+            boxDummy.position.set(bPos.x + cx, h / 2, bPos.z + cz);
+            boxDummy.scale.set(1.0, h, 1.0);
+            boxDummy.updateMatrix();
+            cornerItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+          });
+
+          // Horizontal floor ledges + balconies facing the boulevard
+          for (let ly = 8; ly < h - 3; ly += 8) {
+            boxDummy.position.set(bPos.x, ly, bPos.z);
+            boxDummy.scale.set(w + 0.55, 0.38, w + 0.55);
+            boxDummy.updateMatrix();
+            ledgeItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+            // Protruding balcony on road-facing side
+            boxDummy.position.set(bPos.x + w * 0.5 + 0.65, ly + 0.35, bPos.z);
+            boxDummy.scale.set(1.3, 0.85, w * 0.55);
+            boxDummy.updateMatrix();
+            ledgeItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+          }
+
+          // Top parapet + stepped Art-Deco crown
+          boxDummy.position.set(bPos.x, h + 0.25, bPos.z);
+          boxDummy.scale.set(w + 0.8, 0.6, w + 0.8);
+          boxDummy.updateMatrix();
+          ledgeItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(bPos.x, h + 1.4, bPos.z);
+          boxDummy.scale.set(w * 0.66, 2.2, w * 0.66);
+          boxDummy.updateMatrix();
+          crownItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          boxDummy.position.set(bPos.x, h + 2.9, bPos.z);
+          boxDummy.scale.set(w * 0.36, 1.4, w * 0.36);
           boxDummy.updateMatrix();
           crownItems.push({ chunk, matrix: boxDummy.matrix.clone() });
         }
 
-        // Street-level Miami Art-Deco storefronts
+        // Street-level Miami Art-Deco storefronts (with rounded corners, cornice ledge, & window grid)
         if (!this.USE_GLB_WORLD && dir === -1 && i % 3 === 0) {
           const pastel = pastelColors[i % pastelColors.length];
           const sh = 5.5 + (i % 4) * 1.4;
@@ -1376,12 +1577,26 @@ export class LeonidaWorld {
           boxDummy.updateMatrix();
           stuccoItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: pastel });
 
-          boxDummy.position.set(sPos.x, 1.6, sPos.z);
-          boxDummy.scale.set(6.62, 1.8, 6.2);
+          // Storefront cornice ledge & parapet
+          boxDummy.position.set(sPos.x, sh + 0.18, sPos.z);
+          boxDummy.scale.set(7.0, 0.36, 8.7);
+          boxDummy.updateMatrix();
+          ledgeItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          // Upper + lower window grid bands
+          boxDummy.position.set(sPos.x, 1.55, sPos.z);
+          boxDummy.scale.set(6.62, 1.75, 6.4);
           boxDummy.updateMatrix();
           glassItems.push({ chunk, matrix: boxDummy.matrix.clone() });
 
-          boxDummy.position.set(sPos.x, sh - 0.2, sPos.z);
+          if (sh > 6.5) {
+            boxDummy.position.set(sPos.x, 4.4, sPos.z);
+            boxDummy.scale.set(6.62, 1.25, 6.2);
+            boxDummy.updateMatrix();
+            glassItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+          }
+
+          boxDummy.position.set(sPos.x, sh - 0.18, sPos.z);
           boxDummy.scale.set(6.6, 0.24, 8.3);
           boxDummy.updateMatrix();
           neonItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: pastel });
@@ -1470,6 +1685,8 @@ export class LeonidaWorld {
     this.addChunkedInstances(unitBoxGeo, poleMat, crownItems);
     this.addChunkedInstances(unitBoxGeo, glassBandMat, glassItems);
     this.addChunkedInstances(unitBoxGeo, whiteBasicMat, neonItems);
+    this.addChunkedInstances(unitBoxGeo, ledgeMat, ledgeItems);
+    this.addChunkedInstances(cornerCylGeo, ledgeMat, cornerItems);
     this.addChunkedInstances(umbrellaPoleGeo, poleMat, umbPoleItems);
     this.addChunkedInstances(umbrellaTopGeo, umbrellaTopMat, umbTopItems);
     this.addChunkedInstances(towerBaseGeo, stuccoWhiteMat, towerBaseItems);
@@ -1854,38 +2071,74 @@ export class LeonidaWorld {
             metalness: 0.9,
             roughness: 0.14,
           });
+          this.ferrariTaillightMat = new THREE.MeshStandardMaterial({
+            color: 0x6b0014,
+            emissive: 0xff1e3c,
+            emissiveIntensity: 0.35,
+            roughness: 0.2,
+            metalness: 0.1,
+          });
 
-          const realWheels: THREE.Mesh[] = [];
+          const spinWheels: THREE.Object3D[] = [];
+          const steerPivots: THREE.Group[] = [];
+          const ferrariTailMeshes: THREE.Mesh[] = [];
+
+          const wheelGroups: THREE.Object3D[] = [];
           model.traverse((child) => {
+            if (
+              child.name === 'wheel_fl' ||
+              child.name === 'wheel_fr' ||
+              child.name === 'wheel_rl' ||
+              child.name === 'wheel_rr'
+            ) {
+              wheelGroups.push(child);
+            }
             if ((child as THREE.Mesh).isMesh) {
               const m = child as THREE.Mesh;
               m.castShadow = true;
-              if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+              const matName = (m.material as THREE.MeshStandardMaterial)?.name;
+              if (m.name === 'body' || matName === 'body' || matName === 'Body_Color') {
                 m.material = playerPaint;
               }
-              if (m.name.startsWith('wheel_')) {
-                realWheels.push(m);
+              if (m.name === 'lights_red' || matName === 'Taillight_Glass') {
+                m.material = this.ferrariTaillightMat!;
+                ferrariTailMeshes.push(m);
               }
             }
           });
 
-          const shadow = new THREE.Mesh(
-            new THREE.PlaneGeometry(2.6, 4.8),
-            new THREE.MeshBasicMaterial({
+          for (const wg of wheelGroups) {
+            spinWheels.push(wg);
+            if ((wg.name === 'wheel_fl' || wg.name === 'wheel_fr') && wg.parent) {
+              const pivot = new THREE.Group();
+              pivot.position.copy(wg.position);
+              wg.parent.add(pivot);
+              wg.position.set(0, 0, 0);
+              pivot.add(wg);
+              steerPivots.push(pivot);
+            }
+          }
+
+          if (!this.contactShadowGeo) {
+            this.contactShadowGeo = new THREE.PlaneGeometry(2.6, 4.8);
+          }
+          if (!this.contactShadowMat) {
+            this.contactShadowMat = new THREE.MeshBasicMaterial({
               map: this.createContactShadowTexture(),
               transparent: true,
               opacity: 0.9,
               depthWrite: false,
-            })
-          );
+            });
+          }
+          const shadow = new THREE.Mesh(this.contactShadowGeo, this.contactShadowMat);
           shadow.rotation.x = -Math.PI / 2;
           shadow.position.y = 0.022;
 
           this.carBody.clear();
           this.carBody.add(shadow, model);
-          this.allWheels = realWheels;
-          this.frontWheels = [];
-          this.taillights = [];
+          this.allWheels = spinWheels;
+          this.frontWheels = steerPivots;
+          this.taillights = ferrariTailMeshes;
 
           this.renderer.compile(this.scene, this.camera);
           this.callbacks.onCarReady?.();
@@ -2215,23 +2468,39 @@ export class LeonidaWorld {
     }
   };
 
-  private onResize = () => {
-    const isLowEnd = window.innerWidth < 768;
-    const area = Math.max(1, window.innerWidth * window.innerHeight);
-    const maxPixels = isLowEnd ? 720_000 : 1_150_000;
-    const pr = Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), isLowEnd ? 1 : 1.15);
+  private applyPhoneCameraOffset() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (w <= 768) {
+      // Shift frustum window down so the whole car sits cleanly above the ~110px bottom card
+      this.camera.setViewOffset(w, h, 0, Math.round(h * 0.1), w, h);
+    } else {
+      this.camera.clearViewOffset();
+    }
+  }
 
-    this.camera.aspect = window.innerWidth / window.innerHeight;
-    this.camera.updateProjectionMatrix();
+  private applyRendererSize(pr: number) {
+    this.currentPr = pr;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.composer.setPixelRatio(pr);
     this.composer.setSize(window.innerWidth, window.innerHeight);
-    this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
     this.aoMotionPass.uniforms.uResolution.value.set(
       Math.max(1, Math.floor(window.innerWidth * pr)),
       Math.max(1, Math.floor(window.innerHeight * pr))
     );
+  }
+
+  private onResize = () => {
+    const isLowEnd = window.innerWidth < 768;
+    const maxCap = isLowEnd ? 1.5 : 1.75;
+    const pr = Math.min(window.devicePixelRatio, maxCap, this.currentPr || maxCap);
+
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.applyPhoneCameraOffset();
+    this.camera.updateProjectionMatrix();
+    this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
+    this.applyRendererSize(pr);
   };
 
   private animate = () => {
@@ -2410,9 +2679,9 @@ export class LeonidaWorld {
     this.carBody.position.y = mph > 2 ? Math.sin(this.currentT * 900) * 0.014 : 0;
     this.carBody.rotation.y = THREE.MathUtils.damp(this.carBody.rotation.y, Math.PI, 5.0, dt);
 
-    // Keep tight sun shadow frustum centered on the player car
+    // Keep tight sun shadow frustum centered on the player car (aligned with HDRI sun)
     this.sunTarget.position.copy(this._tmpPos);
-    this.sunLight.position.set(this._tmpPos.x + 18, 28, this._tmpPos.z - 22);
+    this.sunLight.position.copy(this._tmpPos).add(this.sunOffset);
     this.carBody.rotation.z = THREE.MathUtils.damp(
       this.carBody.rotation.z,
       overtakeRoll - this.steerInput * 0.045,
@@ -2452,10 +2721,15 @@ export class LeonidaWorld {
     // Brighten brake lights when braking, reversing, or stopped!
     const isBraking = mph < this.prevMph - 1 || this.velocity < -0.0005 || mph < 2;
     this.prevMph = mph;
-    const tailColor = isBraking ? 0xff1e3c : 0x6b0014;
-    this.taillights.forEach((t) => {
-      (t.material as THREE.MeshBasicMaterial).color.setHex(tailColor);
-    });
+    if (this.ferrariTaillightMat) {
+      this.ferrariTaillightMat.color.setHex(isBraking ? 0xff1e3c : 0x5c0010);
+      this.ferrariTaillightMat.emissiveIntensity = isBraking ? 2.6 : 0.3;
+    } else {
+      const tailColor = isBraking ? 0xff1e3c : 0x6b0014;
+      this.taillights.forEach((t) => {
+        (t.material as THREE.MeshBasicMaterial).color.setHex(tailColor);
+      });
+    }
 
     // Smoothly swing camera to show the FRONT of the vehicle when scrolling in reverse
     const targetRev = !isParkedAtEnd && this.velocity < -0.002 ? 1 : 0;
@@ -2509,13 +2783,21 @@ export class LeonidaWorld {
     this.renderer.info.reset();
     this.composer.render();
 
+    // Adaptive pixel ratio: lower when rolling average frame time stays above 20ms
+    const frameMs = dt * 1000;
+    this.avgFrameMs = THREE.MathUtils.lerp(this.avgFrameMs, frameMs, 0.06);
+    const nowPerf = performance.now();
+    if (this.avgFrameMs > 20 && this.currentPr > 0.75 && nowPerf - this.lastAdaptTime > 1500) {
+      this.lastAdaptTime = nowPerf;
+      this.applyRendererSize(Math.max(0.75, Number((this.currentPr - 0.2).toFixed(2))));
+    }
+
     if (this.debugEl) {
       this.debugFrames++;
-      const now = performance.now();
-      if (now - this.debugLastTime >= 250) {
-        this.debugFps = Math.round((this.debugFrames * 1000) / (now - this.debugLastTime));
+      if (nowPerf - this.debugLastTime >= 250) {
+        this.debugFps = Math.round((this.debugFrames * 1000) / (nowPerf - this.debugLastTime));
         this.debugFrames = 0;
-        this.debugLastTime = now;
+        this.debugLastTime = nowPerf;
         this.debugEl.textContent = `FPS: ${this.debugFps}\nCalls: ${this.renderer.info.render.calls}\nTris: ${this.renderer.info.render.triangles.toLocaleString()}`;
       }
     }

@@ -81,7 +81,7 @@ app.innerHTML = `
   <header class="top-hud">
     <div class="brand-pill" id="brand-home">
       <div>
-        <div class="brand-logo">TECHFIESTA 26-27</div>
+        <div class="brand-logo">TECHFIESTA <span class="brand-year">26-27</span></div>
         <div class="brand-sub">Shree Devi College of Info Science</div>
       </div>
     </div>
@@ -103,31 +103,26 @@ app.innerHTML = `
     </div>
   </header>
 
-  <!-- Mobile Translucent In-World Navigation Menu -->
+  <!-- Mobile Navigation Bottom Sheet -->
   <div class="mobile-nav-drawer" id="mobile-nav-drawer">
-    <div class="mobile-nav-panel">
+    <div class="mobile-nav-panel" id="mobile-nav-panel">
+      <div class="sheet-handle"></div>
       <div class="mobile-nav-header">
-        <span class="mobile-nav-kicker">LEONIDA GPS • MENU</span>
+        <span class="mobile-nav-kicker">LEONIDA GPS • STOPS</span>
         <button class="mobile-nav-close" id="mobile-nav-close" aria-label="Close Menu">✕</button>
       </div>
-      <div class="mobile-nav-section-title">MISSIONS &amp; EVENTS</div>
-      <div class="mobile-nav-grid">
-        ${EVENTS.map(
-  (ev) => `
-          <button class="mobile-nav-item" data-mobile-jump="${ev.id}">
-            <span class="mobile-nav-name">${ev.name}</span>
-            <span class="mobile-nav-sub">${ev.tagline}</span>
+      <div class="mobile-nav-grid" id="mobile-nav-grid">
+        ${ROAD_STOPS.map(
+  (s) => `
+          <button class="mobile-nav-item" data-mobile-jump="${s.id}">
+            <span class="mobile-nav-name">${s.label}</span>
+            <span class="mobile-nav-badge">${s.id === 'hero' ? 'START' : s.id === 'register' ? 'FINALE' : s.side.toUpperCase()}</span>
           </button>`
 ).join('')}
       </div>
-      <div class="mobile-nav-section-title">GUIDELINES &amp; CREW</div>
-      <div class="mobile-nav-row">
-        <button class="mobile-nav-chip" data-mobile-jump="rules">RULES</button>
-        <button class="mobile-nav-chip" data-mobile-jump="about">CONTACT</button>
-        <button class="mobile-nav-chip" data-mobile-jump="crew">CREW</button>
-        <button class="mobile-nav-chip" data-mobile-jump="hero">START</button>
+      <div class="mobile-nav-footer">
+        <button class="btn-primary mobile-nav-reg" id="mobile-nav-reg-btn">REGISTER NOW</button>
       </div>
-      <button class="btn-primary mobile-nav-reg" id="mobile-nav-reg-btn">REGISTER NOW</button>
     </div>
   </div>
 
@@ -146,18 +141,25 @@ app.innerHTML = `
     </div>
   </section>
 
+  <div class="console-backdrop" id="console-backdrop"></div>
   <!-- Smooth Floating Interactive Event Console (No teleportation, no round walls) -->
   <aside class="event-console side-left" id="event-console">
+    <div class="sheet-handle" id="console-handle"></div>
     <div class="console-top">
       <span class="console-kicker" id="console-kicker">LEFT SIDE • MISSION</span>
       <div class="console-nav">
-        <button class="console-arrow" id="console-prev" title="Previous Stop">◀</button>
-        <button class="console-arrow" id="console-next" title="Next Stop">▶</button>
-        <button class="console-arrow" id="console-toggle" title="Collapse / Expand">▾</button>
+        <button class="console-arrow" id="console-prev" title="Previous Stop" aria-label="Previous Stop">◀</button>
+        <button class="console-arrow" id="console-next" title="Next Stop" aria-label="Next Stop">▶</button>
+        <button class="console-arrow" id="console-toggle" title="Collapse / Expand">Details</button>
       </div>
     </div>
-    <h2 class="console-title" id="console-title">WEB DESIGNING</h2>
-    <p class="console-tagline" id="console-tagline">Fix it. Build it. Present it.</p>
+    <div class="console-header-row">
+      <div class="console-headings">
+        <h2 class="console-title" id="console-title">WEB DESIGNING</h2>
+        <p class="console-tagline" id="console-tagline">Fix it. Build it. Present it.</p>
+      </div>
+      <button class="btn-primary console-mini-reg" id="console-mini-reg">Register</button>
+    </div>
     <div class="console-tabs" id="console-tabs"></div>
     <div class="console-body" id="console-body"></div>
     <div class="console-footer" id="console-footer">
@@ -540,9 +542,11 @@ const world = new LeonidaWorld(canvas, {
     if (!stop || stop.id === 'hero') {
       activeConsoleStopId = null;
       eventConsole.classList.remove('visible');
+      document.body.classList.remove('mobile-card-visible');
       return;
     }
 
+    document.body.classList.add('mobile-card-visible');
     if (stop.id !== activeConsoleStopId) {
       activeConsoleStopId = stop.id;
       renderEventConsole(stop);
@@ -553,8 +557,7 @@ const world = new LeonidaWorld(canvas, {
     if (stop) {
       scrollToT(stop.t);
       if (window.innerWidth <= 768) {
-        eventConsole.classList.remove('collapsed');
-        updateToggleBtn();
+        setEventSheetOpen(true);
       }
     }
   },
@@ -568,6 +571,7 @@ function scrollToT(t: number) {
 window.addEventListener(
   'scroll',
   () => {
+    if (isMobileSheetOpen()) return;
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const progress = window.scrollY / maxScroll;
     world.setScrollProgress(progress);
@@ -600,7 +604,11 @@ function setConsoleTabs(tabs: ConsoleTab[]) {
 function renderEventConsole(stop: RoadStop) {
   eventConsole.classList.remove('side-left', 'side-right');
   eventConsole.classList.add(stop.side === 'left' ? 'side-left' : 'side-right');
+  if (window.innerWidth <= 768 && !isSheetOpenState) {
+    eventConsole.classList.add('collapsed');
+  }
   updateToggleBtn();
+  const miniRegBtn = document.getElementById('console-mini-reg')!;
 
   const sideText = stop.side === 'left' ? 'LEFT SIDE' : stop.side === 'right' ? 'RIGHT SIDE' : 'FINAL STOP';
   const ev = EVENTS.find((e) => e.id === stop.id);
@@ -612,6 +620,8 @@ function renderEventConsole(stop: RoadStop) {
     consoleRegBtn.style.display = 'block';
     consoleRegBtn.textContent = 'REGISTER FOR THIS EVENT';
     consoleRegBtn.onclick = () => openRegisterModal(ev.id);
+    miniRegBtn.style.display = 'inline-flex';
+    miniRegBtn.onclick = () => openRegisterModal(ev.id);
 
     const tabs: ConsoleTab[] = [
       {
@@ -651,6 +661,7 @@ function renderEventConsole(stop: RoadStop) {
     consoleTitle.textContent = ABOUT_DATA.heading;
     consoleTagline.textContent = 'Shree Devi College of Information Science';
     consoleRegBtn.style.display = 'none';
+    miniRegBtn.style.display = 'none';
     setConsoleTabs([
       { label: 'ABOUT', html: `<p>${ABOUT_DATA.body}</p>` },
       {
@@ -674,6 +685,7 @@ function renderEventConsole(stop: RoadStop) {
     consoleTitle.textContent = 'Meet the Crew';
     consoleTagline.textContent = 'The faces of Techfiesta 26-27';
     consoleRegBtn.style.display = 'none';
+    miniRegBtn.style.display = 'none';
     setConsoleTabs([
       {
         label: 'CREW',
@@ -687,6 +699,7 @@ function renderEventConsole(stop: RoadStop) {
     consoleTitle.textContent = 'General Instructions';
     consoleTagline.textContent = 'All Events';
     consoleRegBtn.style.display = 'none';
+    miniRegBtn.style.display = 'none';
     setConsoleTabs([
       {
         label: 'RULES',
@@ -700,6 +713,8 @@ function renderEventConsole(stop: RoadStop) {
     consoleRegBtn.style.display = 'block';
     consoleRegBtn.textContent = 'OPEN REGISTRATION';
     consoleRegBtn.onclick = () => openRegisterModal();
+    miniRegBtn.style.display = 'inline-flex';
+    miniRegBtn.onclick = () => openRegisterModal();
     setConsoleTabs([
       { label: 'JOIN', html: `<p>${REGISTER_TEXT.subtext}</p>` },
     ]);
@@ -764,26 +779,156 @@ const goNextStop = () => {
 };
 
 const consoleToggleBtn = document.getElementById('console-toggle')!;
+const consoleBackdrop = document.getElementById('console-backdrop')!;
+const mobileNavDrawer = document.getElementById('mobile-nav-drawer')!;
+const mobileNavPanel = document.getElementById('mobile-nav-panel')!;
+const mobileNavItems = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mobile-jump]'));
+
+let isSheetOpenState = false;
+let pushedSheetHistory = false;
+
+function isMobileSheetOpen(): boolean {
+  return (
+    window.innerWidth <= 768 &&
+    (!eventConsole.classList.contains('collapsed') && eventConsole.classList.contains('visible') ||
+      mobileNavDrawer.classList.contains('open'))
+  );
+}
+
+function syncBodyScrollLock() {
+  const locked = isMobileSheetOpen();
+  document.documentElement.classList.toggle('sheet-scroll-locked', locked);
+  document.body.classList.toggle('sheet-scroll-locked', locked);
+}
+
 function updateToggleBtn() {
   const isCollapsed = eventConsole.classList.contains('collapsed');
   if (window.innerWidth <= 768) {
-    consoleToggleBtn.textContent = isCollapsed ? 'DETAILS ▴' : '✕';
+    consoleToggleBtn.textContent = isCollapsed ? 'Details' : '✕';
   } else {
     consoleToggleBtn.textContent = isCollapsed ? '▸' : '▾';
   }
 }
+
+function setEventSheetOpen(open: boolean, fromPopState = false) {
+  if (window.innerWidth > 768) {
+    eventConsole.classList.toggle('collapsed', !open);
+    updateToggleBtn();
+    return;
+  }
+  isSheetOpenState = open;
+  eventConsole.classList.toggle('collapsed', !open);
+  consoleBackdrop.classList.toggle('open', open);
+  updateToggleBtn();
+  syncBodyScrollLock();
+
+  if (open && !pushedSheetHistory) {
+    pushedSheetHistory = true;
+    history.pushState({ mobileSheet: 'event' }, '');
+  } else if (!open && pushedSheetHistory && !fromPopState && !mobileNavDrawer.classList.contains('open')) {
+    pushedSheetHistory = false;
+    history.back();
+  }
+}
+
+function setMenuSheetOpen(open: boolean, fromPopState = false) {
+  if (open) {
+    const activeId = ROAD_STOPS[currentStopIndex]?.id || 'hero';
+    for (const item of mobileNavItems) {
+      item.classList.toggle('active', item.dataset.mobileJump === activeId);
+    }
+    if (!eventConsole.classList.contains('collapsed')) {
+      eventConsole.classList.add('collapsed');
+      consoleBackdrop.classList.remove('open');
+      isSheetOpenState = false;
+      updateToggleBtn();
+    }
+  }
+  mobileNavDrawer.classList.toggle('open', open);
+  syncBodyScrollLock();
+
+  if (open && !pushedSheetHistory) {
+    pushedSheetHistory = true;
+    history.pushState({ mobileSheet: 'menu' }, '');
+  } else if (!open && pushedSheetHistory && !fromPopState) {
+    pushedSheetHistory = false;
+    history.back();
+  }
+}
+
+if (window.innerWidth <= 768) {
+  eventConsole.classList.add('collapsed');
+}
 updateToggleBtn();
+
+window.addEventListener('popstate', () => {
+  if (mobileNavDrawer.classList.contains('open')) {
+    pushedSheetHistory = false;
+    setMenuSheetOpen(false, true);
+  } else if (window.innerWidth <= 768 && !eventConsole.classList.contains('collapsed')) {
+    pushedSheetHistory = false;
+    setEventSheetOpen(false, true);
+  }
+});
+
+// Swipe gestures for mobile sheets (up on collapsed card -> open, down on sheet -> close)
+let cardTouchY = 0;
+eventConsole.addEventListener(
+  'touchstart',
+  (e) => {
+    cardTouchY = e.touches[0].clientY;
+  },
+  { passive: true }
+);
+eventConsole.addEventListener(
+  'touchend',
+  (e) => {
+    if (window.innerWidth > 768) return;
+    const dy = e.changedTouches[0].clientY - cardTouchY;
+    if (eventConsole.classList.contains('collapsed') && dy < -32) {
+      setEventSheetOpen(true);
+    } else if (!eventConsole.classList.contains('collapsed') && dy > 52 && consoleBody.scrollTop <= 2) {
+      setEventSheetOpen(false);
+    }
+  },
+  { passive: true }
+);
+
+let navTouchY = 0;
+mobileNavPanel.addEventListener(
+  'touchstart',
+  (e) => {
+    navTouchY = e.touches[0].clientY;
+  },
+  { passive: true }
+);
+mobileNavPanel.addEventListener(
+  'touchend',
+  (e) => {
+    const dy = e.changedTouches[0].clientY - navTouchY;
+    const grid = document.getElementById('mobile-nav-grid')!;
+    if (dy > 52 && grid.scrollTop <= 2) {
+      setMenuSheetOpen(false);
+    }
+  },
+  { passive: true }
+);
 
 document.getElementById('console-prev')!.addEventListener('click', goPrevStop);
 document.getElementById('console-next')!.addEventListener('click', goNextStop);
 consoleToggleBtn.addEventListener('click', () => {
-  eventConsole.classList.toggle('collapsed');
-  updateToggleBtn();
-});
-consoleTitle.addEventListener('click', () => {
   if (window.innerWidth <= 768) {
+    setEventSheetOpen(eventConsole.classList.contains('collapsed'));
+  } else {
     eventConsole.classList.toggle('collapsed');
     updateToggleBtn();
+  }
+});
+consoleBackdrop.addEventListener('click', () => setEventSheetOpen(false));
+document.getElementById('console-handle')!.addEventListener('click', () => setEventSheetOpen(false));
+consoleTitle.addEventListener('click', () => {
+  if (window.innerWidth <= 768 && eventConsole.classList.contains('collapsed')) {
+    setEventSheetOpen(true);
   }
 });
 document.getElementById('btn-prev-stop')!.addEventListener('click', goPrevStop);
@@ -796,31 +941,22 @@ document.getElementById('btn-register-top')!.addEventListener('click', () => ope
 document.getElementById('btn-hero-register')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-hero-explore')!.addEventListener('click', () => scrollToT(0.24));
 
-const mobileNavDrawer = document.getElementById('mobile-nav-drawer')!;
-const closeMobileNav = () => mobileNavDrawer.classList.remove('open');
-
-document.getElementById('btn-mobile-menu')!.addEventListener('click', () => {
-  mobileNavDrawer.classList.add('open');
-});
-document.getElementById('mobile-nav-close')!.addEventListener('click', closeMobileNav);
+document.getElementById('btn-mobile-menu')!.addEventListener('click', () => setMenuSheetOpen(true));
+document.getElementById('mobile-nav-close')!.addEventListener('click', () => setMenuSheetOpen(false));
 mobileNavDrawer.addEventListener('click', (e) => {
-  if (e.target === mobileNavDrawer) closeMobileNav();
+  if (e.target === mobileNavDrawer) setMenuSheetOpen(false);
 });
 document.getElementById('mobile-nav-reg-btn')!.addEventListener('click', () => {
-  closeMobileNav();
+  setMenuSheetOpen(false);
   openRegisterModal();
 });
-document.querySelectorAll<HTMLButtonElement>('[data-mobile-jump]').forEach((btn) => {
+mobileNavItems.forEach((btn) => {
   btn.addEventListener('click', () => {
     const stopId = btn.dataset.mobileJump;
-    closeMobileNav();
+    setMenuSheetOpen(false);
     const stop = ROAD_STOPS.find((s) => s.id === stopId);
     if (stop) {
       scrollToT(stop.t);
-      if (stop.id !== 'hero') {
-        eventConsole.classList.remove('collapsed');
-        updateToggleBtn();
-      }
     }
   });
 });
