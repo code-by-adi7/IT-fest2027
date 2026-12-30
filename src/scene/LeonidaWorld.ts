@@ -783,13 +783,23 @@ export class LeonidaWorld {
     ocean.position.set(368, 0.01, -360);
     this.scene.add(ocean);
 
-    // Dry beach sand strip from x = +14 to x = +40 (sits cleanly above ocean at y = 0.02)
-    const sandTex = this.configureTex(texLoader.load('/textures/sand.jpg'), 4, 85);
+    // Dry beach sand strip from x = +14 to x = +40 with wind-rippled bump relief
+    const sandTex = this.configureTex(texLoader.load('/textures/sand.jpg'), 3, 95);
     sandTex.colorSpace = THREE.SRGBColorSpace;
+    const sandBump = this.configureTex(texLoader.load('/textures/sand.jpg'), 3, 95);
     const sand = new THREE.Mesh(
       new THREE.PlaneGeometry(26, 1400),
-      new THREE.MeshStandardMaterial({ map: sandTex, color: 0xe6c8a2, roughness: 0.94 })
+      new THREE.MeshStandardMaterial({
+        map: sandTex,
+        bumpMap: sandBump,
+        bumpScale: 0.28,
+        color: 0xe6c8a2,
+        roughness: 0.97,
+        metalness: 0.0,
+        envMapIntensity: 0.28,
+      })
     );
+    sand.receiveShadow = true;
     sand.rotation.x = -Math.PI / 2;
     sand.position.set(27, 0.02, -360);
     this.scene.add(sand);
@@ -2149,43 +2159,40 @@ export class LeonidaWorld {
       }
     });
 
-    const headTex = this.getFlareTexture('head');
-    const brakeTex = this.getFlareTexture('brake');
-    // Seat lights flush on the actual GLB headlight & taillight lens height (taillights sit higher at ~60% height)
+    // Slim car-oriented LED headlight & taillight lenses (no floating round orb sprites)
     const xOff = size.x * 0.28;
-    const headY = box.min.y + size.y * 0.44;
+    const headY = box.min.y + size.y * 0.43;
     const brakeY = box.min.y + size.y * 0.60;
-    const frontZ = box.min.z + 0.14;
-    const rearZ = box.max.z - 0.12;
+    const frontZ = box.min.z + 0.06;
+    const rearZ = box.max.z - 0.04;
+
+    const headLensGeo = new THREE.PlaneGeometry(0.3, 0.085);
+    const headLensMat = new THREE.MeshBasicMaterial({
+      color: 0xfff5dc,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    });
+    const brakeLensGeo = new THREE.PlaneGeometry(0.34, 0.075);
 
     [-xOff, xOff].forEach((x) => {
-      const headSprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: headTex,
-          transparent: true,
-          opacity: 0.9,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      headSprite.position.set(center.x + x, headY, frontZ);
-      headSprite.scale.set(0.48, 0.3, 1);
-      attachTarget.add(headSprite);
+      const headLens = new THREE.Mesh(headLensGeo, headLensMat);
+      headLens.position.set(center.x + x, headY, frontZ);
+      headLens.rotation.y = Math.PI + (x < 0 ? 0.16 : -0.16);
+      attachTarget.add(headLens);
 
-      const brakeSprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: brakeTex,
-          transparent: true,
-          opacity: trackPlayerBrakes ? 0.55 : 0.72,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
+      const brakeLens = new THREE.Mesh(
+        brakeLensGeo,
+        new THREE.MeshBasicMaterial({
+          color: trackPlayerBrakes ? 0x6b0014 : 0xd91432,
+          toneMapped: false,
+          side: THREE.DoubleSide,
         })
       );
-      brakeSprite.position.set(center.x + x, brakeY, rearZ);
-      brakeSprite.scale.set(0.46, 0.28, 1);
-      attachTarget.add(brakeSprite);
+      brakeLens.position.set(center.x + x, brakeY, rearZ);
+      brakeLens.rotation.y = x < 0 ? -0.08 : 0.08;
+      attachTarget.add(brakeLens);
       if (trackPlayerBrakes) {
-        this.playerBrakeSprites.push(brakeSprite);
+        this.taillights.push(brakeLens);
       }
     });
   }
