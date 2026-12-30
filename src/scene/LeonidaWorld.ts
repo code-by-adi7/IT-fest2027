@@ -94,8 +94,6 @@ const LeonidaAoMotionShader = {
       col *= mix(vec3(0.92, 0.88, 1.12), vec3(1.0), smoothstep(0.0, 0.38, luma));
       float vig = 1.0 - smoothstep(0.42, 0.98, rDist) * (0.24 + min(0.18, uBlur * 2.2));
       col *= vig;
-      float grain = (fract(sin(dot(vUv * (1.0 + fract(uTime * 0.17)), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.022;
-      col += grain;
 
       gl_FragColor = vec4(col, baseCol.a);
     }
