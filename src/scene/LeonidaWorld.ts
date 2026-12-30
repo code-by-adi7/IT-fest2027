@@ -2817,11 +2817,11 @@ export class LeonidaWorld {
 
     // Player Car movement & smooth frame-rate-independent NPC Overtake Logic
     const prevT = this.currentT;
-    const tLerp = 1 - Math.exp(-9.0 * dt);
+    const tLerp = 1 - Math.exp(-5.2 * dt);
     this.currentT = THREE.MathUtils.lerp(this.currentT, this.targetT, tLerp);
     const deltaT = this.currentT - prevT;
     const instVel = deltaT / Math.max(dt, 0.008);
-    const velRate = Math.abs(instVel) < Math.abs(this.velocity) ? 24 : 15;
+    const velRate = Math.abs(instVel) < Math.abs(this.velocity) ? 9.5 : 12.0;
     this.velocity = THREE.MathUtils.lerp(this.velocity, instVel, 1 - Math.exp(-velRate * dt));
 
     if (this.steerInput !== 0) {
