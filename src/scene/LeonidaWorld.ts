@@ -2056,7 +2056,7 @@ export class LeonidaWorld {
     return box;
   }
 
-  private applyTransparentGlass(carObj: THREE.Object3D) {
+  private applyTransparentGlass(carObj: THREE.Object3D, trackPlayerBrakes = false) {
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0d1b2a,
       metalness: 0.1,
@@ -2070,9 +2070,39 @@ export class LeonidaWorld {
     carObj.traverse((child) => {
       if (!(child as THREE.Mesh).isMesh) return;
       const m = child as THREE.Mesh;
-      const matName = ((m.material as THREE.Material)?.name ?? '').toLowerCase();
+      const origMat = m.material as THREE.MeshStandardMaterial;
+      const matName = (origMat?.name ?? '').toLowerCase();
       const meshName = m.name.toLowerCase();
       const full = `${meshName} ${matName}`;
+
+      const isRedColor =
+        origMat &&
+        'color' in origMat &&
+        origMat.color &&
+        origMat.color.r > 0.45 &&
+        origMat.color.g < 0.25 &&
+        origMat.color.b < 0.25;
+      const isBrakeLight =
+        isRedColor ||
+        full.includes('red_glass') ||
+        full.includes('taillight') ||
+        full.includes('brake') ||
+        full.includes('rear_light') ||
+        full.includes('stop');
+
+      if (isBrakeLight) {
+        const brakeMat = new THREE.MeshBasicMaterial({
+          color: 0xff1e3c,
+          toneMapped: false,
+        });
+        m.material = brakeMat;
+        m.castShadow = false;
+        if (trackPlayerBrakes) {
+          this.taillights.push(m);
+        }
+        return;
+      }
+
       if (
         full.includes('glass') ||
         full.includes('windshield') ||
@@ -2204,8 +2234,6 @@ export class LeonidaWorld {
             }
           });
 
-          this.applyTransparentGlass(model);
-
           const shadow = new THREE.Mesh(
             new THREE.PlaneGeometry(2.6, 4.8),
             new THREE.MeshBasicMaterial({
@@ -2224,6 +2252,7 @@ export class LeonidaWorld {
           this.frontWheels = [];
           this.taillights = [];
           this.playerBrakeSprites = [];
+          this.applyTransparentGlass(model, true);
 
           this.renderer.compile(this.scene, this.camera);
           this.callbacks.onCarReady?.();
