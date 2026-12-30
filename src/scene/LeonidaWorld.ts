@@ -178,6 +178,8 @@ export class LeonidaWorld {
   private camRoll = 0;
   private camLookCurrent = new THREE.Vector3();
   private camLookInit = false;
+  private lastResizeW = 0;
+  private lastResizeH = 0;
   private speedParticles!: THREE.Points;
   private speedParticleMat!: THREE.PointsMaterial;
   private rainLines!: THREE.LineSegments;
@@ -2691,21 +2693,27 @@ export class LeonidaWorld {
   };
 
   private onResize = () => {
-    const isLowEnd = window.innerWidth < 768;
-    const area = Math.max(1, window.innerWidth * window.innerHeight);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (w === this.lastResizeW && h === this.lastResizeH) return;
+    this.lastResizeW = w;
+    this.lastResizeH = h;
+
+    const isLowEnd = w < 768;
+    const area = Math.max(1, w * h);
     const maxPixels = isLowEnd ? 620_000 : 980_000;
     const pr = Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), isLowEnd ? 1 : 1.1);
 
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(pr);
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(w, h);
     this.composer.setPixelRatio(pr);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.setSize(w, h);
     this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
     this.aoMotionPass.uniforms.uResolution.value.set(
-      Math.max(1, Math.floor(window.innerWidth * pr)),
-      Math.max(1, Math.floor(window.innerHeight * pr))
+      Math.max(1, Math.floor(w * pr)),
+      Math.max(1, Math.floor(h * pr))
     );
   };
 
@@ -2807,13 +2815,14 @@ export class LeonidaWorld {
       }
     }
 
-    // Player Car movement & smooth NPC Overtake Logic
+    // Player Car movement & smooth frame-rate-independent NPC Overtake Logic
     const prevT = this.currentT;
-    this.currentT = THREE.MathUtils.lerp(this.currentT, this.targetT, 0.14);
+    const tLerp = 1 - Math.exp(-9.0 * dt);
+    this.currentT = THREE.MathUtils.lerp(this.currentT, this.targetT, tLerp);
     const deltaT = this.currentT - prevT;
     const instVel = deltaT / Math.max(dt, 0.008);
-    const velLerp = Math.abs(instVel) < Math.abs(this.velocity) ? 0.38 : 0.24;
-    this.velocity = THREE.MathUtils.lerp(this.velocity, instVel, velLerp);
+    const velRate = Math.abs(instVel) < Math.abs(this.velocity) ? 24 : 15;
+    this.velocity = THREE.MathUtils.lerp(this.velocity, instVel, 1 - Math.exp(-velRate * dt));
 
     if (this.steerInput !== 0) {
       this.baseLaneOffset = THREE.MathUtils.clamp(
@@ -2863,7 +2872,7 @@ export class LeonidaWorld {
       this.overtakeTargetLane !== null ? (this.overtakeTargetLane < 0 ? 0.035 : -0.035) : 0;
 
     const prevLane = this.laneOffset;
-    this.laneOffset = THREE.MathUtils.lerp(this.laneOffset, desiredLane, 0.065);
+    this.laneOffset = THREE.MathUtils.lerp(this.laneOffset, desiredLane, 1 - Math.exp(-4.5 * dt));
     const lateralSpeed = (this.laneOffset - prevLane) / Math.max(dt, 0.008);
 
     const roadPos = this.roadCurve.getPointAt(this.currentT);
@@ -2882,8 +2891,8 @@ export class LeonidaWorld {
 
     this.carGroup.position.copy(playerPos);
     this.carGroup.lookAt(laneNextPos);
-    this.carBody.position.y = mph > 2 ? Math.sin(this.currentT * 900) * 0.014 : 0;
-    this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI, 0.08);
+    this.carBody.position.y = 0;
+    this.carBody.rotation.y = THREE.MathUtils.lerp(this.carBody.rotation.y, Math.PI, 1 - Math.exp(-6.0 * dt));
 
     // Low golden-hour evening sun casts long dramatic shadows across the road & buildings
     this.sunTarget.position.copy(playerPos);
@@ -2916,7 +2925,7 @@ export class LeonidaWorld {
 
     const desiredFocusYaw =
       active?.side === 'left' ? -0.18 : active?.side === 'right' ? 0.18 : 0;
-    this.focusSideYaw = THREE.MathUtils.lerp(this.focusSideYaw, desiredFocusYaw, 0.06);
+    this.focusSideYaw = THREE.MathUtils.lerp(this.focusSideYaw, desiredFocusYaw, 1 - Math.exp(-4.0 * dt));
 
     const wheelSteer = THREE.MathUtils.clamp(-lateralSpeed * 0.05 - this.steerInput * 0.25, -0.35, 0.35);
     this.frontWheels.forEach((fw) => {
@@ -2995,15 +3004,12 @@ export class LeonidaWorld {
       const camHeight =
         (isPortrait ? 3.2 : isMobile ? 2.75 : 2.35) - speedNorm * 0.08 + heroSweepY + cineBreathY + showcaseDrop;
       const lookAhead = (isPortrait ? 13 : 10) + speedNorm * 2.8;
-      const shakeAmt = mph > 52 ? speedNorm * 0.016 : 0;
-      const shakeX = Math.sin(elapsed * 42) * shakeAmt;
-      const shakeY = Math.cos(elapsed * 53) * shakeAmt;
 
       highwayCamPos = playerPos
         .clone()
         .addScaledVector(tangent, -camBack * dirSign)
-        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.2 : 5.5) + heroSweepX + shakeX)
-        .add(new THREE.Vector3(0, camHeight + shakeY, 0));
+        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.2 : 5.5) + heroSweepX)
+        .add(new THREE.Vector3(0, camHeight, 0));
       highwayCamLook = playerPos
         .clone()
         .addScaledVector(tangent, lookAhead * dirSign)
@@ -3016,14 +3022,14 @@ export class LeonidaWorld {
     const baseFov = isPortrait ? 72 : 48;
     const targetFov = baseFov + speedNormFov * 9.0 - (isBraking && mph > 15 ? 2.0 : 0);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.12);
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-6.0 * dt));
       this.camera.updateProjectionMatrix();
     }
 
-    // Procedural dynamic lighting updates (white headlight & red brake reflections on wet road, neon aura, streetlamp)
+    // Procedural dynamic lighting updates (smoothly lerped light pools so crossing lamp/board zones never pops)
     this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 7.2).setY(0.95);
     this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
-    this.carBrakeLight.intensity = isBraking ? 10.5 : 3.8;
+    this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 10.5 : 3.8, 0.2);
     this.carNeonLight.position.copy(playerPos).setY(0.55);
     this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
 
@@ -3032,7 +3038,8 @@ export class LeonidaWorld {
     const lampTan = this.roadCurve.getTangentAt(nearestLampT).normalize();
     const lampRight = new THREE.Vector3().crossVectors(lampTan, new THREE.Vector3(0, 1, 0)).normalize();
     const lampSide = this.laneOffset >= 0 ? 5.2 : -5.2;
-    this.streetPoolLight.position.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
+    const targetLampPos = lampPos.clone().addScaledVector(lampRight, lampSide).setY(5.0);
+    this.streetPoolLight.position.lerp(targetLampPos, 1 - Math.exp(-8.0 * dt));
 
     // Nearest event board casts neon cyan/pink light onto the wet road & car
     if (nearest && nearest.id !== 'hero' && nearest.id !== 'register') {
@@ -3041,7 +3048,8 @@ export class LeonidaWorld {
       const bTan = this.roadCurve.getTangentAt(bRoadT).normalize();
       const bRight = new THREE.Vector3().crossVectors(bTan, new THREE.Vector3(0, 1, 0)).normalize();
       const bSide = nearest.side === 'left' ? -1 : 1;
-      this.boardPoolLight.position.copy(bp).addScaledVector(bRight, bSide * 7.2).setY(4.5);
+      const targetBoardPos = bp.clone().addScaledVector(bRight, bSide * 7.2).setY(4.5);
+      this.boardPoolLight.position.lerp(targetBoardPos, 1 - Math.exp(-8.0 * dt));
       const bEv = EVENTS.find((e) => e.id === nearest.id);
       this.boardPoolLight.color.setHex(bEv ? bEv.accentHex : nearest.side === 'left' ? 0x00f0ff : 0xff2e93);
     }

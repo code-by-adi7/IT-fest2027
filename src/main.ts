@@ -392,7 +392,7 @@ btnEnterLeonida.addEventListener('click', () => {
   radio.start(850);
   window.scrollTo(0, 0);
   world.setScrollProgress(0);
-  if (document.documentElement.requestFullscreen) {
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
     document.documentElement.requestFullscreen().catch(() => { });
   }
   loadingScreen.classList.add('hidden');
