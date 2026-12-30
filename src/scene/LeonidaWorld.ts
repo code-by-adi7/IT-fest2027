@@ -153,6 +153,14 @@ export class LeonidaWorld {
   private luciaSpot: THREE.Group | null = null;
   private luciaModel: THREE.Object3D | null = null;
   private luciaBasePos = new THREE.Vector3();
+  private luciaBones: {
+    head?: THREE.Object3D;
+    spine?: THREE.Object3D;
+    leftArm?: THREE.Object3D;
+    rightArm?: THREE.Object3D;
+    leftForeArm?: THREE.Object3D;
+    rightForeArm?: THREE.Object3D;
+  } = {};
   private sunLight!: THREE.DirectionalLight;
   private sunTarget = new THREE.Object3D();
   private hemiLight!: THREE.HemisphereLight;
@@ -728,9 +736,22 @@ export class LeonidaWorld {
     const plaza = new THREE.Group();
     plaza.position.copy(endPt);
 
+    const plazaTexLoader = new THREE.TextureLoader();
+    const plazaAsphalt = this.configureTex(plazaTexLoader.load('/textures/highway-asphalt.jpg'), 5, 5);
+    plazaAsphalt.colorSpace = THREE.SRGBColorSpace;
+    const plazaAsphaltNm = this.configureTex(plazaTexLoader.load('/textures/asphalt-nm.jpg'), 5, 5);
+
     const plazaPad = new THREE.Mesh(
       new THREE.CylinderGeometry(18, 18, 0.06, 32),
-      new THREE.MeshStandardMaterial({ color: 0x262133, roughness: 0.75 })
+      new THREE.MeshStandardMaterial({
+        map: plazaAsphalt,
+        normalMap: plazaAsphaltNm,
+        normalScale: new THREE.Vector2(6.0, 6.0),
+        color: 0x7c7c88,
+        roughness: 0.96,
+        metalness: 0.0,
+        envMapIntensity: 0.35,
+      })
     );
     plazaPad.receiveShadow = true;
     plazaPad.position.y = 0.025;
@@ -801,6 +822,17 @@ export class LeonidaWorld {
         luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
         this.luciaModel = luciaModel;
         luciaSpot.add(luciaModel);
+
+        // Cache skeletal bones for procedural breathing, head look, and welcoming wave
+        luciaModel.traverse((obj) => {
+          const n = obj.name.toLowerCase();
+          if (!this.luciaBones.head && (n.includes('head') || n.includes('neck'))) this.luciaBones.head = obj;
+          else if (!this.luciaBones.spine && (n.includes('spine2') || n.includes('spine1') || n.includes('spine'))) this.luciaBones.spine = obj;
+          else if (!this.luciaBones.leftForeArm && n.includes('leftforearm')) this.luciaBones.leftForeArm = obj;
+          else if (!this.luciaBones.rightForeArm && n.includes('rightforearm')) this.luciaBones.rightForeArm = obj;
+          else if (!this.luciaBones.leftArm && (n.includes('leftarm') || n.includes('upperarm_l'))) this.luciaBones.leftArm = obj;
+          else if (!this.luciaBones.rightArm && (n.includes('rightarm') || n.includes('upperarm_r'))) this.luciaBones.rightArm = obj;
+        });
 
         const idleClip =
           gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
@@ -1482,36 +1514,36 @@ export class LeonidaWorld {
             new THREE.BoxGeometry(w, h, w),
             useBrick
               ? new THREE.MeshStandardMaterial({
-                  map: brickTex,
-                  bumpMap: brickTex,
-                  bumpScale: 0.18,
-                  emissiveMap: bTex.emissiveMap,
-                  emissive: new THREE.Color(0xffe0b2),
-                  emissiveIntensity: 0.45,
-                  color: 0xb59a9a,
-                  roughness: 0.9,
-                })
+                map: brickTex,
+                bumpMap: brickTex,
+                bumpScale: 0.18,
+                emissiveMap: bTex.emissiveMap,
+                emissive: new THREE.Color(0xffe0b2),
+                emissiveIntensity: 0.45,
+                color: 0xb59a9a,
+                roughness: 0.9,
+              })
               : useStucco
                 ? new THREE.MeshStandardMaterial({
-                    map: stuccoTex,
-                    bumpMap: stuccoTex,
-                    bumpScale: 0.16,
-                    emissiveMap: bTex.emissiveMap,
-                    emissive: new THREE.Color(0xffe0b2),
-                    emissiveIntensity: 0.42,
-                    color: paintHex,
-                    roughness: 0.88,
-                  })
+                  map: stuccoTex,
+                  bumpMap: stuccoTex,
+                  bumpScale: 0.16,
+                  emissiveMap: bTex.emissiveMap,
+                  emissive: new THREE.Color(0xffe0b2),
+                  emissiveIntensity: 0.42,
+                  color: paintHex,
+                  roughness: 0.88,
+                })
                 : new THREE.MeshStandardMaterial({
-                    map: bTex.map,
-                    emissiveMap: bTex.emissiveMap,
-                    emissive: new THREE.Color(0xffffff),
-                    emissiveIntensity: 0.85,
-                    bumpMap: bTex.bumpMap,
-                    bumpScale: 0.15,
-                    roughnessMap: bTex.roughnessMap,
-                    metalness: 0.45,
-                  })
+                  map: bTex.map,
+                  emissiveMap: bTex.emissiveMap,
+                  emissive: new THREE.Color(0xffffff),
+                  emissiveIntensity: 0.85,
+                  bumpMap: bTex.bumpMap,
+                  bumpScale: 0.15,
+                  roughnessMap: bTex.roughnessMap,
+                  metalness: 0.45,
+                })
           );
           bldg.position.copy(p).addScaledVector(right, -(24 + Math.random() * 24));
           bldg.position.y = h / 2 - 0.1;
@@ -2602,6 +2634,26 @@ export class LeonidaWorld {
       this.luciaSpot.rotation.y = Math.sin(elapsed * 0.9) * 0.38 - 0.35;
       if (this.luciaModel) {
         this.luciaModel.position.y = Math.abs(Math.sin(elapsed * 3.2)) * 0.035;
+      }
+      // Procedural skeletal motion (works even if GLB lacks an idle animation clip)
+      if (!this.luciaMixer) {
+        if (this.luciaBones.spine) {
+          this.luciaBones.spine.rotation.x = Math.sin(elapsed * 2.1) * 0.04;
+          this.luciaBones.spine.rotation.z = Math.sin(elapsed * 1.1) * 0.035;
+        }
+        if (this.luciaBones.head) {
+          this.luciaBones.head.rotation.y = Math.sin(elapsed * 1.3) * 0.25;
+          this.luciaBones.head.rotation.x = Math.sin(elapsed * 1.8) * 0.06;
+        }
+        if (this.luciaBones.leftArm) {
+          this.luciaBones.leftArm.rotation.z = 1.15 + Math.sin(elapsed * 1.7) * 0.06;
+        }
+        if (this.luciaBones.rightArm) {
+          this.luciaBones.rightArm.rotation.z = -1.15 - Math.sin(elapsed * 1.7) * 0.06;
+        }
+        if (this.luciaBones.rightForeArm) {
+          this.luciaBones.rightForeArm.rotation.z = -0.35 + Math.sin(elapsed * 4.2) * 0.22;
+        }
       }
     }
 
