@@ -1620,11 +1620,36 @@ export class LeonidaWorld {
     return { root, wheels, frontPivots, taillights };
   }
 
+  private getCarMeshesBox(root: THREE.Object3D): THREE.Box3 {
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const tmp = new THREE.Box3();
+    root.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const m = child as THREE.Mesh;
+        if (!m.visible) return;
+        tmp.setFromObject(m);
+        const s = new THREE.Vector3();
+        tmp.getSize(s);
+        // Ignore stray huge studio floor planes if any exist inside a GLB
+        if (s.y < 0.08 && (s.x > 8 || s.z > 8)) {
+          m.visible = false;
+          return;
+        }
+        box.union(tmp);
+      }
+    });
+    if (box.isEmpty()) {
+      box.setFromObject(root);
+    }
+    return box;
+  }
+
   private normalizeCarModel(raw: THREE.Object3D, targetLen = 4.55, flip180 = false): THREE.Group {
     const wrapper = new THREE.Group();
     const model = raw.clone(true);
 
-    const box0 = new THREE.Box3().setFromObject(model);
+    const box0 = this.getCarMeshesBox(model);
     const size0 = new THREE.Vector3();
     box0.getSize(size0);
 
@@ -1636,13 +1661,13 @@ export class LeonidaWorld {
       model.rotation.y += Math.PI;
     }
 
-    const box1 = new THREE.Box3().setFromObject(model);
+    const box1 = this.getCarMeshesBox(model);
     const size1 = new THREE.Vector3();
     box1.getSize(size1);
     const scale = targetLen / Math.max(0.01, size1.z);
     model.scale.setScalar(scale);
 
-    const box2 = new THREE.Box3().setFromObject(model);
+    const box2 = this.getCarMeshesBox(model);
     const center2 = new THREE.Vector3();
     box2.getCenter(center2);
     // Seat tires directly on the road surface (zero extra lift)
@@ -1694,9 +1719,14 @@ export class LeonidaWorld {
     return tex;
   }
 
-  private addSoftCarLights(carRoot: THREE.Object3D, trackPlayerBrakes: boolean) {
+  private addSoftCarLights(carRoot: THREE.Object3D, attachTarget: THREE.Object3D, trackPlayerBrakes: boolean) {
+    // Compute bounding box in carRoot's own unparented/local space so lights never offset with world position
+    const prevParent = carRoot.parent;
+    if (prevParent) prevParent.remove(carRoot);
     carRoot.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(carRoot);
+    const box = this.getCarMeshesBox(carRoot);
+    if (prevParent) prevParent.add(carRoot);
+
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
     box.getSize(size);
@@ -1743,7 +1773,7 @@ export class LeonidaWorld {
       );
       headSprite.position.set(center.x + x, headY, frontZ);
       headSprite.scale.set(0.75, 0.48, 1);
-      carRoot.add(headSprite);
+      attachTarget.add(headSprite);
 
       const brakeSprite = new THREE.Sprite(
         new THREE.SpriteMaterial({
@@ -1756,7 +1786,7 @@ export class LeonidaWorld {
       );
       brakeSprite.position.set(center.x + x, brakeY, rearZ);
       brakeSprite.scale.set(0.68, 0.42, 1);
-      carRoot.add(brakeSprite);
+      attachTarget.add(brakeSprite);
       if (trackPlayerBrakes) {
         this.playerBrakeSprites.push(brakeSprite);
       }
@@ -1852,7 +1882,7 @@ export class LeonidaWorld {
           this.frontWheels = [];
           this.taillights = [];
           this.playerBrakeSprites = [];
-          this.addSoftCarLights(model, true);
+          this.addSoftCarLights(model, this.carBody, true);
 
           this.renderer.compile(this.scene, this.camera);
           this.callbacks.onCarReady?.();
@@ -1906,7 +1936,7 @@ export class LeonidaWorld {
             }
           });
         }
-        this.addSoftCarLights(norm, false);
+        this.addSoftCarLights(norm, norm, false);
         npc.group.clear();
         npc.group.add(norm);
       });
@@ -1923,7 +1953,7 @@ export class LeonidaWorld {
             (child as THREE.Mesh).castShadow = true;
           }
         });
-        this.addSoftCarLights(norm, false);
+        this.addSoftCarLights(norm, norm, false);
         slot.clear();
         slot.add(norm);
       });
