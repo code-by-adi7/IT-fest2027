@@ -81,7 +81,7 @@ app.innerHTML = `
   <header class="top-hud">
     <div class="brand-pill" id="brand-home">
       <div>
-        <div class="brand-logo">TECHFIESTA <span class="brand-year">26-27</span></div>
+        <div class="brand-logo">TECHFIESTA 26-27</div>
         <div class="brand-sub">Shree Devi College of Info Science</div>
       </div>
     </div>
@@ -103,25 +103,31 @@ app.innerHTML = `
     </div>
   </header>
 
-  <!-- Mobile Navigation Bottom Sheet -->
+  <!-- Mobile Translucent In-World Navigation Menu -->
   <div class="mobile-nav-drawer" id="mobile-nav-drawer">
-    <div class="mobile-nav-panel" id="mobile-nav-panel">
-      <div class="sheet-handle"></div>
+    <div class="mobile-nav-panel">
       <div class="mobile-nav-header">
-        <span class="mobile-nav-kicker">LEONIDA GPS • STOPS</span>
+        <span class="mobile-nav-kicker">LEONIDA GPS • MENU</span>
         <button class="mobile-nav-close" id="mobile-nav-close" aria-label="Close Menu">✕</button>
       </div>
-      <div class="mobile-nav-grid" id="mobile-nav-grid">
-        ${ROAD_STOPS.map(
-  (s) => `
-          <button class="mobile-nav-item" data-mobile-jump="${s.id}">
-            <span class="mobile-nav-name">${s.label}</span>
+      <div class="mobile-nav-section-title">MISSIONS &amp; EVENTS</div>
+      <div class="mobile-nav-grid">
+        ${EVENTS.map(
+  (ev) => `
+          <button class="mobile-nav-item" data-mobile-jump="${ev.id}">
+            <span class="mobile-nav-name">${ev.name}</span>
+            <span class="mobile-nav-sub">${ev.tagline}</span>
           </button>`
 ).join('')}
       </div>
-      <div class="mobile-nav-footer">
-        <button class="btn-primary mobile-nav-reg" id="mobile-nav-reg-btn">REGISTER NOW</button>
+      <div class="mobile-nav-section-title">GUIDELINES &amp; CREW</div>
+      <div class="mobile-nav-row">
+        <button class="mobile-nav-chip" data-mobile-jump="rules">RULES</button>
+        <button class="mobile-nav-chip" data-mobile-jump="about">CONTACT</button>
+        <button class="mobile-nav-chip" data-mobile-jump="crew">CREW</button>
+        <button class="mobile-nav-chip" data-mobile-jump="hero">START</button>
       </div>
+      <button class="btn-primary mobile-nav-reg" id="mobile-nav-reg-btn">REGISTER NOW</button>
     </div>
   </div>
 
@@ -140,25 +146,18 @@ app.innerHTML = `
     </div>
   </section>
 
-  <div class="console-backdrop" id="console-backdrop"></div>
   <!-- Smooth Floating Interactive Event Console (No teleportation, no round walls) -->
   <aside class="event-console side-left" id="event-console">
-    <div class="sheet-handle" id="console-handle"></div>
     <div class="console-top">
       <span class="console-kicker" id="console-kicker">LEFT SIDE • MISSION</span>
       <div class="console-nav">
-        <button class="console-arrow" id="console-prev" title="Previous Stop" aria-label="Previous Stop">◀</button>
-        <button class="console-arrow" id="console-next" title="Next Stop" aria-label="Next Stop">▶</button>
-        <button class="console-arrow" id="console-toggle" title="Collapse / Expand">More</button>
+        <button class="console-arrow" id="console-prev" title="Previous Stop">◀</button>
+        <button class="console-arrow" id="console-next" title="Next Stop">▶</button>
+        <button class="console-arrow" id="console-toggle" title="Collapse / Expand">▾</button>
       </div>
     </div>
-    <div class="console-header-row">
-      <div class="console-headings">
-        <h2 class="console-title" id="console-title">WEB DESIGNING</h2>
-        <p class="console-tagline" id="console-tagline">Fix it. Build it. Present it.</p>
-      </div>
-      <button class="btn-primary console-mini-reg" id="console-mini-reg">Register</button>
-    </div>
+    <h2 class="console-title" id="console-title">WEB DESIGNING</h2>
+    <p class="console-tagline" id="console-tagline">Fix it. Build it. Present it.</p>
     <div class="console-tabs" id="console-tabs"></div>
     <div class="console-body" id="console-body"></div>
     <div class="console-footer" id="console-footer">
@@ -433,17 +432,6 @@ let currentStopIndex = 0;
 let activeConsoleStopId: string | null = null;
 let prevMph = 0;
 let lastHeroT = -1;
-let lastGpsPctStr = '';
-let lastDotCx = '';
-let lastDotCy = '';
-let lastEndVisible: boolean | null = null;
-let lastZoneText = '';
-let lastMinimapStopId: string | null | undefined = undefined;
-let lastSpeedStr = '';
-let lastGearStr = '';
-
-const mapPlayerDot = document.getElementById('map-player-dot');
-const minimapStopBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.minimap-stop'));
 
 const world = new LeonidaWorld(canvas, {
   onCarReady: () => {
@@ -454,15 +442,8 @@ const world = new LeonidaWorld(canvas, {
     }
   },
   onSpeedChange: (mph, dir) => {
-    const mphStr = String(mph).padStart(2, '0');
-    if (mphStr !== lastSpeedStr) {
-      lastSpeedStr = mphStr;
-      speedVal.textContent = mphStr;
-    }
-    if (dir !== lastGearStr) {
-      lastGearStr = dir;
-      gearVal.textContent = dir;
-    }
+    speedVal.textContent = String(mph).padStart(2, '0');
+    gearVal.textContent = dir;
     radio.updateEngine(mph, mph < prevMph - 1);
     prevMph = mph;
   },
@@ -472,24 +453,15 @@ const world = new LeonidaWorld(canvas, {
     setTimeout(() => speedoBox.classList.remove('impact'), 260);
   },
   onStopChange: (stop, progress) => {
-    const pctStr = `${Math.round(progress * 100)}%`;
-    if (pctStr !== lastGpsPctStr) {
-      lastGpsPctStr = pctStr;
-      gpsPct.textContent = pctStr;
-    }
+    gpsPct.textContent = `${Math.round(progress * 100)}%`;
 
-    // Update live player dot on GTA GPS Map only when coordinates change
-    if (mapPlayerDot) {
-      const cx = (82 + Math.sin(progress * Math.PI * 3.2) * 14).toFixed(1);
-      const cy = (110 - progress * 100).toFixed(1);
-      if (cx !== lastDotCx) {
-        lastDotCx = cx;
-        mapPlayerDot.setAttribute('cx', cx);
-      }
-      if (cy !== lastDotCy) {
-        lastDotCy = cy;
-        mapPlayerDot.setAttribute('cy', cy);
-      }
+    // Update live player dot on GTA GPS Map
+    const dot = document.getElementById('map-player-dot');
+    if (dot) {
+      const y = 110 - progress * 100;
+      const x = 82 + Math.sin(progress * Math.PI * 3.2) * 14;
+      dot.setAttribute('cx', x.toFixed(1));
+      dot.setAttribute('cy', y.toFixed(1));
     }
 
     // Scroll-driven 3D fly-through zoom (GPU-friendly scale & cached DOM updates)
@@ -509,43 +481,29 @@ const world = new LeonidaWorld(canvas, {
       }
     }
 
-    const endVisible = progress >= 0.945;
-    if (endVisible !== lastEndVisible) {
-      lastEndVisible = endVisible;
-      if (endVisible) {
-        endFooter.classList.add('visible');
-        eventConsole.classList.remove('visible');
-      } else {
-        endFooter.classList.remove('visible');
-      }
+    if (progress >= 0.945) {
+      endFooter.classList.add('visible');
+      eventConsole.classList.remove('visible');
+    } else {
+      endFooter.classList.remove('visible');
     }
 
     if (stop) {
       const idx = ROAD_STOPS.findIndex((s) => s.id === stop.id);
       if (idx !== -1) currentStopIndex = idx;
     }
-    const nextZoneText = stop ? stop.label : 'LEONIDA HIGHWAY';
-    if (nextZoneText !== lastZoneText) {
-      lastZoneText = nextZoneText;
-      zoneLabel.textContent = nextZoneText;
-    }
+    zoneLabel.textContent = stop ? stop.label : 'LEONIDA HIGHWAY';
 
-    const stopId = stop?.id ?? null;
-    if (stopId !== lastMinimapStopId) {
-      lastMinimapStopId = stopId;
-      for (const btn of minimapStopBtns) {
-        btn.classList.toggle('active', btn.dataset.stopId === stopId);
-      }
-    }
+    document.querySelectorAll<HTMLButtonElement>('.minimap-stop').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.stopId === stop?.id);
+    });
 
     if (!stop || stop.id === 'hero') {
       activeConsoleStopId = null;
       eventConsole.classList.remove('visible');
-      document.body.classList.remove('mobile-card-visible');
       return;
     }
 
-    document.body.classList.add('mobile-card-visible');
     if (stop.id !== activeConsoleStopId) {
       activeConsoleStopId = stop.id;
       renderEventConsole(stop);
@@ -556,7 +514,8 @@ const world = new LeonidaWorld(canvas, {
     if (stop) {
       scrollToT(stop.t);
       if (window.innerWidth <= 768) {
-        setEventSheetOpen(true);
+        eventConsole.classList.remove('collapsed');
+        updateToggleBtn();
       }
     }
   },
@@ -570,7 +529,6 @@ function scrollToT(t: number) {
 window.addEventListener(
   'scroll',
   () => {
-    if (isMobileSheetOpen()) return;
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const progress = window.scrollY / maxScroll;
     world.setScrollProgress(progress);
@@ -589,11 +547,6 @@ function setConsoleTabs(tabs: ConsoleTab[]) {
     .map((t, i) => `<button class="console-tab ${i === 0 ? 'active' : ''}" data-tab="${i}">${t.label}</button>`)
     .join('');
   consoleBody.innerHTML = tabs[0].html;
-  consoleBody.scrollTop = 0;
-  const single = tabs.length < 2;
-  consoleTabs.style.display = single ? 'none' : '';
-  // On phones the card already shows the overview, so "More" is only needed for extra tabs
-  eventConsole.classList.toggle('single-tab', single);
 
   consoleTabs.querySelectorAll<HTMLButtonElement>('.console-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -608,11 +561,7 @@ function setConsoleTabs(tabs: ConsoleTab[]) {
 function renderEventConsole(stop: RoadStop) {
   eventConsole.classList.remove('side-left', 'side-right');
   eventConsole.classList.add(stop.side === 'left' ? 'side-left' : 'side-right');
-  if (window.innerWidth <= 768 && !isSheetOpenState) {
-    eventConsole.classList.add('collapsed');
-  }
   updateToggleBtn();
-  const miniRegBtn = document.getElementById('console-mini-reg')!;
 
   const sideText = stop.side === 'left' ? 'LEFT SIDE' : stop.side === 'right' ? 'RIGHT SIDE' : 'FINAL STOP';
   const ev = EVENTS.find((e) => e.id === stop.id);
@@ -624,8 +573,6 @@ function renderEventConsole(stop: RoadStop) {
     consoleRegBtn.style.display = 'block';
     consoleRegBtn.textContent = 'REGISTER FOR THIS EVENT';
     consoleRegBtn.onclick = () => openRegisterModal(ev.id);
-    miniRegBtn.style.display = 'inline-flex';
-    miniRegBtn.onclick = () => openRegisterModal(ev.id);
 
     const tabs: ConsoleTab[] = [
       {
@@ -665,7 +612,6 @@ function renderEventConsole(stop: RoadStop) {
     consoleTitle.textContent = ABOUT_DATA.heading;
     consoleTagline.textContent = 'Shree Devi College of Information Science';
     consoleRegBtn.style.display = 'none';
-    miniRegBtn.style.display = 'none';
     setConsoleTabs([
       { label: 'ABOUT', html: `<p>${ABOUT_DATA.body}</p>` },
       {
@@ -689,7 +635,6 @@ function renderEventConsole(stop: RoadStop) {
     consoleTitle.textContent = 'Meet the Crew';
     consoleTagline.textContent = 'The faces of Techfiesta 26-27';
     consoleRegBtn.style.display = 'none';
-    miniRegBtn.style.display = 'none';
     setConsoleTabs([
       {
         label: 'CREW',
@@ -703,7 +648,6 @@ function renderEventConsole(stop: RoadStop) {
     consoleTitle.textContent = 'General Instructions';
     consoleTagline.textContent = 'All Events';
     consoleRegBtn.style.display = 'none';
-    miniRegBtn.style.display = 'none';
     setConsoleTabs([
       {
         label: 'RULES',
@@ -717,8 +661,6 @@ function renderEventConsole(stop: RoadStop) {
     consoleRegBtn.style.display = 'block';
     consoleRegBtn.textContent = 'OPEN REGISTRATION';
     consoleRegBtn.onclick = () => openRegisterModal();
-    miniRegBtn.style.display = 'inline-flex';
-    miniRegBtn.onclick = () => openRegisterModal();
     setConsoleTabs([
       { label: 'JOIN', html: `<p>${REGISTER_TEXT.subtext}</p>` },
     ]);
@@ -734,12 +676,10 @@ function openRegisterModal(preselectEventId?: string) {
     });
   }
   regModal.classList.add('open');
-  world.setPaused(true);
 }
 
 function closeRegisterModal() {
   regModal.classList.remove('open');
-  world.setPaused(false);
 }
 
 // ================= CONTROLS & STEERING =================
@@ -783,156 +723,26 @@ const goNextStop = () => {
 };
 
 const consoleToggleBtn = document.getElementById('console-toggle')!;
-const consoleBackdrop = document.getElementById('console-backdrop')!;
-const mobileNavDrawer = document.getElementById('mobile-nav-drawer')!;
-const mobileNavPanel = document.getElementById('mobile-nav-panel')!;
-const mobileNavItems = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mobile-jump]'));
-
-let isSheetOpenState = false;
-let pushedSheetHistory = false;
-
-function isMobileSheetOpen(): boolean {
-  return (
-    window.innerWidth <= 768 &&
-    (!eventConsole.classList.contains('collapsed') && eventConsole.classList.contains('visible') ||
-      mobileNavDrawer.classList.contains('open'))
-  );
-}
-
-function syncBodyScrollLock() {
-  const locked = isMobileSheetOpen();
-  document.documentElement.classList.toggle('sheet-scroll-locked', locked);
-  document.body.classList.toggle('sheet-scroll-locked', locked);
-}
-
 function updateToggleBtn() {
   const isCollapsed = eventConsole.classList.contains('collapsed');
   if (window.innerWidth <= 768) {
-    consoleToggleBtn.textContent = isCollapsed ? 'More' : '✕';
+    consoleToggleBtn.textContent = isCollapsed ? 'DETAILS ▴' : '✕';
   } else {
     consoleToggleBtn.textContent = isCollapsed ? '▸' : '▾';
   }
 }
-
-function setEventSheetOpen(open: boolean, fromPopState = false) {
-  if (window.innerWidth > 768) {
-    eventConsole.classList.toggle('collapsed', !open);
-    updateToggleBtn();
-    return;
-  }
-  isSheetOpenState = open;
-  eventConsole.classList.toggle('collapsed', !open);
-  consoleBackdrop.classList.toggle('open', open);
-  updateToggleBtn();
-  syncBodyScrollLock();
-
-  if (open && !pushedSheetHistory) {
-    pushedSheetHistory = true;
-    history.pushState({ mobileSheet: 'event' }, '');
-  } else if (!open && pushedSheetHistory && !fromPopState && !mobileNavDrawer.classList.contains('open')) {
-    pushedSheetHistory = false;
-    history.back();
-  }
-}
-
-function setMenuSheetOpen(open: boolean, fromPopState = false) {
-  if (open) {
-    const activeId = ROAD_STOPS[currentStopIndex]?.id || 'hero';
-    for (const item of mobileNavItems) {
-      item.classList.toggle('active', item.dataset.mobileJump === activeId);
-    }
-    if (!eventConsole.classList.contains('collapsed')) {
-      eventConsole.classList.add('collapsed');
-      consoleBackdrop.classList.remove('open');
-      isSheetOpenState = false;
-      updateToggleBtn();
-    }
-  }
-  mobileNavDrawer.classList.toggle('open', open);
-  syncBodyScrollLock();
-
-  if (open && !pushedSheetHistory) {
-    pushedSheetHistory = true;
-    history.pushState({ mobileSheet: 'menu' }, '');
-  } else if (!open && pushedSheetHistory && !fromPopState) {
-    pushedSheetHistory = false;
-    history.back();
-  }
-}
-
-if (window.innerWidth <= 768) {
-  eventConsole.classList.add('collapsed');
-}
 updateToggleBtn();
-
-window.addEventListener('popstate', () => {
-  if (mobileNavDrawer.classList.contains('open')) {
-    pushedSheetHistory = false;
-    setMenuSheetOpen(false, true);
-  } else if (window.innerWidth <= 768 && !eventConsole.classList.contains('collapsed')) {
-    pushedSheetHistory = false;
-    setEventSheetOpen(false, true);
-  }
-});
-
-// Swipe gestures for mobile sheets (up on collapsed card -> open, down on sheet -> close)
-let cardTouchY = 0;
-eventConsole.addEventListener(
-  'touchstart',
-  (e) => {
-    cardTouchY = e.touches[0].clientY;
-  },
-  { passive: true }
-);
-eventConsole.addEventListener(
-  'touchend',
-  (e) => {
-    if (window.innerWidth > 768) return;
-    const dy = e.changedTouches[0].clientY - cardTouchY;
-    if (eventConsole.classList.contains('collapsed') && dy < -32) {
-      setEventSheetOpen(true);
-    } else if (!eventConsole.classList.contains('collapsed') && dy > 52 && consoleBody.scrollTop <= 2) {
-      setEventSheetOpen(false);
-    }
-  },
-  { passive: true }
-);
-
-let navTouchY = 0;
-mobileNavPanel.addEventListener(
-  'touchstart',
-  (e) => {
-    navTouchY = e.touches[0].clientY;
-  },
-  { passive: true }
-);
-mobileNavPanel.addEventListener(
-  'touchend',
-  (e) => {
-    const dy = e.changedTouches[0].clientY - navTouchY;
-    const grid = document.getElementById('mobile-nav-grid')!;
-    if (dy > 52 && grid.scrollTop <= 2) {
-      setMenuSheetOpen(false);
-    }
-  },
-  { passive: true }
-);
 
 document.getElementById('console-prev')!.addEventListener('click', goPrevStop);
 document.getElementById('console-next')!.addEventListener('click', goNextStop);
 consoleToggleBtn.addEventListener('click', () => {
+  eventConsole.classList.toggle('collapsed');
+  updateToggleBtn();
+});
+consoleTitle.addEventListener('click', () => {
   if (window.innerWidth <= 768) {
-    setEventSheetOpen(eventConsole.classList.contains('collapsed'));
-  } else {
     eventConsole.classList.toggle('collapsed');
     updateToggleBtn();
-  }
-});
-consoleBackdrop.addEventListener('click', () => setEventSheetOpen(false));
-document.getElementById('console-handle')!.addEventListener('click', () => setEventSheetOpen(false));
-consoleTitle.addEventListener('click', () => {
-  if (window.innerWidth <= 768 && eventConsole.classList.contains('collapsed')) {
-    setEventSheetOpen(true);
   }
 });
 document.getElementById('btn-prev-stop')!.addEventListener('click', goPrevStop);
@@ -945,22 +755,31 @@ document.getElementById('btn-register-top')!.addEventListener('click', () => ope
 document.getElementById('btn-hero-register')!.addEventListener('click', () => openRegisterModal());
 document.getElementById('btn-hero-explore')!.addEventListener('click', () => scrollToT(0.24));
 
-document.getElementById('btn-mobile-menu')!.addEventListener('click', () => setMenuSheetOpen(true));
-document.getElementById('mobile-nav-close')!.addEventListener('click', () => setMenuSheetOpen(false));
+const mobileNavDrawer = document.getElementById('mobile-nav-drawer')!;
+const closeMobileNav = () => mobileNavDrawer.classList.remove('open');
+
+document.getElementById('btn-mobile-menu')!.addEventListener('click', () => {
+  mobileNavDrawer.classList.add('open');
+});
+document.getElementById('mobile-nav-close')!.addEventListener('click', closeMobileNav);
 mobileNavDrawer.addEventListener('click', (e) => {
-  if (e.target === mobileNavDrawer) setMenuSheetOpen(false);
+  if (e.target === mobileNavDrawer) closeMobileNav();
 });
 document.getElementById('mobile-nav-reg-btn')!.addEventListener('click', () => {
-  setMenuSheetOpen(false);
+  closeMobileNav();
   openRegisterModal();
 });
-mobileNavItems.forEach((btn) => {
+document.querySelectorAll<HTMLButtonElement>('[data-mobile-jump]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const stopId = btn.dataset.mobileJump;
-    setMenuSheetOpen(false);
+    closeMobileNav();
     const stop = ROAD_STOPS.find((s) => s.id === stopId);
     if (stop) {
       scrollToT(stop.t);
+      if (stop.id !== 'hero') {
+        eventConsole.classList.remove('collapsed');
+        updateToggleBtn();
+      }
     }
   });
 });
