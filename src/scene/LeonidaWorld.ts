@@ -2,7 +2,92 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { EVENTS, ROAD_STOPS, RoadStop } from '../data/festData';
+
+const LeonidaAoMotionShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    tDepth: { value: null },
+    uResolution: { value: new THREE.Vector2(1280, 720) },
+    uNear: { value: 0.1 },
+    uFar: { value: 820.0 },
+    uBlur: { value: 0.0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform sampler2D tDepth;
+    uniform vec2 uResolution;
+    uniform float uNear;
+    uniform float uFar;
+    uniform float uBlur;
+    varying vec2 vUv;
+
+    float getViewZ(vec2 uv) {
+      float d = texture2D(tDepth, clamp(uv, 0.001, 0.999)).x;
+      float zNdc = d * 2.0 - 1.0;
+      return (2.0 * uNear * uFar) / (uFar + uNear - zNdc * (uFar - uNear));
+    }
+
+    void main() {
+      vec4 baseCol = texture2D(tDiffuse, vUv);
+
+      // 1. Speed-Reactive Radial Motion Blur (car center stays crisp, road & sides streak)
+      vec3 col = baseCol.rgb;
+      if (uBlur > 0.0015) {
+        vec2 radial = vUv - vec2(0.5, 0.42);
+        float dist = length(radial);
+        float edgeMask = smoothstep(0.16, 0.72, dist);
+        vec2 stepVec = radial * uBlur * edgeMask * 0.22;
+        vec3 accum = col;
+        for (int i = 1; i <= 5; i++) {
+          vec2 sampleUv = clamp(vUv - stepVec * float(i), 0.001, 0.999);
+          accum += texture2D(tDiffuse, sampleUv).rgb;
+        }
+        col = accum / 6.0;
+      }
+
+      // 2. Fast 8-tap Screen-Space Ambient Occlusion (contact & crevice grounding)
+      float centerZ = getViewZ(vUv);
+      if (centerZ < 150.0) {
+        vec2 texel = 1.0 / uResolution;
+        float radius = clamp(26.0 / max(centerZ, 3.0), 1.5, 8.5);
+        float occ = 0.0;
+
+        const vec2 dirs[8] = vec2[8](
+          vec2(1.0, 0.0), vec2(-1.0, 0.0),
+          vec2(0.0, 1.0), vec2(0.0, -1.0),
+          vec2(0.707, 0.707), vec2(-0.707, 0.707),
+          vec2(0.707, -0.707), vec2(-0.707, -0.707)
+        );
+
+        for (int i = 0; i < 8; i++) {
+          float ring = (i < 4) ? 0.55 : 1.0;
+          vec2 sampleUv = vUv + dirs[i] * texel * radius * ring;
+          float sampleZ = getViewZ(sampleUv);
+          float dz = centerZ - sampleZ;
+          float rangeCheck = smoothstep(2.6, 0.12, abs(dz));
+          occ += step(0.045, dz) * rangeCheck;
+        }
+
+        float ao = 1.0 - (occ / 8.0) * 0.42 * smoothstep(150.0, 28.0, centerZ);
+        col *= ao;
+      }
+
+      gl_FragColor = vec4(col, baseCol.a);
+    }
+  `,
+};
 
 export interface WorldCallbacks {
   onStopChange: (stop: RoadStop | null, progress: number) => void;
@@ -58,6 +143,9 @@ export class LeonidaWorld {
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
+  private composer!: EffectComposer;
+  private aoMotionPass!: ShaderPass;
+  private motionBlurAmount = 0;
   private loadLuciaFn?: () => void;
   private loadPedestrianGlbsFn?: () => void;
 
@@ -113,6 +201,28 @@ export class LeonidaWorld {
       0.1,
       820
     );
+
+    const pr = this.renderer.getPixelRatio();
+    const rtW = Math.max(1, Math.floor(window.innerWidth * pr));
+    const rtH = Math.max(1, Math.floor(window.innerHeight * pr));
+    const depthTex1 = new THREE.DepthTexture(rtW, rtH);
+    depthTex1.type = THREE.UnsignedShortType;
+    const depthTex2 = new THREE.DepthTexture(rtW, rtH);
+    depthTex2.type = THREE.UnsignedShortType;
+    const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
+      type: THREE.HalfFloatType,
+      depthBuffer: true,
+      depthTexture: depthTex1,
+    });
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.composer.renderTarget2.depthTexture = depthTex2;
+    this.composer.setPixelRatio(pr);
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.aoMotionPass = new ShaderPass(LeonidaAoMotionShader);
+    this.aoMotionPass.uniforms.uResolution.value.set(rtW, rtH);
+    this.composer.addPass(this.aoMotionPass);
+    this.composer.addPass(new OutputPass());
 
     this.roadCurve = this.createRoadCurve();
     this.setupEnvironmentAndLights();
@@ -1930,6 +2040,12 @@ export class LeonidaWorld {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    const pr = this.renderer.getPixelRatio();
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.aoMotionPass.uniforms.uResolution.value.set(
+      Math.max(1, Math.floor(window.innerWidth * pr)),
+      Math.max(1, Math.floor(window.innerHeight * pr))
+    );
   };
 
   private animate = () => {
@@ -2177,7 +2293,11 @@ export class LeonidaWorld {
     this.camera.position.lerp(highwayCamPos, isParkedAtEnd ? 0.12 : 0.42);
     this.camera.lookAt(highwayCamLook);
 
-    this.renderer.render(this.scene, this.camera);
+    const targetBlur = isParkedAtEnd || mph < 6 ? 0 : Math.min(1, mph / 150) * 0.055;
+    this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
+    this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
+    this.aoMotionPass.uniforms.tDepth.value = this.composer.readBuffer.depthTexture;
+    this.composer.render();
   };
 
   public destroy() {
@@ -2185,6 +2305,7 @@ export class LeonidaWorld {
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointerup', this.onPointerUp);
+    this.composer.dispose();
     this.renderer.dispose();
   }
 }
