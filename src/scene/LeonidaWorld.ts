@@ -3,22 +3,236 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { EVENTS, ROAD_STOPS, RoadStop } from '../data/festData';
 
-const LeonidaAoMotionShader = {
+/**
+ * Subtle half-resolution Horizon-Based GTAO + bilateral denoise pass for desktop WebGLRenderer.
+ */
+class HalfResGtaoPass extends Pass {
+  private gtaoRT: THREE.WebGLRenderTarget;
+  private denoiseRT: THREE.WebGLRenderTarget;
+  private gtaoMat: THREE.ShaderMaterial;
+  private denoiseMat: THREE.ShaderMaterial;
+  private compositeMat: THREE.ShaderMaterial;
+  private quad: FullScreenQuad;
+  public tDepth: THREE.Texture | null = null;
+
+  constructor(width: number, height: number, camera: THREE.PerspectiveCamera) {
+    super();
+    const hw = Math.max(1, Math.floor(width * 0.5));
+    const hh = Math.max(1, Math.floor(height * 0.5));
+    this.gtaoRT = new THREE.WebGLRenderTarget(hw, hh, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+    });
+    this.denoiseRT = new THREE.WebGLRenderTarget(hw, hh, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+    });
+
+    this.gtaoMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDepth: { value: null },
+        uHalfRes: { value: new THREE.Vector2(hw, hh) },
+        uNear: { value: camera.near },
+        uFar: { value: camera.far },
+        uTanHalfFov: { value: Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) },
+        uAspect: { value: camera.aspect },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDepth;
+        uniform vec2 uHalfRes;
+        uniform float uNear;
+        uniform float uFar;
+        uniform float uTanHalfFov;
+        uniform float uAspect;
+        varying vec2 vUv;
+
+        float getViewZ(vec2 uv) {
+          float d = texture2D(tDepth, clamp(uv, 0.001, 0.999)).x;
+          float zNdc = d * 2.0 - 1.0;
+          return (2.0 * uNear * uFar) / (uFar + uNear - zNdc * (uFar - uNear));
+        }
+
+        vec3 getViewPos(vec2 uv, float z) {
+          vec2 ndc = uv * 2.0 - 1.0;
+          return vec3(ndc.x * uAspect * uTanHalfFov * z, ndc.y * uTanHalfFov * z, -z);
+        }
+
+        float hash12(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+
+        void main() {
+          float cz = getViewZ(vUv);
+          if (cz > 120.0) {
+            gl_FragColor = vec4(1.0);
+            return;
+          }
+          vec3 cPos = getViewPos(vUv, cz);
+          vec3 n = normalize(cross(dFdx(cPos), dFdy(cPos)));
+          vec2 texel = 1.0 / uHalfRes;
+          float radPx = clamp(24.0 / max(cz, 2.5), 2.0, 16.0);
+          float jitter = hash12(gl_FragCoord.xy) * 6.2831853;
+
+          float occ = 0.0;
+          for (int i = 0; i < 4; i++) {
+            float ang = jitter + float(i) * 1.5707963;
+            vec2 dir = vec2(cos(ang), sin(ang));
+            float maxSin = 0.0;
+            for (int s = 1; s <= 3; s++) {
+              vec2 suv = vUv + dir * texel * radPx * (float(s) / 3.0);
+              float sz = getViewZ(suv);
+              vec3 diff = getViewPos(suv, sz) - cPos;
+              float dist = length(diff);
+              if (dist > 0.05 && dist < 3.5) {
+                float h = dot(diff / dist, n);
+                float falloff = 1.0 - smoothstep(1.2, 3.5, dist);
+                maxSin = max(maxSin, clamp(h, 0.0, 1.0) * falloff);
+              }
+            }
+            occ += maxSin;
+          }
+          float ao = 1.0 - (occ * 0.25) * 0.72 * smoothstep(120.0, 22.0, cz);
+          gl_FragColor = vec4(clamp(ao, 0.25, 1.0), 0.0, 0.0, 1.0);
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.denoiseMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tAo: { value: this.gtaoRT.texture },
+        tDepth: { value: null },
+        uTexel: { value: new THREE.Vector2(1 / hw, 1 / hh) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+      `,
+      fragmentShader: `
+        uniform sampler2D tAo;
+        uniform sampler2D tDepth;
+        uniform vec2 uTexel;
+        varying vec2 vUv;
+
+        void main() {
+          float cd = texture2D(tDepth, vUv).x;
+          float sum = 0.0;
+          float wSum = 0.0;
+          for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 1; y++) {
+              vec2 uv = clamp(vUv + vec2(float(x), float(y)) * uTexel * 1.5, 0.001, 0.999);
+              float sd = texture2D(tDepth, uv).x;
+              float w = exp(-abs(cd - sd) * 800.0);
+              sum += texture2D(tAo, uv).r * w;
+              wSum += w;
+            }
+          }
+          gl_FragColor = vec4(sum / max(wSum, 0.0001), 0.0, 0.0, 1.0);
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.compositeMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: null },
+        tAo: { value: this.denoiseRT.texture },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform sampler2D tAo;
+        varying vec2 vUv;
+        void main() {
+          vec4 c = texture2D(tDiffuse, vUv);
+          float ao = mix(1.0, texture2D(tAo, vUv).r, 0.36);
+          gl_FragColor = vec4(c.rgb * ao, c.a);
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.quad = new FullScreenQuad(this.gtaoMat);
+  }
+
+  public syncCamera(camera: THREE.PerspectiveCamera) {
+    this.gtaoMat.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+    this.gtaoMat.uniforms.uAspect.value = camera.aspect;
+  }
+
+  public setSize(width: number, height: number) {
+    const hw = Math.max(1, Math.floor(width * 0.5));
+    const hh = Math.max(1, Math.floor(height * 0.5));
+    this.gtaoRT.setSize(hw, hh);
+    this.denoiseRT.setSize(hw, hh);
+    this.gtaoMat.uniforms.uHalfRes.value.set(hw, hh);
+    this.denoiseMat.uniforms.uTexel.value.set(1 / hw, 1 / hh);
+  }
+
+  public render(
+    renderer: THREE.WebGLRenderer,
+    writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget
+  ) {
+    const depthTex = this.tDepth || readBuffer.depthTexture;
+    this.gtaoMat.uniforms.tDepth.value = depthTex;
+    this.denoiseMat.uniforms.tDepth.value = depthTex;
+    this.compositeMat.uniforms.tDiffuse.value = readBuffer.texture;
+
+    const prevTarget = renderer.getRenderTarget();
+
+    this.quad.material = this.gtaoMat;
+    renderer.setRenderTarget(this.gtaoRT);
+    this.quad.render(renderer);
+
+    this.quad.material = this.denoiseMat;
+    renderer.setRenderTarget(this.denoiseRT);
+    this.quad.render(renderer);
+
+    this.quad.material = this.compositeMat;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.quad.render(renderer);
+
+    renderer.setRenderTarget(prevTarget);
+  }
+
+  public dispose() {
+    this.gtaoRT.dispose();
+    this.denoiseRT.dispose();
+    this.gtaoMat.dispose();
+    this.denoiseMat.dispose();
+    this.compositeMat.dispose();
+    this.quad.dispose();
+  }
+}
+
+const EdgeMotionBlurShader = {
   uniforms: {
     tDiffuse: { value: null },
-    tDepth: { value: null },
-    uResolution: { value: new THREE.Vector2(1280, 720) },
-    uNear: { value: 0.1 },
-    uFar: { value: 820.0 },
     uBlur: { value: 0.0 },
-    uIsMobile: { value: 0.0 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -29,62 +243,31 @@ const LeonidaAoMotionShader = {
   `,
   fragmentShader: `
     uniform sampler2D tDiffuse;
-    uniform sampler2D tDepth;
-    uniform vec2 uResolution;
-    uniform float uNear;
-    uniform float uFar;
     uniform float uBlur;
-    uniform float uIsMobile;
     varying vec2 vUv;
-
-    float getViewZ(vec2 uv) {
-      float d = texture2D(tDepth, clamp(uv, 0.001, 0.999)).x;
-      float zNdc = d * 2.0 - 1.0;
-      return (2.0 * uNear * uFar) / (uFar + uNear - zNdc * (uFar - uNear));
-    }
 
     void main() {
       vec4 baseCol = texture2D(tDiffuse, vUv);
-
-      // 1. Speed-Reactive Radial Motion Blur (3-tap fast path)
-      vec3 col = baseCol.rgb;
-      if (uBlur > 0.004) {
-        vec2 radial = vUv - vec2(0.5, 0.42);
-        float edgeMask = smoothstep(0.18, 0.72, length(radial));
-        vec2 stepVec = radial * uBlur * edgeMask * 0.34;
-        col = (
-          col +
-          texture2D(tDiffuse, clamp(vUv - stepVec, 0.001, 0.999)).rgb +
-          texture2D(tDiffuse, clamp(vUv - stepVec * 2.0, 0.001, 0.999)).rgb
-        ) * 0.333333;
+      if (uBlur <= 0.001) {
+        gl_FragColor = baseCol;
+        return;
       }
 
-      // 2. Ultra-Fast 3-tap Near-Field Ambient Occlusion (skipped at high speed & distant sky)
-      float centerZ = getViewZ(vUv);
-      if (centerZ < 75.0 && uBlur < 0.015) {
-        vec2 texel = 1.0 / uResolution;
-        float radius = clamp(20.0 / max(centerZ, 3.0), 1.5, 6.5);
-        float occ = 0.0;
-
-        const vec2 dirs[3] = vec2[3](
-          vec2(0.866, 0.5),
-          vec2(-0.866, 0.5),
-          vec2(0.0, -1.0)
-        );
-
-        for (int i = 0; i < 3; i++) {
-          vec2 sampleUv = vUv + dirs[i] * texel * radius;
-          float sampleZ = getViewZ(sampleUv);
-          float dz = centerZ - sampleZ;
-          float rangeCheck = smoothstep(2.4, 0.12, abs(dz));
-          occ += step(0.045, dz) * rangeCheck;
-        }
-
-        float ao = 1.0 - (occ / 3.0) * 0.38 * smoothstep(75.0, 20.0, centerZ);
-        col *= ao;
+      // Keep car and center of road sharp; blur only outer screen edges above 60 mph
+      vec2 radial = vUv - vec2(0.5, 0.46);
+      float dist = length(radial * vec2(1.0, 0.85));
+      float edgeMask = smoothstep(0.32, 0.78, dist);
+      if (edgeMask <= 0.001) {
+        gl_FragColor = baseCol;
+        return;
       }
 
-      gl_FragColor = vec4(col, baseCol.a);
+      vec2 stepVec = radial * uBlur * edgeMask * 0.14;
+      vec3 accum = baseCol.rgb;
+      for (int i = 1; i < 8; i++) {
+        accum += texture2D(tDiffuse, clamp(vUv - stepVec * float(i), 0.001, 0.999)).rgb;
+      }
+      gl_FragColor = vec4(accum * 0.125, baseCol.a);
     }
   `,
 };
@@ -106,9 +289,13 @@ interface Landmark {
 interface NpcCar {
   group: THREE.Group;
   t: number;
+  prevT: number;
   speed: number;
   baseLane: number;
   laneOffset: number;
+  prevLaneOffset: number;
+  laneVel: number;
+  yieldFactor: number;
   avoidLane: number | null;
 }
 
@@ -131,7 +318,17 @@ export class LeonidaWorld {
   private allWheels: THREE.Object3D[] = [];
   private taillights: THREE.Mesh[] = [];
   private ferrariTaillightMat: THREE.MeshStandardMaterial | null = null;
-  private sunOffset = new THREE.Vector3(18, 28, -22);
+  private taillightPoolMat: THREE.MeshBasicMaterial | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private gtaoPass: HalfResGtaoPass | null = null;
+  private motionBlurPass!: ShaderPass;
+  private qualityTier = 0; // 0=full, 1=no AO, 2=no bloom, 3=no blur
+  private lastQualityDropTime = 0;
+  private sunOffset = new THREE.Vector3(14, 15, -38);
+  private readonly _sunLightDir = new THREE.Vector3();
+  private readonly _sunRight = new THREE.Vector3();
+  private readonly _sunUp = new THREE.Vector3();
+  private readonly _snappedTarget = new THREE.Vector3();
   private currentPr = 1;
   private avgFrameMs = 16.6;
   private lastAdaptTime = 0;
@@ -149,7 +346,6 @@ export class LeonidaWorld {
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
   private composer!: EffectComposer;
-  private aoMotionPass!: ShaderPass;
   private motionBlurAmount = 0;
   private paused = false;
   private debugEl: HTMLDivElement | null = null;
@@ -172,6 +368,8 @@ export class LeonidaWorld {
   private readonly _tmpNext = new THREE.Vector3();
   private readonly _tmpCamPos = new THREE.Vector3();
   private readonly _tmpCamLook = new THREE.Vector3();
+  private readonly _camLookCurr = new THREE.Vector3();
+  private camLookInit = false;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -179,14 +377,20 @@ export class LeonidaWorld {
   private readonly USE_GLB_WORLD = false;
   private readonly PLAYER_MIN_T = 0.21;
   private readonly PLAYER_MAX_T = 0.996;
+  private readonly FIXED_DT = 1 / 60;
 
+  private roadLength = 880;
+  private simAccumulator = 0;
   private targetT = 0.22;
+  private simT = 0.22;
+  private prevSimT = 0.22;
   private currentT = 0.22;
   private velocity = 0;
   private prevMph = 0;
   private baseLaneOffset = 2.45;
+  private simLaneOffset = 2.45;
+  private prevSimLaneOffset = 2.45;
   private laneOffset = 2.45;
-  private overtakeTargetLane: number | null = null;
   private steerInput = 0;
   private activeStopId: string | null = 'hero';
   private focusSideYaw = 0;
@@ -212,9 +416,9 @@ export class LeonidaWorld {
     this.renderer.setPixelRatio(this.currentPr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 0.92;
     this.renderer.shadowMap.enabled = !isLowEnd;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.info.autoReset = false;
     this.maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
@@ -252,19 +456,47 @@ export class LeonidaWorld {
       depthBuffer: true,
       depthTexture: depthTex1,
     });
+    const qualityParam =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('quality') : null;
+    const isLowQuality = qualityParam === 'low';
+    const isHighQuality = qualityParam === 'high';
+
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.renderTarget2.depthTexture = depthTex2;
     this.composer.setPixelRatio(pr);
     this.composer.setSize(window.innerWidth, window.innerHeight);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.aoMotionPass = new ShaderPass(LeonidaAoMotionShader);
-    this.aoMotionPass.uniforms.uResolution.value.set(rtW, rtH);
-    this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
-    this.composer.addPass(this.aoMotionPass);
+
+    // Desktop only: half-resolution subtle denoised GTAO (phones use contact shadows only)
+    if (!isLowEnd) {
+      this.gtaoPass = new HalfResGtaoPass(rtW, rtH, this.camera);
+      this.gtaoPass.enabled = !isLowQuality || isHighQuality;
+      this.composer.addPass(this.gtaoPass);
+    }
+
+    this.motionBlurPass = new ShaderPass(EdgeMotionBlurShader);
+    this.motionBlurPass.enabled = !isLowQuality || isHighQuality;
+    this.composer.addPass(this.motionBlurPass);
+
+    if (!isLowEnd) {
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.floor(window.innerWidth * 0.5), Math.floor(window.innerHeight * 0.5)),
+        0.26,
+        0.42,
+        0.88
+      );
+      this.bloomPass.enabled = !isLowQuality || isHighQuality;
+      this.composer.addPass(this.bloomPass);
+    }
+    if (isLowQuality && !isHighQuality) {
+      this.qualityTier = 3;
+      this.renderer.shadowMap.enabled = false;
+    }
     this.composer.addPass(new OutputPass());
     this.composer.addPass(new SMAAPass());
 
     this.roadCurve = this.createRoadCurve();
+    this.roadLength = this.roadCurve.getLength();
     this.setupEnvironmentAndLights();
     this.buildSkyAndOcean();
     this.buildRoadAndSidewalks();
@@ -354,7 +586,7 @@ export class LeonidaWorld {
       const pmremHdri = new THREE.PMREMGenerator(this.renderer);
       pmremHdri.compileEquirectangularShader();
       this.scene.environment = pmremHdri.fromEquirectangular(hdrTex).texture;
-      this.scene.environmentIntensity = 0.72;
+      this.scene.environmentIntensity = 0.62;
       pmremHdri.dispose();
 
       const data = hdrTex.image?.data as Float32Array | Uint16Array | undefined;
@@ -381,37 +613,36 @@ export class LeonidaWorld {
         const phi = bestV * Math.PI;
         const theta = (bestU - 0.5) * Math.PI * 2;
         const sx = -Math.sin(phi) * Math.sin(theta);
-        const sy = Math.max(0.32, Math.cos(phi));
+        const sy = Math.max(0.24, Math.min(0.45, Math.cos(phi)));
         const sz = -Math.sin(phi) * Math.cos(theta);
         this.sunOffset.set(sx, sy, sz).normalize().multiplyScalar(42);
       }
       hdrTex.dispose();
     });
 
-    const hemi = new THREE.HemisphereLight(0xe8d2c8, 0x343040, 0.85);
+    // Soft sky-ground fill; HDRI provides main ambient reflections
+    const hemi = new THREE.HemisphereLight(0xd9b8a8, 0x24163d, 0.35);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xffa46b, 2.0);
+    // One warm low golden-hour sun matching the sky
+    this.sunLight = new THREE.DirectionalLight(0xff9e68, 1.85);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.target = this.sunTarget;
     this.scene.add(this.sunLight, this.sunTarget);
 
     if (window.innerWidth >= 768) {
       this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(1024, 1024);
+      this.sunLight.shadow.mapSize.set(2048, 2048);
       this.sunLight.shadow.camera.near = 2;
-      this.sunLight.shadow.camera.far = 120;
-      const d = 28;
+      this.sunLight.shadow.camera.far = 110;
+      const d = 18;
       this.sunLight.shadow.camera.left = -d;
       this.sunLight.shadow.camera.right = d;
       this.sunLight.shadow.camera.top = d;
       this.sunLight.shadow.camera.bottom = -d;
-      this.sunLight.shadow.bias = -0.0005;
+      this.sunLight.shadow.bias = -0.0004;
+      this.sunLight.shadow.normalBias = 0.02;
     }
-
-    const rearFill = new THREE.DirectionalLight(0xb4c6dc, 0.7);
-    rearFill.position.set(-20, 18, 35);
-    this.scene.add(rearFill);
   }
 
   private configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
@@ -1378,14 +1609,38 @@ export class LeonidaWorld {
     const ledgeMat = new THREE.MeshStandardMaterial({ color: 0xe2dcf0, roughness: 0.65, metalness: 0.12 });
     const glassBandMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
-      emissive: 0xffd7a8,
-      emissiveIntensity: 0.38,
+      emissive: 0xffcf8b,
+      emissiveIntensity: 0.95,
       roughness: 0.18,
       metalness: 0.62,
     });
     const whiteBasicMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const umbrellaTopMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
     const towerRoofMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
+
+    // Additive light-pool decal material for streetlamps & shop windows
+    const poolCanvas = document.createElement('canvas');
+    poolCanvas.width = 128;
+    poolCanvas.height = 128;
+    const pctx = poolCanvas.getContext('2d')!;
+    const pGrad = pctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    pGrad.addColorStop(0, 'rgba(255, 224, 165, 0.85)');
+    pGrad.addColorStop(0.45, 'rgba(255, 178, 108, 0.32)');
+    pGrad.addColorStop(1, 'rgba(255, 130, 80, 0)');
+    pctx.fillStyle = pGrad;
+    pctx.fillRect(0, 0, 128, 128);
+    const poolTex = new THREE.CanvasTexture(poolCanvas);
+    poolTex.colorSpace = THREE.SRGBColorSpace;
+    const roadPoolMat = new THREE.MeshBasicMaterial({
+      map: poolTex,
+      color: 0xffd296,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const roadPoolGeo = new THREE.PlaneGeometry(1, 1);
+    roadPoolGeo.rotateX(-Math.PI / 2);
 
     const trunkGeo = this.createCurvedPalmTrunkGeo();
     const frondGeo = this.createCurvedPalmFrondGeo();
@@ -1440,6 +1695,7 @@ export class LeonidaWorld {
     const cornerItems: InstItem[] = [];
     const umbPoleItems: InstItem[] = [];
     const umbTopItems: InstItem[] = [];
+    const roadPoolItems: InstItem[] = [];
     const towerBaseItems: InstItem[] = [];
     const towerRoofItems: InstItem[] = [];
     const woodBoxItems: InstItem[] = [];
@@ -1498,6 +1754,12 @@ export class LeonidaWorld {
           boxDummy.position.set(lp.x - dir * 1.2, 5.15, lp.z);
           boxDummy.updateMatrix();
           haloItems.push({ chunk, matrix: boxDummy.matrix.clone() });
+
+          // Additive warm light pool on the road/sidewalk beneath streetlamp
+          boxDummy.position.set(lp.x - dir * 2.2, 0.036, lp.z);
+          boxDummy.scale.set(7.5, 1, 7.5);
+          boxDummy.updateMatrix();
+          roadPoolItems.push({ chunk, matrix: boxDummy.matrix.clone() });
         }
 
         // Art-Deco Skyscrapers (rounded corners, floor ledges, parapets, balconies)
@@ -1600,6 +1862,12 @@ export class LeonidaWorld {
           boxDummy.scale.set(6.6, 0.24, 8.3);
           boxDummy.updateMatrix();
           neonItems.push({ chunk, matrix: boxDummy.matrix.clone(), color: pastel });
+
+          // Additive warm shop-window spill pool on sidewalk/road
+          boxDummy.position.set(sPos.x + 4.4, 0.037, sPos.z);
+          boxDummy.scale.set(5.5, 1, 8.0);
+          boxDummy.updateMatrix();
+          roadPoolItems.push({ chunk, matrix: boxDummy.matrix.clone() });
         }
 
         // Beach umbrellas
@@ -1692,6 +1960,7 @@ export class LeonidaWorld {
     this.addChunkedInstances(towerBaseGeo, stuccoWhiteMat, towerBaseItems);
     this.addChunkedInstances(towerRoofGeo, towerRoofMat, towerRoofItems);
     this.addChunkedInstances(unitBoxGeo, woodDeckMat, woodBoxItems);
+    this.addChunkedInstances(roadPoolGeo, roadPoolMat, roadPoolItems);
   }
 
   private createCarMesh(
@@ -2064,8 +2333,15 @@ export class LeonidaWorld {
           this.ferrariTaillightMat = new THREE.MeshStandardMaterial({
             color: 0x6b0014,
             emissive: 0xff1e3c,
-            emissiveIntensity: 0.35,
+            emissiveIntensity: 0.85,
             roughness: 0.2,
+            metalness: 0.1,
+          });
+          const ferrariHeadlightMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            emissive: 0xfff2d2,
+            emissiveIntensity: 2.2,
+            roughness: 0.12,
             metalness: 0.1,
           });
 
@@ -2094,8 +2370,58 @@ export class LeonidaWorld {
                 m.material = this.ferrariTaillightMat!;
                 ferrariTailMeshes.push(m);
               }
+              if (m.name === 'lights' || m.name === 'leds' || matName === 'Projector_Glass') {
+                m.material = ferrariHeadlightMat;
+              }
             }
           });
+
+          // At most 2 real SpotLights for the player's headlights + additive road light pools
+          const hlLeft = new THREE.SpotLight(0xfff2d6, 26, 36, 0.44, 0.65, 1.6);
+          hlLeft.position.set(-0.68, 0.72, 1.9);
+          hlLeft.target.position.set(-0.9, 0.05, 16);
+          const hlRight = new THREE.SpotLight(0xfff2d6, 26, 36, 0.44, 0.65, 1.6);
+          hlRight.position.set(0.68, 0.72, 1.9);
+          hlRight.target.position.set(0.9, 0.05, 16);
+
+          const beamCanvas = document.createElement('canvas');
+          beamCanvas.width = 128;
+          beamCanvas.height = 256;
+          const bctx = beamCanvas.getContext('2d')!;
+          const bGrad = bctx.createRadialGradient(64, 240, 6, 64, 140, 130);
+          bGrad.addColorStop(0, 'rgba(255, 242, 210, 0.55)');
+          bGrad.addColorStop(0.55, 'rgba(255, 232, 185, 0.16)');
+          bGrad.addColorStop(1, 'rgba(255, 220, 160, 0)');
+          bctx.fillStyle = bGrad;
+          bctx.fillRect(0, 0, 128, 256);
+          const beamTex = new THREE.CanvasTexture(beamCanvas);
+          beamTex.colorSpace = THREE.SRGBColorSpace;
+          const headlightPool = new THREE.Mesh(
+            new THREE.PlaneGeometry(5.6, 13.5),
+            new THREE.MeshBasicMaterial({
+              map: beamTex,
+              transparent: true,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            })
+          );
+          headlightPool.rotation.x = -Math.PI / 2;
+          headlightPool.position.set(0, 0.035, 8.8);
+
+          this.taillightPoolMat = new THREE.MeshBasicMaterial({
+            map: beamTex,
+            color: 0xff1e3c,
+            transparent: true,
+            opacity: 0.35,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const taillightPool = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 4.2), this.taillightPoolMat);
+          taillightPool.rotation.x = -Math.PI / 2;
+          taillightPool.rotation.z = Math.PI;
+          taillightPool.position.set(0, 0.035, -3.9);
+
+          model.add(hlLeft, hlLeft.target, hlRight, hlRight.target, headlightPool, taillightPool);
 
           for (const wg of wheelGroups) {
             spinWheels.push(wg);
@@ -2231,7 +2557,18 @@ export class LeonidaWorld {
       const t = 0.08 + (i / npcFleet.length) * 0.88;
 
       this.scene.add(built.root);
-      this.npcCars.push({ group: built.root, t, speed, baseLane: laneOffset, laneOffset, avoidLane: null });
+      this.npcCars.push({
+        group: built.root,
+        t,
+        prevT: t,
+        speed,
+        baseLane: laneOffset,
+        laneOffset,
+        prevLaneOffset: laneOffset,
+        laneVel: 0,
+        yieldFactor: 1,
+        avoidLane: null,
+      });
     }
   }
 
@@ -2499,9 +2836,14 @@ export class LeonidaWorld {
         o.frustumCulled = false;
       }
     });
-    this.renderer.setRenderTarget(this.composer.readBuffer);
-    this.renderer.render(this.scene, this.camera);
-    this.renderer.setRenderTarget(null);
+    const prevBlur = this.motionBlurPass.uniforms.uBlur.value;
+    this.motionBlurPass.uniforms.uBlur.value = 0.04;
+    if (this.gtaoPass) {
+      this.gtaoPass.tDepth = this.composer.readBuffer.depthTexture;
+      this.gtaoPass.syncCamera(this.camera);
+    }
+    this.composer.render();
+    this.motionBlurPass.uniforms.uBlur.value = prevBlur;
     hidden.forEach((o) => (o.visible = false));
     culled.forEach((o) => (o.frustumCulled = true));
   }
@@ -2512,22 +2854,92 @@ export class LeonidaWorld {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.composer.setPixelRatio(pr);
     this.composer.setSize(window.innerWidth, window.innerHeight);
-    this.aoMotionPass.uniforms.uResolution.value.set(
-      Math.max(1, Math.floor(window.innerWidth * pr)),
-      Math.max(1, Math.floor(window.innerHeight * pr))
-    );
+    if (this.bloomPass) {
+      this.bloomPass.resolution.set(
+        Math.max(1, Math.floor(window.innerWidth * 0.5)),
+        Math.max(1, Math.floor(window.innerHeight * 0.5))
+      );
+    }
   }
 
   private onResize = () => {
-    const isLowEnd = window.innerWidth < 768;
     const pr = this.maxPixelRatio();
 
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.applyPhoneCameraOffset();
     this.camera.updateProjectionMatrix();
-    this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
+    this.gtaoPass?.syncCamera(this.camera);
     this.applyRendererSize(pr);
   };
+
+  private stepSimulation(fixedDt: number) {
+    this.prevSimT = this.simT;
+    this.prevSimLaneOffset = this.simLaneOffset;
+
+    this.simT = THREE.MathUtils.damp(this.simT, this.targetT, 9.0, fixedDt);
+    const deltaT = this.simT - this.prevSimT;
+    const instVel = deltaT / fixedDt;
+    const velLambda = Math.abs(instVel) < Math.abs(this.velocity) ? 28.7 : 16.5;
+    this.velocity = THREE.MathUtils.damp(this.velocity, instVel, velLambda, fixedDt);
+
+    if (this.steerInput !== 0) {
+      this.baseLaneOffset = THREE.MathUtils.clamp(
+        this.baseLaneOffset + this.steerInput * fixedDt * 6.8,
+        -4.3,
+        4.3
+      );
+    }
+
+    const normProgress = this.toNormProgress(this.simT);
+    const desiredPlayerLane = normProgress >= 0.91 ? 0.0 : this.baseLaneOffset;
+    this.simLaneOffset = THREE.MathUtils.damp(this.simLaneOffset, desiredPlayerLane, 5.5, fixedDt);
+
+    // Unified distance-in-metres NPC avoidance with start/release hysteresis,
+    // critically damped lateral smoothing, and yield/slowdown on overlap (no teleporting)
+    const AVOID_START_ALONG_M = 15.0;
+    const AVOID_START_ACROSS_M = 2.6;
+    const AVOID_RELEASE_ALONG_M = 22.0;
+    const AVOID_RELEASE_ACROSS_M = 3.4;
+    const YIELD_ALONG_M = 6.5;
+    const YIELD_ACROSS_M = 2.2;
+    const OMEGA = 5.5;
+
+    for (const npc of this.npcCars) {
+      npc.prevT = npc.t;
+      npc.prevLaneOffset = npc.laneOffset;
+
+      const alongM = Math.abs(npc.t - this.simT) * this.roadLength;
+      const acrossM = Math.abs(npc.laneOffset - this.simLaneOffset);
+
+      if (npc.avoidLane === null) {
+        if (alongM < AVOID_START_ALONG_M && acrossM < AVOID_START_ACROSS_M) {
+          npc.avoidLane = this.simLaneOffset >= 0 ? -3.35 : 3.35;
+        }
+      } else if (alongM > AVOID_RELEASE_ALONG_M || Math.abs(npc.baseLane - this.simLaneOffset) > AVOID_RELEASE_ACROSS_M) {
+        npc.avoidLane = null;
+      }
+
+      const targetNpcLane = npc.avoidLane !== null ? npc.avoidLane : npc.baseLane;
+      const x = npc.laneOffset - targetNpcLane;
+      const exp = Math.exp(-OMEGA * fixedDt);
+      const nextX = (x + (npc.laneVel + OMEGA * x) * fixedDt) * exp;
+      npc.laneVel = (npc.laneVel - OMEGA * (npc.laneVel + OMEGA * x) * fixedDt) * exp;
+      npc.laneOffset = targetNpcLane + nextX;
+
+      // Slow / yield smoothly if cars would still overlap
+      const wouldOverlap = alongM < YIELD_ALONG_M && Math.abs(npc.laneOffset - this.simLaneOffset) < YIELD_ACROSS_M;
+      npc.yieldFactor = THREE.MathUtils.damp(npc.yieldFactor, wouldOverlap ? 0.08 : 1.0, 10.0, fixedDt);
+
+      npc.t += npc.speed * npc.yieldFactor * fixedDt;
+      if (npc.t > 0.98) {
+        npc.t -= 0.96;
+        npc.prevT = npc.t;
+      } else if (npc.t < 0.02) {
+        npc.t += 0.96;
+        npc.prevT = npc.t;
+      }
+    }
+  }
 
   private animate = () => {
     if (this.paused) {
@@ -2543,41 +2955,37 @@ export class LeonidaWorld {
     this.oceanMap.offset.y -= dt * 0.09;
     this.oceanBump.offset.y -= dt * 0.14;
 
-    // Update NPC Traffic Cars (zero allocations + hide/skip far-away cars)
-    for (const npc of this.npcCars) {
-      npc.t += npc.speed * dt;
-      if (npc.t > 0.98) npc.t = 0.02;
-      if (npc.t < 0.02) npc.t = 0.98;
+    // Fixed 60Hz simulation step with render interpolation
+    this.simAccumulator = Math.min(this.simAccumulator + dt, this.FIXED_DT * 4);
+    while (this.simAccumulator >= this.FIXED_DT) {
+      this.stepSimulation(this.FIXED_DT);
+      this.simAccumulator -= this.FIXED_DT;
+    }
+    const alpha = this.simAccumulator / this.FIXED_DT;
 
-      const tDist = Math.abs(npc.t - this.currentT);
+    const prevRenderT = this.currentT;
+    this.currentT = THREE.MathUtils.lerp(this.prevSimT, this.simT, alpha);
+    const deltaT = this.currentT - prevRenderT;
+
+    const prevLane = this.laneOffset;
+    this.laneOffset = THREE.MathUtils.lerp(this.prevSimLaneOffset, this.simLaneOffset, alpha);
+    const lateralSpeed = (this.laneOffset - prevLane) / Math.max(dt, 0.008);
+
+    // Position interpolated NPC Traffic Cars (hide far-away cars)
+    for (const npc of this.npcCars) {
+      const renderNpcT = THREE.MathUtils.lerp(npc.prevT, npc.t, alpha);
+      const tDist = Math.abs(renderNpcT - this.currentT);
       if (tDist > 0.18) {
         npc.group.visible = false;
         continue;
       }
       npc.group.visible = true;
 
-      const lDist = Math.abs(npc.laneOffset - this.laneOffset);
-      if (npc.avoidLane === null) {
-        if (tDist < 0.055 && lDist < 2.65) {
-          npc.avoidLane = this.laneOffset >= 0 ? -3.3 : 3.3;
-        }
-      } else if (tDist > 0.07 || Math.abs(npc.baseLane - this.laneOffset) > 3.1) {
-        npc.avoidLane = null;
-      }
-
-      const targetNpcLane = npc.avoidLane !== null ? npc.avoidLane : npc.baseLane;
-      npc.laneOffset = THREE.MathUtils.damp(npc.laneOffset, targetNpcLane, 7.7, dt);
-
-      // Hard separation safety so an NPC can never overlap the player's car body
-      if (tDist < 0.025 && Math.abs(npc.laneOffset - this.laneOffset) < 2.3) {
-        const pushSide = npc.laneOffset >= this.laneOffset ? 1 : -1;
-        npc.laneOffset = THREE.MathUtils.clamp(this.laneOffset + pushSide * 2.4, -4.5, 4.5);
-      }
-
-      this.roadCurve.getPointAt(npc.t, this._tmpP);
-      this.roadCurve.getTangentAt(npc.t, this._tmpTan).normalize();
+      const renderNpcLane = THREE.MathUtils.lerp(npc.prevLaneOffset, npc.laneOffset, alpha);
+      this.roadCurve.getPointAt(renderNpcT, this._tmpP);
+      this.roadCurve.getTangentAt(renderNpcT, this._tmpTan).normalize();
       this._tmpRight.crossVectors(this._tmpTan, this._up).normalize();
-      this._tmpPos.copy(this._tmpP).addScaledVector(this._tmpRight, npc.laneOffset);
+      this._tmpPos.copy(this._tmpP).addScaledVector(this._tmpRight, renderNpcLane);
       npc.group.position.copy(this._tmpPos);
 
       const lookDir = npc.speed > 0 ? -1 : 1;
@@ -2610,24 +3018,7 @@ export class LeonidaWorld {
       ped.mixer?.update(dt);
     }
 
-    // Player Car movement & smooth NPC Overtake Logic
-    const prevT = this.currentT;
-    this.currentT = THREE.MathUtils.damp(this.currentT, this.targetT, 9.0, dt);
-    const deltaT = this.currentT - prevT;
-    const instVel = deltaT / Math.max(dt, 0.008);
-    const velLambda = Math.abs(instVel) < Math.abs(this.velocity) ? 28.7 : 16.5;
-    this.velocity = THREE.MathUtils.damp(this.velocity, instVel, velLambda, dt);
-
-    if (this.steerInput !== 0) {
-      this.baseLaneOffset = THREE.MathUtils.clamp(
-        this.baseLaneOffset + this.steerInput * dt * 6.8,
-        -4.3,
-        4.3
-      );
-    }
-
     const normProgress = this.toNormProgress(this.currentT);
-    const isApproachingPlaza = normProgress >= 0.91;
     const isParkedAtEnd = normProgress >= 0.975;
 
     // Hide distant finale plaza & Lucia when driving early road
@@ -2648,44 +3039,7 @@ export class LeonidaWorld {
       }
     }
 
-    if (isApproachingPlaza) {
-      this.overtakeTargetLane = null;
-    } else if (Math.abs(this.velocity) > 0.004) {
-      if (this.overtakeTargetLane === null) {
-        for (const npc of this.npcCars) {
-          const tDiff = Math.abs(this.currentT - npc.t);
-          const laneDiff = Math.abs(this.baseLaneOffset - npc.laneOffset);
-          if (tDiff < 0.042 && laneDiff < 2.0) {
-            this.overtakeTargetLane = npc.laneOffset > 0 ? -0.9 : 1.1;
-            break;
-          }
-        }
-      } else {
-        const stillNearAny = this.npcCars.some(
-          (npc) =>
-            Math.abs(this.currentT - npc.t) < 0.058 &&
-            Math.abs(this.baseLaneOffset - npc.laneOffset) < 2.0
-        );
-        if (!stillNearAny) {
-          this.overtakeTargetLane = null;
-        }
-      }
-    } else {
-      this.overtakeTargetLane = null;
-    }
-
-    // Drive straight down the center into the plaza spotlight
-    const desiredLane = isApproachingPlaza
-      ? 0.0
-      : this.overtakeTargetLane !== null
-        ? this.overtakeTargetLane
-        : this.baseLaneOffset;
-    const overtakeRoll =
-      this.overtakeTargetLane !== null ? (this.overtakeTargetLane < 0 ? 0.035 : -0.035) : 0;
-
-    const prevLane = this.laneOffset;
-    this.laneOffset = THREE.MathUtils.damp(this.laneOffset, desiredLane, 4.0, dt);
-    const lateralSpeed = (this.laneOffset - prevLane) / Math.max(dt, 0.008);
+    const overtakeRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.008, -0.035, 0.035);
 
     this.roadCurve.getPointAt(this.currentT, this._tmpP);
     const lookT = Math.min(0.999, this.currentT + 0.014);
@@ -2706,9 +3060,21 @@ export class LeonidaWorld {
     this.carBody.position.y = mph > 2 ? Math.sin(this.currentT * 900) * 0.014 : 0;
     this.carBody.rotation.y = THREE.MathUtils.damp(this.carBody.rotation.y, Math.PI, 5.0, dt);
 
-    // Keep tight sun shadow frustum centered on the player car (aligned with HDRI sun)
-    this.sunTarget.position.copy(this._tmpPos);
-    this.sunLight.position.copy(this._tmpPos).add(this.sunOffset);
+    // Snap sun shadow camera to shadow-map texels to prevent edge shimmering while moving
+    this._sunLightDir.copy(this.sunOffset).normalize();
+    this._sunRight.crossVectors(this._up, this._sunLightDir).normalize();
+    this._sunUp.crossVectors(this._sunLightDir, this._sunRight).normalize();
+    const texelSize = (18 * 2) / 2048;
+    const rightDot = Math.round(this._tmpPos.dot(this._sunRight) / texelSize) * texelSize;
+    const upDot = Math.round(this._tmpPos.dot(this._sunUp) / texelSize) * texelSize;
+    const fwdDot = this._tmpPos.dot(this._sunLightDir);
+    this._snappedTarget
+      .copy(this._sunRight)
+      .multiplyScalar(rightDot)
+      .addScaledVector(this._sunUp, upDot)
+      .addScaledVector(this._sunLightDir, fwdDot);
+    this.sunTarget.position.copy(this._snappedTarget);
+    this.sunLight.position.copy(this._snappedTarget).add(this.sunOffset);
     this.carBody.rotation.z = THREE.MathUtils.damp(
       this.carBody.rotation.z,
       overtakeRoll - this.steerInput * 0.045,
@@ -2750,7 +3116,10 @@ export class LeonidaWorld {
     this.prevMph = mph;
     if (this.ferrariTaillightMat) {
       this.ferrariTaillightMat.color.setHex(isBraking ? 0xff1e3c : 0x5c0010);
-      this.ferrariTaillightMat.emissiveIntensity = isBraking ? 2.6 : 0.3;
+      this.ferrariTaillightMat.emissiveIntensity = isBraking ? 3.2 : 0.75;
+    }
+    if (this.taillightPoolMat) {
+      this.taillightPoolMat.opacity = isBraking ? 0.45 : 0.18;
     } else {
       const tailColor = isBraking ? 0xff1e3c : 0x6b0014;
       this.taillights.forEach((t) => {
@@ -2799,21 +3168,50 @@ export class LeonidaWorld {
     }
 
     const camLambda = isParkedAtEnd ? 7.7 : 32.7;
-    this.camera.position.lerp(this._tmpCamPos, 1 - Math.exp(-camLambda * dt));
-    this.camera.lookAt(this._tmpCamLook);
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this._tmpCamPos.x, camLambda, dt);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this._tmpCamPos.y, camLambda, dt);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this._tmpCamPos.z, camLambda, dt);
+    if (!this.camLookInit) {
+      this._camLookCurr.copy(this._tmpCamLook);
+      this.camLookInit = true;
+    } else {
+      this._camLookCurr.x = THREE.MathUtils.damp(this._camLookCurr.x, this._tmpCamLook.x, camLambda, dt);
+      this._camLookCurr.y = THREE.MathUtils.damp(this._camLookCurr.y, this._tmpCamLook.y, camLambda, dt);
+      this._camLookCurr.z = THREE.MathUtils.damp(this._camLookCurr.z, this._tmpCamLook.z, camLambda, dt);
+    }
+    this.camera.lookAt(this._camLookCurr);
 
-    const targetBlur = 0; // radial blur made the picture look soft
-    this.motionBlurAmount = THREE.MathUtils.damp(this.motionBlurAmount, targetBlur, 11.9, dt);
-    this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
-    this.aoMotionPass.uniforms.tDepth.value = this.composer.readBuffer.depthTexture;
+    // Edge-only motion blur above 60 mph, fading smoothly in and out
+    const targetBlur =
+      !isParkedAtEnd && mph > 60 ? Math.min(1, (mph - 60) / 90) * 0.068 : 0;
+    this.motionBlurAmount = THREE.MathUtils.damp(this.motionBlurAmount, targetBlur, 8.0, dt);
+    this.motionBlurPass.uniforms.uBlur.value = this.motionBlurAmount;
+
+    if (this.gtaoPass && this.gtaoPass.enabled) {
+      this.gtaoPass.tDepth = this.composer.readBuffer.depthTexture;
+      this.gtaoPass.syncCamera(this.camera);
+    }
 
     this.renderer.info.reset();
     this.composer.render();
 
-    // Adaptive pixel ratio: lower when rolling average frame time stays above 20ms
+    // Adaptive pixel ratio + FPS < 45 effect downgrade ladder (AO -> Bloom -> Blur)
     const frameMs = dt * 1000;
     this.avgFrameMs = THREE.MathUtils.lerp(this.avgFrameMs, frameMs, 0.06);
     const nowPerf = performance.now();
+    if (elapsed > 10 && nowPerf - this.lastQualityDropTime > 2000 && this.avgFrameMs > 22.2) {
+      this.lastQualityDropTime = nowPerf;
+      if (this.qualityTier === 0 && this.gtaoPass?.enabled) {
+        this.gtaoPass.enabled = false;
+        this.qualityTier = 1;
+      } else if (this.qualityTier <= 1 && this.bloomPass?.enabled) {
+        this.bloomPass.enabled = false;
+        this.qualityTier = 2;
+      } else if (this.qualityTier <= 2 && this.motionBlurPass.enabled) {
+        this.motionBlurPass.enabled = false;
+        this.qualityTier = 3;
+      }
+    }
     // Skip the loading period, then move resolution down or back up as speed allows
     if (elapsed > 10 && nowPerf - this.lastAdaptTime > 2000) {
       const maxPr = this.maxPixelRatio();
@@ -2845,6 +3243,7 @@ export class LeonidaWorld {
     document.removeEventListener('fullscreenchange', this.onResize);
     window.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointerup', this.onPointerUp);
+    this.gtaoPass?.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }
