@@ -16,7 +16,10 @@ export class ViceRadio {
   private engineFormant: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private engineOutBus: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
   private nextPopTime = 0;
+  private nextWhooshTime = 0;
   private lastGear = 0;
   private isPlaying = false;
   private bgAudio: HTMLAudioElement | null = null;
@@ -129,6 +132,66 @@ export class ViceRadio {
     this.engineOsc3.start();
     this.engineOsc4.start();
     this.engineLfo.start();
+
+    // Speed-reactive wind & tire road-roar noise loop
+    const windLen = this.ctx.sampleRate * 2;
+    const windBuf = this.ctx.createBuffer(1, windLen, this.ctx.sampleRate);
+    const windData = windBuf.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < windLen; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.06 * white) / 1.06;
+      windData[i] = lastOut * 2.2;
+    }
+    const windSrc = this.ctx.createBufferSource();
+    windSrc.buffer = windBuf;
+    windSrc.loop = true;
+
+    this.windFilter = this.ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 320;
+    this.windFilter.Q.value = 0.7;
+
+    this.windGain = this.ctx.createGain();
+    this.windGain.gain.value = 0;
+
+    windSrc.connect(this.windFilter);
+    this.windFilter.connect(this.windGain);
+    this.windGain.connect(this.engineOutBus);
+    windSrc.start();
+  }
+
+  public playPassWhoosh() {
+    if (!this.ctx || !this.engineOutBus) return;
+    const now = this.ctx.currentTime;
+    if (now < this.nextWhooshTime) return;
+    this.nextWhooshTime = now + 0.65;
+
+    const len = Math.floor(this.ctx.sampleRate * 0.26);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(920, now);
+    bp.frequency.exponentialRampToValueAtTime(210, now + 0.24);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.09);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.engineOutBus);
+    src.start(now);
   }
 
   private playExhaustPop(whenOffset = 0, intensity = 1) {
@@ -313,6 +376,12 @@ export class ViceRadio {
     this.engineFormant.frequency.setTargetAtTime(220 + rpm * 340, now, tc);
     this.engineFilter.frequency.setTargetAtTime(targetFilter, now, tc);
     this.engineGain.gain.setTargetAtTime(targetVol, now, tc);
+
+    if (this.windFilter && this.windGain) {
+      const windNorm = Math.max(0, (mph - 22) / 128);
+      this.windFilter.frequency.setTargetAtTime(260 + windNorm * 980, now, 0.08);
+      this.windGain.gain.setTargetAtTime(windNorm * 0.14, now, 0.08);
+    }
 
     // Random exhaust pops on gear shifts, deceleration overrun, or heavy throttle
     const shifted = gear !== this.lastGear && mph > 8;

@@ -452,6 +452,9 @@ const world = new LeonidaWorld(canvas, {
     speedoBox.classList.add('impact');
     setTimeout(() => speedoBox.classList.remove('impact'), 260);
   },
+  onPassCar: () => {
+    radio.playPassWhoosh();
+  },
   onStopChange: (stop, progress) => {
     gpsPct.textContent = `${Math.round(progress * 100)}%`;
 

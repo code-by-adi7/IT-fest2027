@@ -44,17 +44,19 @@ const LeonidaAoMotionShader = {
     void main() {
       vec4 baseCol = texture2D(tDiffuse, vUv);
 
-      // 1. Speed-Reactive Radial Motion Blur (3-tap fast path)
+      // 1. Speed-Reactive Radial Motion Blur + Subtle Chromatic Edge Split (3-tap fast path)
       vec3 col = baseCol.rgb;
+      vec2 radial = vUv - vec2(0.5, 0.42);
+      float rDist = length(radial);
       if (uBlur > 0.003) {
-        vec2 radial = vUv - vec2(0.5, 0.42);
-        float edgeMask = smoothstep(0.16, 0.72, length(radial));
+        float edgeMask = smoothstep(0.16, 0.72, rDist);
         vec2 stepVec = radial * uBlur * edgeMask * 0.38;
-        col = (
-          col +
-          texture2D(tDiffuse, clamp(vUv - stepVec, 0.001, 0.999)).rgb +
-          texture2D(tDiffuse, clamp(vUv - stepVec * 2.0, 0.001, 0.999)).rgb
-        ) * 0.333333;
+        vec2 caShift = radial * uBlur * edgeMask * 0.045;
+        vec3 s1 = texture2D(tDiffuse, clamp(vUv - stepVec, 0.001, 0.999)).rgb;
+        vec3 s2 = texture2D(tDiffuse, clamp(vUv - stepVec * 2.0, 0.001, 0.999)).rgb;
+        col = (col + s1 + s2) * 0.333333;
+        col.r = mix(col.r, texture2D(tDiffuse, clamp(vUv - caShift, 0.001, 0.999)).r, 0.38);
+        col.b = mix(col.b, texture2D(tDiffuse, clamp(vUv + caShift, 0.001, 0.999)).b, 0.38);
       }
 
       // 2. Ultra-Fast 3-tap Near-Field Ambient Occlusion (skipped at high speed & distant sky)
@@ -82,6 +84,12 @@ const LeonidaAoMotionShader = {
         col *= ao;
       }
 
+      // 3. Soft Sunset/Neon Highlight Glow & Cinematic Speed Vignette
+      float luma = dot(col, vec3(0.299, 0.587, 0.114));
+      col += col * max(0.0, luma - 0.78) * 0.35;
+      float vig = 1.0 - smoothstep(0.42, 0.98, rDist) * (0.22 + min(0.18, uBlur * 2.2));
+      col *= vig;
+
       gl_FragColor = vec4(col, baseCol.a);
     }
   `,
@@ -92,6 +100,7 @@ export interface WorldCallbacks {
   onSpeedChange: (mph: number, direction: 'DRIVE' | 'REVERSE' | 'PARK') => void;
   onSelectStop: (stopId: string) => void;
   onCollision?: () => void;
+  onPassCar?: () => void;
   onCarReady?: () => void;
 }
 
@@ -151,6 +160,9 @@ export class LeonidaWorld {
   private composer!: EffectComposer;
   private aoMotionPass!: ShaderPass;
   private motionBlurAmount = 0;
+  private camRoll = 0;
+  private speedParticles!: THREE.Points;
+  private speedParticleMat!: THREE.PointsMaterial;
   private loadLuciaFn?: () => void;
   private loadPedestrianGlbsFn?: () => void;
 
@@ -247,6 +259,7 @@ export class LeonidaWorld {
     this.buildLandmarks();
     this.spawnNpcTraffic();
     this.spawnNpcPedestrians();
+    this.buildSpeedParticles();
 
     window.addEventListener('resize', this.onResize);
     document.addEventListener('fullscreenchange', this.onResize);
@@ -2245,6 +2258,11 @@ export class LeonidaWorld {
         npc.laneOffset = THREE.MathUtils.clamp(this.laneOffset + pushSide * 2.4, -4.5, 4.5);
       }
 
+      // Trigger subtle Doppler air-whoosh when passing an NPC car at highway speed
+      if (tDist < 0.011 && Math.abs(this.velocity) > 0.018 && Math.abs(npc.laneOffset - this.laneOffset) < 5.5) {
+        this.callbacks.onPassCar?.();
+      }
+
       const p = this.roadCurve.getPointAt(npc.t);
       const tan = this.roadCurve.getTangentAt(npc.t).normalize();
       const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
@@ -2441,14 +2459,20 @@ export class LeonidaWorld {
       highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
     } else {
       this.finaleOrbitAngle = 0;
-      const camBack = isPortrait ? 8.2 : isMobile ? 7.0 : 6.0;
-      const camHeight = isPortrait ? 3.2 : isMobile ? 2.75 : 2.35;
-      const lookAhead = isPortrait ? 13 : 10;
+      const speedNorm = Math.min(1, mph / 150);
+      const accelPull = isBraking ? -0.25 : speedNorm * 0.55;
+      const camBack = (isPortrait ? 8.2 : isMobile ? 7.0 : 6.0) + accelPull;
+      const camHeight = (isPortrait ? 3.2 : isMobile ? 2.75 : 2.35) - speedNorm * 0.08;
+      const lookAhead = (isPortrait ? 13 : 10) + speedNorm * 2.5;
+      const shakeAmt = mph > 52 ? speedNorm * 0.016 : 0;
+      const shakeX = Math.sin(elapsed * 42) * shakeAmt;
+      const shakeY = Math.cos(elapsed * 53) * shakeAmt;
+
       highwayCamPos = playerPos
         .clone()
         .addScaledVector(tangent, -camBack * dirSign)
-        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.2 : 5))
-        .add(new THREE.Vector3(0, camHeight, 0));
+        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.2 : 5) + shakeX)
+        .add(new THREE.Vector3(0, camHeight + shakeY, 0));
       highwayCamLook = playerPos
         .clone()
         .addScaledVector(tangent, lookAhead * dirSign)
@@ -2456,10 +2480,12 @@ export class LeonidaWorld {
         .add(new THREE.Vector3(0, 1.25, 0));
     }
 
-    // Wide vertical FOV (72) on portrait phones so horizontal view stays immersive
-    const targetFov = isPortrait ? 72 : 48;
+    // Speed-reactive dynamic FOV (widens at high speed, tightens slightly on braking)
+    const speedNormFov = isParkedAtEnd ? 0 : Math.min(1, mph / 150);
+    const baseFov = isPortrait ? 72 : 48;
+    const targetFov = baseFov + speedNormFov * 9.0 - (isBraking && mph > 15 ? 2.0 : 0);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.1);
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.12);
       this.camera.updateProjectionMatrix();
     }
 
@@ -2476,9 +2502,35 @@ export class LeonidaWorld {
     this.streetPoolLight.position.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
     this.hemiLight.intensity = 0.56 + Math.sin(normProgress * Math.PI) * 0.1;
 
-    // High-stiffness follow (0.42) so the car never pulls far away from the camera while scrolling
-    this.camera.position.lerp(highwayCamPos, isParkedAtEnd ? 0.12 : 0.42);
+    // Frame-rate-independent camera follow + subtle cornering roll
+    const camLerp = 1 - Math.exp(-(isParkedAtEnd ? 5.5 : 18) * dt);
+    this.camera.position.lerp(highwayCamPos, camLerp);
     this.camera.lookAt(highwayCamLook);
+
+    const desiredRoll = isParkedAtEnd
+      ? 0
+      : THREE.MathUtils.clamp(-lateralSpeed * 0.008 - this.steerInput * 0.024, -0.038, 0.038);
+    this.camRoll = THREE.MathUtils.lerp(this.camRoll, desiredRoll, 0.12);
+    this.camera.rotateZ(this.camRoll);
+
+    // Update 3D wind speed streaks around the player car
+    if (this.speedParticles) {
+      this.speedParticles.position.copy(playerPos);
+      this.speedParticles.lookAt(laneNextPos);
+      const windVis = isParkedAtEnd || mph < 26 ? 0 : Math.min(0.45, ((mph - 26) / 110) * 0.45);
+      this.speedParticleMat.opacity = THREE.MathUtils.lerp(this.speedParticleMat.opacity, windVis, 0.16);
+      if (this.speedParticleMat.opacity > 0.02) {
+        const attr = this.speedParticles.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const arr = attr.array as Float32Array;
+        const pStep = dt * (18 + mph * 0.35) * (this.velocity >= 0 ? -1 : 1);
+        for (let i = 0; i < arr.length; i += 3) {
+          arr[i + 2] += pStep;
+          if (arr[i + 2] < -12) arr[i + 2] = 12;
+          if (arr[i + 2] > 12) arr[i + 2] = -12;
+        }
+        attr.needsUpdate = true;
+      }
+    }
 
     const targetBlur = isParkedAtEnd || mph < 4 ? 0 : Math.min(1, mph / 150) * 0.075;
     this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
@@ -2495,5 +2547,27 @@ export class LeonidaWorld {
     window.removeEventListener('pointerup', this.onPointerUp);
     this.composer.dispose();
     this.renderer.dispose();
+  }
+
+  private buildSpeedParticles() {
+    const pCount = 48;
+    const pGeo = new THREE.BufferGeometry();
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 14;
+      pPos[i * 3 + 1] = 0.4 + Math.random() * 4.2;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 24;
+    }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    this.speedParticleMat = new THREE.PointsMaterial({
+      color: 0xffd7a8,
+      size: 0.14,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.speedParticles = new THREE.Points(pGeo, this.speedParticleMat);
+    this.scene.add(this.speedParticles);
   }
 }
