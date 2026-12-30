@@ -819,12 +819,12 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: plazaAsphalt,
         normalMap: plazaAsphaltNm,
-        normalScale: new THREE.Vector2(4.8, 4.8),
+        normalScale: new THREE.Vector2(4.5, 4.5),
         roughnessMap: this.createWetRoadRoughnessMap(2, 2),
-        color: 0x626270,
+        color: 0x6c6c78,
         roughness: 1.0,
-        metalness: 0.14,
-        envMapIntensity: 1.65,
+        metalness: 0.0,
+        envMapIntensity: 1.25,
       })
     );
     plazaPad.receiveShadow = true;
@@ -1113,12 +1113,12 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(4.8, 4.8),
-        roughnessMap: this.createWetRoadRoughnessMap(1.0, 1.8),
-        color: 0x60606e,
+        normalScale: new THREE.Vector2(4.5, 4.5),
+        roughnessMap: this.createWetRoadRoughnessMap(1.0, 2.0),
+        color: 0x6a6a76,
         roughness: 1.0,
-        metalness: 0.14,
-        envMapIntensity: 1.65,
+        metalness: 0.0,
+        envMapIntensity: 1.25,
       })
     );
     roadMesh.receiveShadow = true;
@@ -1210,39 +1210,38 @@ export class LeonidaWorld {
   }
 
   private createWetRoadRoughnessMap(rx: number, ry: number): THREE.CanvasTexture {
+    const size = 256;
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 512;
+    c.width = size;
+    c.height = size;
     const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    const TAU = Math.PI * 2;
 
-    // Dry coarse asphalt base (rough ~0.92)
-    ctx.fillStyle = '#ebebe8';
-    ctx.fillRect(0, 0, 512, 512);
+    // Seamless periodic multi-octave noise so damp sheen & rough asphalt blend with zero tile seams
+    for (let y = 0; y < size; y++) {
+      const v = (y / size) * TAU;
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * TAU;
+        const n =
+          Math.sin(u + Math.cos(v * 2.0)) * 0.42 +
+          Math.cos(v * 2.0 - Math.sin(u * 2.0)) * 0.32 +
+          Math.sin(u * 3.0 + v * 3.0) * 0.16 +
+          Math.cos(u * 5.0 - v * 4.0) * 0.1;
 
-    // Organic post-rain puddles & damp tire-track reflections (smooth ~0.08)
-    for (let i = 0; i < 22; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      const r = 38 + Math.random() * 88;
-      const grad = ctx.createRadialGradient(x, y, r * 0.12, x, y, r);
-      grad.addColorStop(0.0, 'rgba(18, 18, 18, 0.95)');
-      grad.addColorStop(0.55, 'rgba(42, 42, 42, 0.75)');
-      grad.addColorStop(1.0, 'rgba(235, 235, 235, 0.0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.ellipse(x, y, r * 0.75, r * 1.25, 0, 0, Math.PI * 2);
-      ctx.fill();
+        // Smooth S-curve transition between wet (0.16) and rough damp asphalt (0.82)
+        const t = THREE.MathUtils.clamp((n + 0.65) / 1.3, 0, 1);
+        const smooth = t * t * (3 - 2 * t);
+        const val = Math.round((0.16 + smooth * 0.66) * 255);
+        const idx = (y * size + x) * 4;
+        d[idx] = val;
+        d[idx + 1] = val;
+        d[idx + 2] = val;
+        d[idx + 3] = 255;
+      }
     }
-
-    // Subtle damp tire-track gloss along lanes
-    [135, 190, 322, 377].forEach((tx) => {
-      const tg = ctx.createLinearGradient(tx - 18, 0, tx + 18, 0);
-      tg.addColorStop(0, 'rgba(235,235,235,0)');
-      tg.addColorStop(0.5, 'rgba(85,85,85,0.45)');
-      tg.addColorStop(1, 'rgba(235,235,235,0)');
-      ctx.fillStyle = tg;
-      ctx.fillRect(tx - 18, 0, 36, 512);
-    });
+    ctx.putImageData(img, 0, 0);
 
     return this.configureTex(new THREE.CanvasTexture(c), rx, ry);
   }
