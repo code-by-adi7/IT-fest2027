@@ -2096,107 +2096,6 @@ export class LeonidaWorld {
     return wrapper;
   }
 
-  private getFlareTexture(kind: 'head' | 'brake'): THREE.CanvasTexture {
-    if (kind === 'head' && this.headlightFlareTex) return this.headlightFlareTex;
-    if (kind === 'brake' && this.brakelightFlareTex) return this.brakelightFlareTex;
-
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 64;
-    const ctx = c.getContext('2d')!;
-    const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 31);
-    if (kind === 'head') {
-      grad.addColorStop(0, 'rgba(255, 255, 245, 1.0)');
-      grad.addColorStop(0.24, 'rgba(255, 240, 200, 0.85)');
-      grad.addColorStop(0.55, 'rgba(255, 215, 150, 0.25)');
-      grad.addColorStop(1, 'rgba(255, 200, 120, 0.0)');
-    } else {
-      grad.addColorStop(0, 'rgba(255, 190, 200, 1.0)');
-      grad.addColorStop(0.25, 'rgba(255, 30, 60, 0.88)');
-      grad.addColorStop(0.6, 'rgba(220, 10, 40, 0.26)');
-      grad.addColorStop(1, 'rgba(180, 0, 25, 0.0)');
-    }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 64, 64);
-
-    const tex = new THREE.CanvasTexture(c);
-    if (kind === 'head') this.headlightFlareTex = tex;
-    else this.brakelightFlareTex = tex;
-    return tex;
-  }
-
-  private addSoftCarLights(carRoot: THREE.Object3D, attachTarget: THREE.Object3D, trackPlayerBrakes: boolean) {
-    // Compute bounding box in carRoot's own unparented/local space so lights never offset with world position
-    const prevParent = carRoot.parent;
-    if (prevParent) prevParent.remove(carRoot);
-    carRoot.updateMatrixWorld(true);
-    const box = this.getCarMeshesBox(carRoot);
-    if (prevParent) prevParent.add(carRoot);
-
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-
-    // Light up any native GLB headlight/taillight meshes if named
-    carRoot.traverse((child) => {
-      if (!(child as THREE.Mesh).isMesh) return;
-      const m = child as THREE.Mesh;
-      const mat = m.material as THREE.MeshStandardMaterial;
-      const name = `${m.name} ${mat?.name ?? ''}`.toLowerCase();
-      if (name.includes('headlight') || name.includes('front_light') || name.includes('far')) {
-        if (mat && 'emissive' in mat) {
-          m.material = mat.clone();
-          (m.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0xfff1d0);
-          (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6;
-        }
-      } else if (name.includes('taillight') || name.includes('brake') || name.includes('rear_light') || name.includes('stop')) {
-        if (mat && 'emissive' in mat) {
-          m.material = mat.clone();
-          (m.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0xff1e3c);
-          (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.4;
-        }
-      }
-    });
-
-    // Slim car-oriented LED headlight & taillight lenses (no floating round orb sprites)
-    const xOff = size.x * 0.28;
-    const headY = box.min.y + size.y * 0.43;
-    const brakeY = box.min.y + size.y * 0.60;
-    const frontZ = box.min.z + 0.06;
-    const rearZ = box.max.z - 0.04;
-
-    const headLensGeo = new THREE.PlaneGeometry(0.3, 0.085);
-    const headLensMat = new THREE.MeshBasicMaterial({
-      color: 0xfff5dc,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-    });
-    const brakeLensGeo = new THREE.PlaneGeometry(0.34, 0.075);
-
-    [-xOff, xOff].forEach((x) => {
-      const headLens = new THREE.Mesh(headLensGeo, headLensMat);
-      headLens.position.set(center.x + x, headY, frontZ);
-      headLens.rotation.y = Math.PI + (x < 0 ? 0.16 : -0.16);
-      attachTarget.add(headLens);
-
-      const brakeLens = new THREE.Mesh(
-        brakeLensGeo,
-        new THREE.MeshBasicMaterial({
-          color: trackPlayerBrakes ? 0x6b0014 : 0xd91432,
-          toneMapped: false,
-          side: THREE.DoubleSide,
-        })
-      );
-      brakeLens.position.set(center.x + x, brakeY, rearZ);
-      brakeLens.rotation.y = x < 0 ? -0.08 : 0.08;
-      attachTarget.add(brakeLens);
-      if (trackPlayerBrakes) {
-        this.taillights.push(brakeLens);
-      }
-    });
-  }
-
   private buildRealisticCar() {
     // Immediate placeholder while GLBs load
     const built = this.createCarMesh(0x162d59, 'bmw-m3');
@@ -2286,7 +2185,6 @@ export class LeonidaWorld {
           this.frontWheels = [];
           this.taillights = [];
           this.playerBrakeSprites = [];
-          this.addSoftCarLights(model, this.carBody, true);
 
           this.renderer.compile(this.scene, this.camera);
           this.callbacks.onCarReady?.();
@@ -2340,7 +2238,6 @@ export class LeonidaWorld {
             }
           });
         }
-        this.addSoftCarLights(norm, norm, false);
         npc.group.clear();
         npc.group.add(norm);
       });
@@ -2357,7 +2254,6 @@ export class LeonidaWorld {
             (child as THREE.Mesh).castShadow = true;
           }
         });
-        this.addSoftCarLights(norm, norm, false);
         slot.clear();
         slot.add(norm);
       });
