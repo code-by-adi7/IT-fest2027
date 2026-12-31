@@ -176,6 +176,7 @@ export class LeonidaWorld {
   private aoMotionPass!: ShaderPass;
   private motionBlurAmount = 0;
   private camRoll = 0;
+  private camLateralLag = 0;
   private camLookCurrent = new THREE.Vector3();
   private camLookInit = false;
   private lastResizeW = 0;
@@ -3019,33 +3020,40 @@ export class LeonidaWorld {
       const isHeroIdle = normProgress < 0.03 && mph < 2;
       const isStopShowcase = Boolean(active && active.id !== 'hero' && mph < 12);
 
-      const heroSweepX = isHeroIdle ? Math.sin(elapsed * 0.28) * 1.45 : 0;
-      const heroSweepY = isHeroIdle ? Math.cos(elapsed * 0.22) * 0.22 : 0;
-      const cineBreathY = Math.sin(elapsed * 1.15) * 0.045;
-      const showcaseDrop = isStopShowcase ? -0.35 : 0;
+      // Sweeping low-angle hero crane arc at start, & dynamic 3/4 action chase while driving
+      const heroSweepX = isHeroIdle ? Math.sin(elapsed * 0.34) * 1.9 : 0;
+      const heroSweepY = isHeroIdle ? Math.cos(elapsed * 0.28) * 0.26 : 0;
+      const cineBreathY = Math.sin(elapsed * 1.25) * 0.05;
+      const showcaseDrop = isStopShowcase ? -0.42 : 0;
+      const showcaseSwing = isStopShowcase ? (active?.side === 'left' ? 1.05 : -1.05) : 0;
 
-      const accelPull = isBraking ? -0.25 : speedNorm * 0.58;
-      const camBack = (isPortrait ? 8.2 : isMobile ? 7.0 : 6.0) + accelPull + (isHeroIdle ? 0.55 : 0);
+      // Dynamic lateral swing when overtaking or steering for 3/4 action car framing
+      const desiredLag = THREE.MathUtils.clamp(-lateralSpeed * 0.16 - this.steerInput * 0.95, -1.65, 1.65);
+      this.camLateralLag = THREE.MathUtils.lerp(this.camLateralLag, desiredLag, 1 - Math.exp(-5.0 * dt));
+
+      const accelPull = isBraking ? -0.35 : speedNorm * 0.85;
+      const camBack = (isPortrait ? 8.2 : isMobile ? 7.0 : 5.9) + accelPull + (isHeroIdle ? 0.65 : 0);
+      // Swoop lower toward the wet asphalt reflections at high speed
       const camHeight =
-        (isPortrait ? 3.2 : isMobile ? 2.75 : 2.35) - speedNorm * 0.08 + heroSweepY + cineBreathY + showcaseDrop;
-      const lookAhead = (isPortrait ? 13 : 10) + speedNorm * 2.8;
+        (isPortrait ? 3.2 : isMobile ? 2.75 : 2.35) - speedNorm * 0.52 + heroSweepY + cineBreathY + showcaseDrop;
+      const lookAhead = (isPortrait ? 13 : 10.5) + speedNorm * 4.5;
 
       highwayCamPos = playerPos
         .clone()
         .addScaledVector(tangent, -camBack * dirSign)
-        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.2 : 5.5) + heroSweepX)
+        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.4 : 5.8) + heroSweepX + showcaseSwing + this.camLateralLag)
         .add(new THREE.Vector3(0, camHeight, 0));
       highwayCamLook = playerPos
         .clone()
         .addScaledVector(tangent, lookAhead * dirSign)
-        .addScaledVector(right, this.focusSideYaw * (isMobile ? 6 : 10.5))
-        .add(new THREE.Vector3(0, 1.22, 0));
+        .addScaledVector(right, this.focusSideYaw * (isMobile ? 6 : 10.5) - this.camLateralLag * 0.25)
+        .add(new THREE.Vector3(0, 1.15 - speedNorm * 0.12, 0));
     }
 
-    // Speed-reactive dynamic FOV (widens at high speed, tightens slightly on braking)
+    // Speed-reactive action FOV surge (+12 deg at top speed, -3 deg braking compression)
     const speedNormFov = isParkedAtEnd ? 0 : Math.min(1, mph / 150);
     const baseFov = isPortrait ? 72 : 48;
-    const targetFov = baseFov + speedNormFov * 9.0 - (isBraking && mph > 15 ? 2.0 : 0);
+    const targetFov = baseFov + speedNormFov * 12.0 - (isBraking && mph > 15 ? 3.0 : 0);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-6.0 * dt));
       this.camera.updateProjectionMatrix();
@@ -3095,8 +3103,8 @@ export class LeonidaWorld {
 
     const desiredRoll = isParkedAtEnd
       ? 0
-      : THREE.MathUtils.clamp(-lateralSpeed * 0.008 - this.steerInput * 0.026, -0.04, 0.04);
-    this.camRoll = THREE.MathUtils.lerp(this.camRoll, desiredRoll, 0.12);
+      : THREE.MathUtils.clamp(-lateralSpeed * 0.011 - this.steerInput * 0.036, -0.055, 0.055);
+    this.camRoll = THREE.MathUtils.lerp(this.camRoll, desiredRoll, 1 - Math.exp(-7.0 * dt));
     this.camera.rotateZ(this.camRoll);
 
     // Keep square dust sprites hidden so only crisp rain streaks appear
