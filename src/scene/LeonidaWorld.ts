@@ -153,13 +153,12 @@ export class LeonidaWorld {
   private luciaSpot: THREE.Group | null = null;
   private luciaModel: THREE.Object3D | null = null;
   private luciaBasePos = new THREE.Vector3();
+  private luciaBaseRotY = 0;
+  private luciaTmpQuat = new THREE.Quaternion();
+  private luciaTmpEuler = new THREE.Euler();
   private luciaBones: {
-    head?: THREE.Object3D;
-    spine?: THREE.Object3D;
-    leftArm?: THREE.Object3D;
-    rightArm?: THREE.Object3D;
-    leftForeArm?: THREE.Object3D;
-    rightForeArm?: THREE.Object3D;
+    head?: { bone: THREE.Object3D; rest: THREE.Quaternion };
+    spine?: { bone: THREE.Object3D; rest: THREE.Quaternion };
   } = {};
   private sunLight!: THREE.DirectionalLight;
   private sunTarget = new THREE.Object3D();
@@ -875,6 +874,7 @@ export class LeonidaWorld {
     this.luciaBasePos.set(finalCarPt.x + 2.8, 0.06, finalCarPt.z - 1.2);
     luciaSpot.position.copy(this.luciaBasePos);
     luciaSpot.lookAt(finalCarPt.x, 0.06, finalCarPt.z + 4);
+    this.luciaBaseRotY = luciaSpot.rotation.y;
     this.luciaSpot = luciaSpot;
     this.scene.add(luciaSpot);
 
@@ -918,15 +918,14 @@ export class LeonidaWorld {
         this.luciaModel = luciaModel;
         luciaSpot.add(luciaModel);
 
-        // Cache skeletal bones for procedural breathing, head look, and welcoming wave
+        // Cache skeletal bones + rest quaternions for subtle natural breathing & head look
         luciaModel.traverse((obj) => {
           const n = obj.name.toLowerCase();
-          if (!this.luciaBones.head && (n.includes('head') || n.includes('neck'))) this.luciaBones.head = obj;
-          else if (!this.luciaBones.spine && (n.includes('spine2') || n.includes('spine1') || n.includes('spine'))) this.luciaBones.spine = obj;
-          else if (!this.luciaBones.leftForeArm && n.includes('leftforearm')) this.luciaBones.leftForeArm = obj;
-          else if (!this.luciaBones.rightForeArm && n.includes('rightforearm')) this.luciaBones.rightForeArm = obj;
-          else if (!this.luciaBones.leftArm && (n.includes('leftarm') || n.includes('upperarm_l'))) this.luciaBones.leftArm = obj;
-          else if (!this.luciaBones.rightArm && (n.includes('rightarm') || n.includes('upperarm_r'))) this.luciaBones.rightArm = obj;
+          if (!this.luciaBones.head && (n.includes('head') || n.includes('neck'))) {
+            this.luciaBones.head = { bone: obj, rest: obj.quaternion.clone() };
+          } else if (!this.luciaBones.spine && (n.includes('spine2') || n.includes('spine1') || n.includes('spine'))) {
+            this.luciaBones.spine = { bone: obj, rest: obj.quaternion.clone() };
+          }
         });
 
         const idleClip =
@@ -3069,31 +3068,21 @@ export class LeonidaWorld {
 
     this.luciaMixer?.update(dt);
     if (this.luciaSpot) {
-      // Gentle pacing, breathing bob, & look-around so Lucia feels alive
-      this.luciaSpot.position.x = this.luciaBasePos.x + Math.sin(elapsed * 0.9) * 0.5;
-      this.luciaSpot.position.z = this.luciaBasePos.z + Math.cos(elapsed * 0.9) * 0.35;
-      this.luciaSpot.rotation.y = Math.sin(elapsed * 0.9) * 0.38 - 0.35;
-      if (this.luciaModel) {
-        this.luciaModel.position.y = Math.abs(Math.sin(elapsed * 3.2)) * 0.035;
-      }
-      // Procedural skeletal motion (works even if GLB lacks an idle animation clip)
+      // Keep Lucia's feet planted; subtle stance sway facing the parked car
+      this.luciaSpot.position.copy(this.luciaBasePos);
+      this.luciaSpot.rotation.y = this.luciaBaseRotY + Math.sin(elapsed * 0.55) * 0.05;
+
+      // Subtle relative breathing & head look (never overwrite bind/rest rotations)
       if (!this.luciaMixer) {
         if (this.luciaBones.spine) {
-          this.luciaBones.spine.rotation.x = Math.sin(elapsed * 2.1) * 0.04;
-          this.luciaBones.spine.rotation.z = Math.sin(elapsed * 1.1) * 0.035;
+          this.luciaTmpEuler.set(Math.sin(elapsed * 1.6) * 0.015, 0, Math.sin(elapsed * 0.9) * 0.01);
+          this.luciaTmpQuat.setFromEuler(this.luciaTmpEuler);
+          this.luciaBones.spine.bone.quaternion.copy(this.luciaBones.spine.rest).multiply(this.luciaTmpQuat);
         }
         if (this.luciaBones.head) {
-          this.luciaBones.head.rotation.y = Math.sin(elapsed * 1.3) * 0.25;
-          this.luciaBones.head.rotation.x = Math.sin(elapsed * 1.8) * 0.06;
-        }
-        if (this.luciaBones.leftArm) {
-          this.luciaBones.leftArm.rotation.z = 1.15 + Math.sin(elapsed * 1.7) * 0.06;
-        }
-        if (this.luciaBones.rightArm) {
-          this.luciaBones.rightArm.rotation.z = -1.15 - Math.sin(elapsed * 1.7) * 0.06;
-        }
-        if (this.luciaBones.rightForeArm) {
-          this.luciaBones.rightForeArm.rotation.z = -0.35 + Math.sin(elapsed * 4.2) * 0.22;
+          this.luciaTmpEuler.set(Math.sin(elapsed * 1.2) * 0.02, Math.sin(elapsed * 0.8) * 0.07, 0);
+          this.luciaTmpQuat.setFromEuler(this.luciaTmpEuler);
+          this.luciaBones.head.bone.quaternion.copy(this.luciaBones.head.rest).multiply(this.luciaTmpQuat);
         }
       }
     }
