@@ -13,8 +13,11 @@ const LeonidaAoMotionShader = {
     tDiffuse: { value: null },
     tDepth: { value: null },
     uResolution: { value: new THREE.Vector2(1280, 720) },
-    uNear: { value: 0.1 },
+    uNear: { value: 0.05 },
     uFar: { value: 820.0 },
+    uTanHalfFov: { value: Math.tan(THREE.MathUtils.degToRad(48 * 0.5)) },
+    uAspect: { value: 16 / 9 },
+    uSunViewDir: { value: new THREE.Vector3(0.4, 0.3, -0.8).normalize() },
     uBlur: { value: 0.0 },
     uTime: { value: 0.0 },
     uIsMobile: { value: 0.0 },
@@ -32,6 +35,9 @@ const LeonidaAoMotionShader = {
     uniform vec2 uResolution;
     uniform float uNear;
     uniform float uFar;
+    uniform float uTanHalfFov;
+    uniform float uAspect;
+    uniform vec3 uSunViewDir;
     uniform float uBlur;
     uniform float uTime;
     uniform float uIsMobile;
@@ -41,6 +47,23 @@ const LeonidaAoMotionShader = {
       float d = texture2D(tDepth, clamp(uv, 0.001, 0.999)).x;
       float zNdc = d * 2.0 - 1.0;
       return (2.0 * uNear * uFar) / (uFar + uNear - zNdc * (uFar - uNear));
+    }
+
+    vec3 getViewPos(vec2 uv, float viewZ) {
+      vec2 ndc = uv * 2.0 - 1.0;
+      return vec3(
+        ndc.x * uAspect * uTanHalfFov * viewZ,
+        ndc.y * uTanHalfFov * viewZ,
+        -viewZ
+      );
+    }
+
+    vec2 projectToUv(vec3 viewPos) {
+      float z = max(0.05, -viewPos.z);
+      return vec2(
+        viewPos.x / (z * uAspect * uTanHalfFov),
+        viewPos.y / (z * uTanHalfFov)
+      ) * 0.5 + 0.5;
     }
 
     void main() {
@@ -61,36 +84,111 @@ const LeonidaAoMotionShader = {
         col.b = mix(col.b, texture2D(tDiffuse, clamp(vUv + caShift, 0.001, 0.999)).b, 0.38);
       }
 
-      // 2. Ultra-Fast 3-tap Near-Field Ambient Occlusion (skipped at high speed & distant sky)
       float centerZ = getViewZ(vUv);
-      if (centerZ < 85.0 && uBlur < 0.02) {
+      if (centerZ < 110.0) {
         vec2 texel = 1.0 / uResolution;
-        float radius = clamp(22.0 / max(centerZ, 3.0), 2.0, 7.5);
-        float occ = 0.0;
+        vec3 viewPos = getViewPos(vUv, centerZ);
+        vec3 viewDir = normalize(viewPos);
 
-        const vec2 dirs[3] = vec2[3](
-          vec2(0.866, 0.5),
-          vec2(-0.866, 0.5),
-          vec2(0.0, -1.0)
+        // Finite-difference view-space normal (safe across WebGL1/2)
+        float zR = getViewZ(vUv + vec2(texel.x, 0.0));
+        float zL = getViewZ(vUv - vec2(texel.x, 0.0));
+        float zU = getViewZ(vUv + vec2(0.0, texel.y));
+        float zD = getViewZ(vUv - vec2(0.0, texel.y));
+        vec3 dPdx = (abs(zR - centerZ) < abs(zL - centerZ))
+          ? (getViewPos(vUv + vec2(texel.x, 0.0), zR) - viewPos)
+          : (viewPos - getViewPos(vUv - vec2(texel.x, 0.0), zL));
+        vec3 dPdy = (abs(zU - centerZ) < abs(zD - centerZ))
+          ? (getViewPos(vUv + vec2(0.0, texel.y), zU) - viewPos)
+          : (viewPos - getViewPos(vUv - vec2(0.0, texel.y), zD));
+        vec3 viewNormal = normalize(cross(dPdx, dPdy));
+
+        // 2. Screen-Space Directional Occlusion (SSDO) + Global Illumination (SSGI)
+        float radiusPx = clamp(28.0 / max(centerZ, 2.5), 2.5, 11.0);
+        float dirOcc = 0.0;
+        vec3 giBounce = vec3(0.0);
+        int taps = uIsMobile > 0.5 ? 4 : 6;
+
+        const vec2 dirs[6] = vec2[6](
+          vec2(1.0, 0.0),
+          vec2(0.5, 0.866),
+          vec2(-0.5, 0.866),
+          vec2(-1.0, 0.0),
+          vec2(-0.5, -0.866),
+          vec2(0.5, -0.866)
         );
 
-        for (int i = 0; i < 3; i++) {
-          vec2 sampleUv = vUv + dirs[i] * texel * radius;
-          float sampleZ = getViewZ(sampleUv);
-          float dz = centerZ - sampleZ;
-          float rangeCheck = smoothstep(2.6, 0.12, abs(dz));
-          occ += step(0.04, dz) * rangeCheck;
+        for (int i = 0; i < 6; i++) {
+          if (i >= taps) break;
+          float ring = (i == 1 || i == 3 || i == 5) ? 1.0 : 0.58;
+          vec2 sampleUv = clamp(vUv + dirs[i] * texel * radiusPx * ring, 0.002, 0.998);
+          float sZ = getViewZ(sampleUv);
+          vec3 sPos = getViewPos(sampleUv, sZ);
+          vec3 delta = sPos - viewPos;
+          float dist = length(delta);
+          if (dist > 0.001) {
+            vec3 sDir = delta / dist;
+            float nDotS = max(0.0, dot(viewNormal, sDir));
+            float rangeCheck = smoothstep(3.4, 0.15, dist);
+            // Directional occlusion weighted by sun alignment
+            float sunWeight = 0.45 + 0.55 * max(0.0, dot(sDir, uSunViewDir));
+            dirOcc += nDotS * rangeCheck * sunWeight;
+
+            // Indirect 1-bounce color bleeding (GI) from bright neon/lights/sky onto nearby surfaces
+            vec3 sCol = texture2D(tDiffuse, sampleUv).rgb;
+            float sLuma = dot(sCol, vec3(0.299, 0.587, 0.114));
+            giBounce += sCol * nDotS * rangeCheck * (0.28 + 0.72 * smoothstep(0.25, 0.9, sLuma));
+          }
         }
 
-        float ao = 1.0 - (occ / 3.0) * 0.46 * smoothstep(85.0, 22.0, centerZ);
+        float distFade = smoothstep(110.0, 20.0, centerZ);
+        float ao = 1.0 - clamp(dirOcc / float(taps), 0.0, 1.0) * 0.52 * distFade;
         col *= ao;
+
+        // Apply indirect SSGI bounce + subtle dusk hemisphere GI tint
+        vec3 hemiGi = mix(vec3(0.04, 0.015, 0.03), vec3(0.03, 0.02, 0.055), viewNormal.y * 0.5 + 0.5);
+        col += (giBounce / float(taps)) * 0.34 * distFade + hemiGi * 0.35 * distFade;
+
+        // 3. Screen-Space Reflections (SSR) on wet road, plaza, sidewalks & car horizontal surfaces
+        float wetMask = smoothstep(0.38, 0.86, viewNormal.y) * smoothstep(95.0, 16.0, centerZ);
+        if (wetMask > 0.02 && uBlur < 0.035) {
+          vec3 reflDir = reflect(viewDir, viewNormal);
+          if (reflDir.y > -0.25) {
+            int steps = uIsMobile > 0.5 ? 6 : 10;
+            float stepLen = 0.95;
+            vec3 marchPos = viewPos + viewNormal * 0.06;
+            vec3 ssrCol = vec3(0.0);
+            float ssrHit = 0.0;
+
+            for (int s = 0; s < 10; s++) {
+              if (s >= steps) break;
+              marchPos += reflDir * stepLen;
+              stepLen *= 1.24;
+              vec2 mUv = projectToUv(marchPos);
+              if (mUv.x < 0.01 || mUv.x > 0.99 || mUv.y < 0.01 || mUv.y > 0.99) break;
+              float sceneZ = getViewZ(mUv);
+              float rayZ = -marchPos.z;
+              float dz = rayZ - sceneZ;
+              if (dz > 0.02 && dz < 2.2) {
+                ssrCol = texture2D(tDiffuse, mUv).rgb;
+                float edgeFade = smoothstep(0.01, 0.14, mUv.x) * smoothstep(0.99, 0.86, mUv.x)
+                               * smoothstep(0.01, 0.14, mUv.y) * smoothstep(0.99, 0.86, mUv.y);
+                ssrHit = edgeFade * (1.0 - float(s) / float(steps) * 0.45);
+                break;
+              }
+            }
+
+            float nDotV = max(0.0, dot(viewNormal, -viewDir));
+            float fresnel = 0.06 + 0.94 * pow(1.0 - nDotV, 3.5);
+            col = mix(col, max(col, ssrCol * 0.95), ssrHit * wetMask * fresnel * 0.62);
+          }
+        }
       }
 
-      // 3. Soft Sunset/Neon Highlight Glow, Vice City Film Color Grade, Grain & Vignette
+      // 4. Soft Sunset/Neon Highlight Glow, Vice City Film Color Grade & Vignette
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col += col * max(0.0, luma - 0.78) * 0.38;
-      // Warm amber-rose highlight lift + deep violet-indigo shadow richness
-      col += vec3(0.045, 0.014, -0.012) * smoothstep(0.45, 1.0, luma);
+      col += col * max(0.0, luma - 0.78) * 0.34;
+      col += vec3(0.04, 0.012, -0.01) * smoothstep(0.45, 1.0, luma);
       col *= mix(vec3(0.92, 0.88, 1.12), vec3(1.0), smoothstep(0.0, 0.38, luma));
       float vig = 1.0 - smoothstep(0.42, 0.98, rDist) * (0.24 + min(0.18, uBlur * 2.2));
       col *= vig;
@@ -263,6 +361,8 @@ export class LeonidaWorld {
     this.aoMotionPass = new ShaderPass(LeonidaAoMotionShader);
     this.aoMotionPass.uniforms.uResolution.value.set(rtW, rtH);
     this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
+    this.aoMotionPass.uniforms.uAspect.value = this.camera.aspect;
+    this.aoMotionPass.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
     this.composer.addPass(this.aoMotionPass);
     this.composer.addPass(new OutputPass());
 
@@ -3198,6 +3298,8 @@ export class LeonidaWorld {
     this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
     this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
+    this.aoMotionPass.uniforms.uAspect.value = this.camera.aspect;
+    this.aoMotionPass.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
     this.aoMotionPass.uniforms.uResolution.value.set(
       Math.max(1, Math.floor(w * pr)),
       Math.max(1, Math.floor(h * pr))
@@ -3594,6 +3696,11 @@ export class LeonidaWorld {
     this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
     this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
     this.aoMotionPass.uniforms.uTime.value = elapsed;
+    this.aoMotionPass.uniforms.uSunViewDir.value
+      .copy(this.sunLight.position)
+      .sub(this.sunTarget.position)
+      .normalize()
+      .transformDirection(this.camera.matrixWorldInverse);
     this.aoMotionPass.uniforms.tDepth.value = this.composer.readBuffer.depthTexture;
     this.composer.render();
   };
