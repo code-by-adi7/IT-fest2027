@@ -338,7 +338,7 @@ export class LeonidaWorld {
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x160924, 0.0048);
+    this.scene.fog = new THREE.FogExp2(0x160924, 0.0072);
 
     this.camera = new THREE.PerspectiveCamera(
       window.innerHeight > window.innerWidth ? 72 : 48,
