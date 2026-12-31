@@ -596,20 +596,54 @@ function renderEventConsole(stop: RoadStop) {
       },
     ];
 
-    if (ev.rules) {
-      tabs.push({
-        label: 'RULES',
-        html: `<ol>${ev.rules.map((r) => `<li>${r}</li>`).join('')}</ol>`,
-      });
-    }
+    const roundsHtml = ev.rounds?.length
+      ? ev.rounds
+          .map(
+            (r) =>
+              `<div style="margin-bottom:0.55rem;"><strong>${r.title}</strong>${
+                r.duration ? ` <span style="color:var(--muted);font-size:0.78rem;">(${r.duration})</span>` : ''
+              }${r.format ? `<div style="font-size:0.82rem;color:var(--muted);">${r.format}</div>` : ''}${
+                r.task ? `<div style="font-size:0.84rem;margin-top:0.15rem;">${r.task}</div>` : ''
+              }</div>`
+          )
+          .join('')
+      : ev.missions?.length
+        ? ev.missions
+            .map(
+              (m) =>
+                `<div style="margin-bottom:0.55rem;"><strong>${m.title}</strong><div style="font-size:0.84rem;margin-top:0.15rem;">${m.description}</div></div>`
+            )
+            .join('')
+        : `<p>${ev.description}</p>`;
+    tabs.push({ label: 'ROUNDS', html: roundsHtml });
 
-    if (ev.importantInstructions || ev.beforeYouArrive) {
-      const list = ev.importantInstructions || ev.beforeYouArrive || [];
-      tabs.push({
-        label: 'INFO',
-        html: `<ul>${list.map((i) => `<li>${i}</li>`).join('')}</ul>`,
-      });
-    }
+    const ruleItems = [...(ev.rules ?? []), ...(ev.importantInstructions ?? []), ...(ev.beforeYouArrive ?? [])];
+    tabs.push({
+      label: 'RULES',
+      html: ruleItems.length
+        ? `<ol>${ruleItems.map((r) => `<li>${r}</li>`).join('')}</ol>`
+        : `<p>Standard Techfiesta rules apply. Carry a valid college ID card.</p>`,
+    });
+
+    const fac = ev.facultyCoordinators?.length
+      ? ev.facultyCoordinators
+      : [{ name: '[Faculty Coordinator]', phone: '[Phone]' }];
+    const stu = ev.studentCoordinators?.length
+      ? ev.studentCoordinators
+      : [{ name: '[Student Coordinator]', phone: '[Phone]' }];
+    tabs.push({
+      label: 'CONTACT',
+      html: `
+        <div style="margin-bottom:0.55rem;">
+          <strong style="color:var(--cyan);font-size:0.78rem;letter-spacing:0.06em;">FACULTY COORDINATORS</strong>
+          <ul style="margin-top:0.25rem;">${fac.map((c) => `<li>${c.name} — ${c.phone}</li>`).join('')}</ul>
+        </div>
+        <div>
+          <strong style="color:var(--pink);font-size:0.78rem;letter-spacing:0.06em;">STUDENT COORDINATORS</strong>
+          <ul style="margin-top:0.25rem;">${stu.map((c) => `<li>${c.name} — ${c.phone}</li>`).join('')}</ul>
+        </div>
+      `,
+    });
 
     setConsoleTabs(tabs);
     eventConsole.classList.add('visible');
@@ -985,6 +1019,12 @@ window.addEventListener('storage', (e) => {
         : {}),
       ...(Array.isArray(row.before_you_arrive) && row.before_you_arrive.length
         ? { beforeYouArrive: row.before_you_arrive }
+        : {}),
+      ...(Array.isArray(row.faculty_coordinators) && row.faculty_coordinators.length
+        ? { facultyCoordinators: row.faculty_coordinators }
+        : {}),
+      ...(Array.isArray(row.student_coordinators) && row.student_coordinators.length
+        ? { studentCoordinators: row.student_coordinators }
         : {}),
     }));
     applyEventOverrides(mapped);
