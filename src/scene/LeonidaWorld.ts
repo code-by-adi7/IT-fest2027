@@ -665,9 +665,9 @@ export class LeonidaWorld {
     const tracks = [90, 170, 300, 380];
     tracks.forEach((tx) => {
       ctx.fillStyle = 'rgba(10, 10, 14, 0.34)';
-      ctx.fillRect(tx, 0, 38, 512);
+      ctx.fillRect(tx, 0, 58, 612);
       rctx.fillStyle = '#383838';
-      rctx.fillRect(tx, 0, 38, 512);
+      rctx.fillRect(tx, 0, 58, 612);
     });
 
     // Crisp white edge lines
@@ -2766,26 +2766,26 @@ export class LeonidaWorld {
     const isMobilePerf = window.innerWidth < 768;
     const glassMat = isMobilePerf
       ? new THREE.MeshStandardMaterial({
-          color: 0x0a1420,
-          metalness: 0.15,
-          roughness: 0.08,
-          transparent: true,
-          opacity: 0.42,
-          envMapIntensity: 1.25,
-          depthWrite: false,
-        })
+        color: 0x0a1420,
+        metalness: 0.15,
+        roughness: 0.08,
+        transparent: true,
+        opacity: 0.42,
+        envMapIntensity: 1.25,
+        depthWrite: false,
+      })
       : new THREE.MeshPhysicalMaterial({
-          color: 0x0a1420,
-          metalness: 0.08,
-          roughness: 0.04,
-          clearcoat: 0.9,
-          clearcoatRoughness: 0.05,
-          transparent: true,
-          opacity: 0.4,
-          envMapIntensity: 1.35,
-          reflectivity: 0.95,
-          depthWrite: false,
-        });
+        color: 0x0a1420,
+        metalness: 0.08,
+        roughness: 0.04,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.05,
+        transparent: true,
+        opacity: 0.4,
+        envMapIntensity: 1.35,
+        reflectivity: 0.95,
+        depthWrite: false,
+      });
 
     const toWetBodyMat = (mat: THREE.Material, isTire: boolean, isMattePart: boolean): THREE.Material => {
       const std = mat as THREE.MeshStandardMaterial;
@@ -3083,8 +3083,6 @@ export class LeonidaWorld {
           this.taillights = [];
           this.playerBrakeSprites = [];
           this.applyTransparentGlass(model, true);
-
-          this.renderer.compile(this.scene, this.camera);
           this.callbacks.onCarReady?.();
 
           ferrariScene = gltf.scene;

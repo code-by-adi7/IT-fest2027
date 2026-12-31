@@ -371,14 +371,14 @@ const finishLoading = () => {
 
 const loadTimer = setInterval(() => {
   const cap = carAssetsReady ? 100 : 92;
-  loadPct = Math.min(cap, loadPct + 7);
+  loadPct = Math.min(cap, loadPct + 12);
   loadingBar.style.width = `${loadPct}%`;
   loadingPct.textContent = `${loadPct}%`;
   if (loadPct >= 100) {
     clearInterval(loadTimer);
     finishLoading();
   }
-}, 120);
+}, 75);
 
 // Safety fallback so ultra-slow networks never stall forever
 setTimeout(() => {
@@ -387,7 +387,7 @@ setTimeout(() => {
     clearInterval(loadTimer);
     finishLoading();
   }
-}, 25000);
+}, 8000);
 
 btnEnterLeonida.addEventListener('click', () => {
   clearInterval(tipTimer);
@@ -444,10 +444,8 @@ let lastHeroT = -1;
 const world = new LeonidaWorld(canvas, {
   onCarReady: () => {
     carAssetsReady = true;
-    if (loadPct >= 90) {
-      clearInterval(loadTimer);
-      finishLoading();
-    }
+    clearInterval(loadTimer);
+    finishLoading();
   },
   onSpeedChange: (mph, dir) => {
     speedVal.textContent = String(mph).padStart(2, '0');
