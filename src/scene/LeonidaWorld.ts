@@ -348,16 +348,29 @@ export class LeonidaWorld {
     );
     envSun.position.set(12, 10, -35);
     const envNeonPink = new THREE.Mesh(
-      new THREE.BoxGeometry(24, 2.5, 1),
-      new THREE.MeshBasicMaterial({ color: 0xff2e93 })
+      new THREE.BoxGeometry(28, 3.2, 2),
+      new THREE.MeshBasicMaterial({ color: 0xff4da6 })
     );
-    envNeonPink.position.set(-22, 6, 8);
+    envNeonPink.position.set(-18, 10, 8);
     const envNeonCyan = new THREE.Mesh(
-      new THREE.BoxGeometry(24, 2.5, 1),
-      new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+      new THREE.BoxGeometry(28, 3.2, 2),
+      new THREE.MeshBasicMaterial({ color: 0x33f6ff })
     );
-    envNeonCyan.position.set(22, 6, 12);
-    envScene.add(envSky, envSun, envNeonPink, envNeonCyan);
+    envNeonCyan.position.set(18, 10, 12);
+    // Overhead warm streetlamp & dusk horizon strips so car roofs/hoods/droplets catch crisp specular glints
+    const envOverheadWarm = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 18),
+      new THREE.MeshBasicMaterial({ color: 0xffc88a, side: THREE.DoubleSide })
+    );
+    envOverheadWarm.rotation.x = Math.PI / 2;
+    envOverheadWarm.position.set(0, 22, -6);
+    const envOverheadDusk = new THREE.Mesh(
+      new THREE.PlaneGeometry(50, 24),
+      new THREE.MeshBasicMaterial({ color: 0x7a4294, side: THREE.DoubleSide })
+    );
+    envOverheadDusk.rotation.x = Math.PI / 2;
+    envOverheadDusk.position.set(0, 26, 8);
+    envScene.add(envSky, envSun, envNeonPink, envNeonCyan, envOverheadWarm, envOverheadDusk);
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
@@ -2421,11 +2434,11 @@ export class LeonidaWorld {
       return (seed - 1) / 2147483646;
     };
 
-    const dropCount = 280;
+    const dropCount = 190;
     for (let i = 0; i < dropCount; i++) {
       const cx = rand() * size;
       const cy = rand() * size;
-      const r = 1.4 + rand() * 3.1;
+      const r = 3.2 + rand() * 4.2;
       const r2 = r * r;
       const minX = Math.floor(cx - r);
       const maxX = Math.ceil(cx + r);
@@ -2439,7 +2452,7 @@ export class LeonidaWorld {
           const dx = x - cx;
           const d2 = dx * dx + dy * dy;
           if (d2 < r2) {
-            const dome = Math.sqrt(1 - d2 / r2) * (r / 4.2);
+            const dome = Math.sqrt(1 - d2 / r2) * (r / 4.5);
             const wx = ((x % size) + size) % size;
             const idx = wy * size + wx;
             if (dome > height[idx]) height[idx] = dome;
@@ -2453,7 +2466,7 @@ export class LeonidaWorld {
     canvas.height = size;
     const ctx = canvas.getContext('2d')!;
     const img = ctx.createImageData(size, size);
-    const strength = 2.6;
+    const strength = 4.2;
 
     for (let y = 0; y < size; y++) {
       const ym = (y - 1 + size) % size;
@@ -2476,7 +2489,7 @@ export class LeonidaWorld {
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(9, 9);
+    tex.repeat.set(4.5, 4.5);
     tex.needsUpdate = true;
     this.carDropletNormalMap = tex;
     return tex;
@@ -2484,18 +2497,18 @@ export class LeonidaWorld {
 
   private applyTransparentGlass(carObj: THREE.Object3D, trackPlayerBrakes = false) {
     const dropletNormal = this.getCarDropletNormalMap();
-    const dropletScale = new THREE.Vector2(0.42, 0.42);
+    const dropletScale = new THREE.Vector2(1.25, 1.25);
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0d1b2a,
       metalness: 0.1,
-      roughness: 0.04,
+      roughness: 0.03,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      clearcoatRoughness: 0.02,
       clearcoatNormalMap: dropletNormal,
       clearcoatNormalScale: dropletScale,
       transparent: true,
-      opacity: 0.4,
-      envMapIntensity: 2.35,
+      opacity: 0.42,
+      envMapIntensity: 3.0,
       reflectivity: 1.0,
       depthWrite: false,
     });
@@ -2521,12 +2534,12 @@ export class LeonidaWorld {
         emissiveMap: std.emissiveMap ?? null,
         emissiveIntensity: std.emissiveIntensity ?? 1.0,
         metalness: std.metalness ?? 0.35,
-        roughness: Math.min(std.roughness ?? 0.35, 0.16),
+        roughness: Math.min(std.roughness ?? 0.35, 0.14),
         clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
+        clearcoatRoughness: 0.02,
         clearcoatNormalMap: dropletNormal,
         clearcoatNormalScale: dropletScale,
-        envMapIntensity: 2.2,
+        envMapIntensity: 2.8,
         reflectivity: 1.0,
         side: std.side,
         transparent: std.transparent,
