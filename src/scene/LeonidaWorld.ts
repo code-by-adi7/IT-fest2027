@@ -1059,39 +1059,6 @@ export class LeonidaWorld {
         luciaFill.position.set(0.3, 2.1, 1.6);
         luciaSpot.add(luciaFill);
 
-        // Tailored knee-length Vice City midi dress for full torso & leg coverage
-        const dressMat = new THREE.MeshStandardMaterial({
-          color: 0xc2185b,
-          roughness: 0.48,
-          metalness: 0.08,
-          side: THREE.DoubleSide,
-        });
-        const dressSkirt = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.15, 0.23, 0.52, 20),
-          dressMat
-        );
-        dressSkirt.position.set(0, 0.72, 0);
-        dressSkirt.scale.set(1.06, 1, 0.84);
-        dressSkirt.castShadow = true;
-        dressSkirt.receiveShadow = true;
-
-        const dressBodice = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.155, 0.145, 0.38, 20),
-          dressMat
-        );
-        dressBodice.position.set(0, 1.15, 0);
-        dressBodice.scale.set(1.06, 1, 0.78);
-        dressBodice.castShadow = true;
-
-        const dressBelt = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.152, 0.154, 0.05, 20),
-          new THREE.MeshStandardMaterial({ color: 0xffb347, metalness: 0.65, roughness: 0.3 })
-        );
-        dressBelt.position.set(0, 0.97, 0);
-        dressBelt.scale.set(1.06, 1, 0.82);
-
-        luciaSpot.add(dressSkirt, dressBodice, dressBelt);
-
         // Fix glTF default metallicFactor=1.0 on cloth/skin and prevent skinned-mesh frustum culling
         luciaModel.traverse((obj) => {
           const m = obj as THREE.Mesh;
