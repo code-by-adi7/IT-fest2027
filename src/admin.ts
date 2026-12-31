@@ -1,7 +1,7 @@
 import { supabase } from './lib/supabase';
 
 const COLUMNS = [
-  'registration_code', 'event_id', 'participant_name', 'register_no','phone',
+  'registration_code', 'event_id', 'participant_name', 'register_no', 'phone',
   'year', 'teammate_name', 'teammate_reg_no', 'created_at',
 ] as const;
 type Row = Record<(typeof COLUMNS)[number], string | null>;
@@ -11,11 +11,27 @@ const login = $<HTMLFormElement>('login');
 const status = $('status');
 const panel = $('panel');
 const filter = $<HTMLSelectElement>('filter');
+const search = $<HTMLInputElement>('search');
 let rows: Row[] = [];
 
-const visible = () => rows.filter((r) => !filter.value || r.event_id === filter.value);
+const visible = () => {
+  const q = search.value.trim().toLowerCase();
+  return rows.filter((r) => {
+    if (filter.value && r.event_id !== filter.value) return false;
+    if (!q) return true;
+    return COLUMNS.some((c) => (r[c] ?? '').toLowerCase().includes(q));
+  });
+};
+
+function updateStats() {
+  $('stat-total').textContent = String(rows.length);
+  $('stat-web').textContent = String(rows.filter((r) => r.event_id === 'web-designing').length);
+  $('stat-launchpad').textContent = String(rows.filter((r) => r.event_id === 'leonida-launchpad').length);
+  $('stat-ctf').textContent = String(rows.filter((r) => r.event_id === 'ctf').length);
+}
 
 function render() {
+  updateStats();
   const table = $<HTMLTableElement>('table');
   table.replaceChildren();
   const head = table.insertRow();
@@ -24,12 +40,38 @@ function render() {
     th.textContent = c.replace(/_/g, ' ');
     head.append(th);
   });
-  visible().forEach((r) => {
+  const list = visible();
+  list.forEach((r) => {
     const tr = table.insertRow();
     // textContent, never innerHTML: this data was typed by the public
-    COLUMNS.forEach((c) => (tr.insertCell().textContent = r[c] ?? ''));
+    COLUMNS.forEach((c) => {
+      const td = tr.insertCell();
+      const val = r[c] ?? '';
+      if (c === 'registration_code' && val) {
+        const span = document.createElement('span');
+        span.className = 'code-pill';
+        span.textContent = val;
+        td.append(span);
+      } else if (c === 'event_id' && val) {
+        const badge = document.createElement('span');
+        const kind =
+          val === 'web-designing'
+            ? 'badge--web'
+            : val === 'leonida-launchpad'
+              ? 'badge--launchpad'
+              : 'badge--ctf';
+        badge.className = `badge ${kind}`;
+        badge.textContent = val;
+        td.append(badge);
+      } else if (c === 'created_at' && val) {
+        const dt = new Date(val);
+        td.textContent = Number.isNaN(dt.getTime()) ? val : dt.toLocaleString();
+      } else {
+        td.textContent = val;
+      }
+    });
   });
-  $('count').textContent = `${visible().length} registrations`;
+  $('count').textContent = `${list.length} registrations`;
 }
 
 async function load() {
@@ -85,6 +127,7 @@ login.addEventListener('submit', async (e) => {
 });
 
 filter.addEventListener('change', render);
+search.addEventListener('input', render);
 $('refresh').addEventListener('click', load);
 $('logout').addEventListener('click', async () => {
   await supabase.auth.signOut();
