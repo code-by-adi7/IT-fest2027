@@ -499,9 +499,9 @@ export class LeonidaWorld {
     this.scene.add(rearFill);
 
     // Procedural dynamic lighting: white headlight, crimson brake light, streetlamp, neon, & billboard reflections on dark wet asphalt
-    this.carHeadlight = new THREE.SpotLight(0xfff1d0, 34, 46, Math.PI * 0.22, 0.92, 1.35);
+    this.carHeadlight = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
     this.carHeadlight.target = this.carHeadlightTarget;
-    this.carHeadlightR = new THREE.SpotLight(0xfff1d0, 34, 46, Math.PI * 0.22, 0.92, 1.35);
+    this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
     this.carHeadlightR.target = this.carHeadlightTargetR;
     this.carBrakeLight = new THREE.PointLight(0xff1e3c, 8.5, 18, 1.55);
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
@@ -3739,10 +3739,10 @@ export class LeonidaWorld {
     }
 
     // Procedural dynamic lighting updates (dual realistic low-beam headlights)
-    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, -0.78).setY(0.68);
-    this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 18.0).addScaledVector(right, -1.1).setY(0.0);
-    this.carHeadlightR.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, 0.78).setY(0.68);
-    this.carHeadlightTargetR.position.copy(playerPos).addScaledVector(tangent, 18.0).addScaledVector(right, 1.1).setY(0.0);
+    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, -0.78).setY(0.78);
+    this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 15.0).addScaledVector(right, -1.05).setY(0.0);
+    this.carHeadlightR.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, 0.78).setY(0.78);
+    this.carHeadlightTargetR.position.copy(playerPos).addScaledVector(tangent, 15.0).addScaledVector(right, 1.05).setY(0.0);
     this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
     this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 10.5 : 3.8, 0.2);
     this.carNeonLight.position.copy(playerPos).setY(0.55);
