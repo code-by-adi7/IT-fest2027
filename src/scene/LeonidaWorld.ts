@@ -1594,21 +1594,31 @@ export class LeonidaWorld {
     const towerBaseGeo = new THREE.BoxGeometry(2.6, 2.2, 2.6);
     const towerRoofGeo = new THREE.ConeGeometry(2.2, 1.1, 4);
 
-    // Soft radial glow sprite texture for zero-cost realistic streetlight halos
+    // Subtle bulb glare + warm ground-projected light pool on wet asphalt (no floating 3.2m sphere)
     const glowCanvas = document.createElement('canvas');
     glowCanvas.width = 64;
     glowCanvas.height = 64;
     const gctx = glowCanvas.getContext('2d')!;
-    const gGrad = gctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    gGrad.addColorStop(0, 'rgba(255, 224, 165, 0.95)');
-    gGrad.addColorStop(0.4, 'rgba(255, 160, 100, 0.35)');
-    gGrad.addColorStop(1, 'rgba(255, 120, 80, 0)');
+    const gGrad = gctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+    gGrad.addColorStop(0, 'rgba(255, 232, 180, 0.78)');
+    gGrad.addColorStop(0.35, 'rgba(255, 175, 95, 0.28)');
+    gGrad.addColorStop(1, 'rgba(255, 130, 70, 0)');
     gctx.fillStyle = gGrad;
     gctx.fillRect(0, 0, 64, 64);
     const glowTex = new THREE.CanvasTexture(glowCanvas);
     const haloMat = new THREE.SpriteMaterial({
       map: glowTex,
       transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const lampPoolGeo = new THREE.PlaneGeometry(7.2, 7.2);
+    const lampPoolMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xffb35c,
+      transparent: true,
+      opacity: 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -1654,9 +1664,12 @@ export class LeonidaWorld {
           const bulb = new THREE.Mesh(bulbGeo, bulbMat);
           bulb.position.set(-dir * 1.2, 5.28, 0);
           const halo = new THREE.Sprite(haloMat);
-          halo.position.set(-dir * 1.2, 5.15, 0);
-          halo.scale.set(3.2, 3.2, 1);
-          lamp.add(post, base, arm, hood, bulb, halo);
+          halo.position.set(-dir * 1.2, 5.26, 0);
+          halo.scale.set(0.95, 0.52, 1);
+          const roadPool = new THREE.Mesh(lampPoolGeo, lampPoolMat);
+          roadPool.rotation.x = -Math.PI / 2;
+          roadPool.position.set(-dir * 1.4, 0.036, 0);
+          lamp.add(post, base, arm, hood, bulb, halo, roadPool);
           this.scene.add(lamp);
         }
 
