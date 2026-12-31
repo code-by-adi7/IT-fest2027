@@ -424,3 +424,63 @@ export const ROAD_STOPS: RoadStop[] = [
   { id: 'crew', label: 'MEET THE CREW', t: 0.87, side: 'left' },
   { id: 'register', label: 'JOIN THE HEIST', t: 0.96, side: 'center' },
 ];
+
+export const EVENTS_STORAGE_KEY = 'techfiesta_admin_events_v1';
+
+export function applyEventOverrides(overrides: Array<Omit<Partial<FestEvent>, 'id'> & { id: string }>) {
+  for (const ov of overrides) {
+    if (!ov || !ov.id) continue;
+    const existing = EVENTS.find((e) => e.id === ov.id);
+    if (existing) {
+      Object.assign(existing, ov);
+      const stop = ROAD_STOPS.find((s) => s.id === ov.id);
+      if (stop) {
+        stop.label = (ov.shortName || ov.name || stop.label).toUpperCase();
+        if (ov.side) stop.side = ov.side;
+      }
+    } else {
+      const newEv: FestEvent = {
+        id: ov.id as FestEvent['id'],
+        name: ov.name || ov.id,
+        shortName: ov.shortName || (ov.name || ov.id).toUpperCase(),
+        tagline: ov.tagline || 'Techfiesta 26-27 • Leonida',
+        description: ov.description || '',
+        teamSize: ov.teamSize || '[TBA]',
+        ...(ov.duration ? { duration: ov.duration } : {}),
+        side: ov.side === 'right' ? 'right' : 'left',
+        accentColor: ov.accentColor || '#00f0ff',
+        accentHex: ov.accentHex ?? 0x00f0ff,
+        tPos: ov.tPos ?? 0.73,
+        ...(ov.rounds ? { rounds: ov.rounds } : {}),
+        ...(ov.missions ? { missions: ov.missions } : {}),
+        ...(ov.rules ? { rules: ov.rules } : {}),
+        ...(ov.importantInstructions ? { importantInstructions: ov.importantInstructions } : {}),
+        ...(ov.beforeYouArrive ? { beforeYouArrive: ov.beforeYouArrive } : {}),
+      };
+      EVENTS.push(newEv);
+      const rulesIdx = ROAD_STOPS.findIndex((s) => s.id === 'rules');
+      const newStop: RoadStop = {
+        id: newEv.id,
+        label: newEv.shortName.toUpperCase(),
+        t: newEv.tPos,
+        side: newEv.side,
+      };
+      if (rulesIdx >= 0) ROAD_STOPS.splice(rulesIdx, 0, newStop);
+      else ROAD_STOPS.push(newStop);
+    }
+  }
+}
+
+export function loadLocalEventOverrides() {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.localStorage.getItem(EVENTS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) applyEventOverrides(parsed);
+  } catch {
+    // ignore malformed localStorage
+  }
+}
+
+loadLocalEventOverrides();

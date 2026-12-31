@@ -278,12 +278,42 @@ $('ev-new').addEventListener('click', () => {
   populateEventForm(activeEventIdx);
 });
 
-$('ev-save').addEventListener('click', () => {
-  editableEvents[activeEventIdx] = collectCurrentEvent();
+$('ev-save').addEventListener('click', async () => {
+  const saved = collectCurrentEvent();
+  editableEvents[activeEventIdx] = saved;
   localStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(editableEvents));
   renderEventSelect();
   refreshEventOutput();
-  status.textContent = `Saved "${editableEvents[activeEventIdx].name}" draft in browser.`;
+  status.textContent = `Saved "${saved.name}" locally (main page updated). Syncing to Supabase...`;
+
+  try {
+    const { error } = await supabase.from('fest_events').upsert({
+      id: saved.id,
+      name: saved.name,
+      short_name: saved.shortName,
+      tagline: saved.tagline,
+      description: saved.description,
+      team_size: saved.teamSize,
+      duration: saved.duration ?? null,
+      side: saved.side,
+      accent_color: saved.accentColor,
+      accent_hex: saved.accentHex,
+      t_pos: saved.tPos,
+      rounds: saved.rounds ?? [],
+      missions: saved.missions ?? [],
+      rules: saved.rules ?? [],
+      important_instructions: saved.importantInstructions ?? [],
+      before_you_arrive: saved.beforeYouArrive ?? [],
+      updated_at: new Date().toISOString(),
+    });
+    if (!error) {
+      status.textContent = `Saved "${saved.name}" to Supabase & local draft — live on main page!`;
+    } else {
+      status.textContent = `Saved "${saved.name}" locally (main page on this browser updated). Supabase fest_events not ready yet.`;
+    }
+  } catch {
+    status.textContent = `Saved "${saved.name}" locally (main page on this browser updated).`;
+  }
 });
 
 $('ev-copy-ts').addEventListener('click', async () => {
