@@ -503,7 +503,7 @@ export class LeonidaWorld {
     this.carHeadlight.target = this.carHeadlightTarget;
     this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
     this.carHeadlightR.target = this.carHeadlightTargetR;
-    this.carBrakeLight = new THREE.PointLight(0xff1e3c, 8.5, 18, 1.55);
+    this.carBrakeLight = new THREE.PointLight(0xff1e3c, 12.0, 22, 1.35);
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
     this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
     this.boardPoolLight = new THREE.PointLight(0x00f0ff, 9.0, 26, 1.55);
@@ -1373,8 +1373,8 @@ export class LeonidaWorld {
     plaza.add(wheelGroup);
 
     // Distant illuminated Vice City skyline across the bay
-    const skyBldgCyan = this.createBuildingPBR('#00f0ff');
-    const skyBldgPink = this.createBuildingPBR('#ff2e93');
+    const skyBldgCyan = this.createBuildingPBR('#ffffffff');
+    const skyBldgPink = this.createBuildingPBR('#feffb0ff');
     for (let s = 0; s < 14; s++) {
       const bx = -105 + s * 16 + ((s % 3) - 1) * 3;
       const bz = -130 - (s % 4) * 16;
@@ -2836,7 +2836,7 @@ export class LeonidaWorld {
 
       if (isBrakeLight) {
         const brakeMat = new THREE.MeshBasicMaterial({
-          color: 0xff1e3c,
+          color: new THREE.Color(1.45, 0.14, 0.26),
           toneMapped: false,
         });
         m.material = brakeMat;
@@ -3640,9 +3640,13 @@ export class LeonidaWorld {
     // Brighten brake lights when braking, reversing, or stopped!
     const isBraking = mph < this.prevMph - 1 || this.velocity < -0.0005 || mph < 2;
     this.prevMph = mph;
-    const tailColor = isBraking ? 0xff1e3c : 0x6b0014;
     this.taillights.forEach((t) => {
-      (t.material as THREE.MeshBasicMaterial).color.setHex(tailColor);
+      const mat = t.material as THREE.MeshBasicMaterial;
+      if (isBraking) {
+        mat.color.setRGB(1.9, 0.18, 0.3);
+      } else {
+        mat.color.setHex(0xc40a26);
+      }
     });
     this.playerBrakeSprites.forEach((s) => {
       const mat = s.material as THREE.SpriteMaterial;
@@ -3744,7 +3748,7 @@ export class LeonidaWorld {
     this.carHeadlightR.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, 0.78).setY(0.78);
     this.carHeadlightTargetR.position.copy(playerPos).addScaledVector(tangent, 15.0).addScaledVector(right, 1.05).setY(0.0);
     this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
-    this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 10.5 : 3.8, 0.2);
+    this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 18.0 : 6.8, 0.2);
     this.carNeonLight.position.copy(playerPos).setY(0.55);
     this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
 
