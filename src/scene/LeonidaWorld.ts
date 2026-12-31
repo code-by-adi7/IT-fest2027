@@ -277,6 +277,7 @@ export class LeonidaWorld {
   private maxAniso = 1;
   private composer!: EffectComposer;
   private aoMotionPass!: ShaderPass;
+  private useComposer = true;
   private motionBlurAmount = 0;
   private camRoll = 0;
   private camLateralLag = 0;
@@ -321,10 +322,11 @@ export class LeonidaWorld {
     this.callbacks = callbacks;
 
     const isLowEnd = window.innerWidth < 768;
+    this.useComposer = !isLowEnd;
     const area = Math.max(1, window.innerWidth * window.innerHeight);
-    const maxPixels = isLowEnd ? 280_000 : 2_400_000;
+    const maxPixels = isLowEnd ? 520_000 : 2_400_000;
     const initialPr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), 0.72)
+      ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
       : Math.min(window.devicePixelRatio, Math.max(1.0, Math.sqrt(maxPixels / area)), 1.25);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -388,7 +390,9 @@ export class LeonidaWorld {
     this.buildLandmarks();
     this.spawnNpcTraffic();
     this.spawnNpcPedestrians();
-    this.buildSpeedParticles();
+    if (!isLowEnd) {
+      this.buildSpeedParticles();
+    }
 
     window.addEventListener('resize', this.onResize);
     document.addEventListener('fullscreenchange', this.onResize);
@@ -505,11 +509,14 @@ export class LeonidaWorld {
     this.carHeadlight.target = this.carHeadlightTarget;
     this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
     this.carHeadlightR.target = this.carHeadlightTargetR;
-    this.carHeadlightR.visible = window.innerWidth >= 768;
+    const isDesktopInit = window.innerWidth >= 768;
+    this.carHeadlightR.visible = isDesktopInit;
     this.carBrakeLight = new THREE.PointLight(0x800000, 1.0, 18, 1.35);
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
+    this.carNeonLight.visible = isDesktopInit;
     this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
     this.boardPoolLight = new THREE.PointLight(0x00f0ff, 9.0, 26, 1.55);
+    this.boardPoolLight.visible = isDesktopInit;
     this.scene.add(
       this.carHeadlight,
       this.carHeadlightTarget,
@@ -2756,18 +2763,29 @@ export class LeonidaWorld {
   }
 
   private applyTransparentGlass(carObj: THREE.Object3D, trackPlayerBrakes = false) {
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0a1420,
-      metalness: 0.08,
-      roughness: 0.04,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.05,
-      transparent: true,
-      opacity: 0.4,
-      envMapIntensity: 1.35,
-      reflectivity: 0.95,
-      depthWrite: false,
-    });
+    const isMobilePerf = window.innerWidth < 768;
+    const glassMat = isMobilePerf
+      ? new THREE.MeshStandardMaterial({
+          color: 0x0a1420,
+          metalness: 0.15,
+          roughness: 0.08,
+          transparent: true,
+          opacity: 0.42,
+          envMapIntensity: 1.25,
+          depthWrite: false,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x0a1420,
+          metalness: 0.08,
+          roughness: 0.04,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.05,
+          transparent: true,
+          opacity: 0.4,
+          envMapIntensity: 1.35,
+          reflectivity: 0.95,
+          depthWrite: false,
+        });
 
     const toWetBodyMat = (mat: THREE.Material, isTire: boolean, isMattePart: boolean): THREE.Material => {
       const std = mat as THREE.MeshStandardMaterial;
@@ -2783,6 +2801,12 @@ export class LeonidaWorld {
         matte.roughness = Math.max(matte.roughness ?? 0.65, 0.55);
         matte.envMapIntensity = 0.8;
         return matte;
+      }
+      if (isMobilePerf) {
+        const fast = std.clone();
+        fast.roughness = Math.min(fast.roughness ?? 0.35, 0.22);
+        fast.envMapIntensity = 1.15;
+        return fast;
       }
       const phys = new THREE.MeshPhysicalMaterial({
         name: std.name,
@@ -3422,12 +3446,15 @@ export class LeonidaWorld {
     this.lastResizeH = h;
 
     const isLowEnd = w < 768;
+    this.useComposer = !isLowEnd;
     const area = Math.max(1, w * h);
-    const maxPixels = isLowEnd ? 280_000 : 2_400_000;
+    const maxPixels = isLowEnd ? 520_000 : 2_400_000;
     const pr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), 0.72)
+      ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
       : Math.min(window.devicePixelRatio, Math.max(1.0, Math.sqrt(maxPixels / area)), 1.25);
     this.carHeadlightR.visible = !isLowEnd;
+    this.carNeonLight.visible = !isLowEnd;
+    this.boardPoolLight.visible = !isLowEnd;
 
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -3837,17 +3864,21 @@ export class LeonidaWorld {
       rAttr.needsUpdate = true;
     }
 
-    const targetBlur = isParkedAtEnd || mph < 4 ? 0 : Math.min(1, mph / 150) * 0.075;
-    this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
-    this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
-    this.aoMotionPass.uniforms.uTime.value = elapsed;
-    this.aoMotionPass.uniforms.uSunViewDir.value
-      .copy(this.sunLight.position)
-      .sub(this.sunTarget.position)
-      .normalize()
-      .transformDirection(this.camera.matrixWorldInverse);
-    this.aoMotionPass.uniforms.tDepth.value = this.composer.readBuffer.depthTexture;
-    this.composer.render();
+    if (this.useComposer) {
+      const targetBlur = isParkedAtEnd || mph < 4 ? 0 : Math.min(1, mph / 150) * 0.075;
+      this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
+      this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
+      this.aoMotionPass.uniforms.uTime.value = elapsed;
+      this.aoMotionPass.uniforms.uSunViewDir.value
+        .copy(this.sunLight.position)
+        .sub(this.sunTarget.position)
+        .normalize()
+        .transformDirection(this.camera.matrixWorldInverse);
+      this.aoMotionPass.uniforms.tDepth.value = this.composer.readBuffer.depthTexture;
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 
   public destroy() {
