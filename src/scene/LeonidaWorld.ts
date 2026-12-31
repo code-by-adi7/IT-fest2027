@@ -1114,6 +1114,86 @@ export class LeonidaWorld {
       this.plazaShowCars.push(slot);
     });
 
+    // Bay water, wooden pier, glowing Leonida Wheel, & downtown skyline beyond the seawall
+    const bayWater = new THREE.Mesh(
+      new THREE.PlaneGeometry(360, 340),
+      ocean.material as THREE.Material
+    );
+    bayWater.rotation.x = -Math.PI / 2;
+    bayWater.position.set(0, 0.016, -188);
+    plaza.add(bayWater);
+
+    const pierDeckTex = this.configureTex(plazaTexLoader.load('/textures/wood-deck.jpg'), 1, 10);
+    pierDeckTex.colorSpace = THREE.SRGBColorSpace;
+    const pier = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.35, 42),
+      new THREE.MeshStandardMaterial({ map: pierDeckTex, roughness: 0.72 })
+    );
+    pier.position.set(0, 0.45, -39);
+    plaza.add(pier);
+
+    const pierLampMat = new THREE.MeshBasicMaterial({ color: 0xffd29d, toneMapped: false });
+    const pierPostGeo = new THREE.CylinderGeometry(0.06, 0.08, 2.2, 6);
+    for (let pz = -22; pz >= -56; pz -= 8) {
+      [-1.85, 1.85].forEach((px) => {
+        const pp = new THREE.Mesh(pierPostGeo, bollardMat);
+        pp.position.set(px, 1.55, pz);
+        const pl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), pierLampMat);
+        pl.position.set(px, 2.7, pz);
+        plaza.add(pp, pl);
+      });
+    }
+
+    // Glowing waterfront Ferris Wheel at the end of the pier
+    const wheelGroup = new THREE.Group();
+    wheelGroup.position.set(16, 15.5, -62);
+    wheelGroup.rotation.y = -0.35;
+    const wheelRim = new THREE.Mesh(
+      new THREE.TorusGeometry(13, 0.28, 8, 36),
+      new THREE.MeshBasicMaterial({ color: 0xff2e93, toneMapped: false })
+    );
+    const wheelInner = new THREE.Mesh(
+      new THREE.TorusGeometry(9.2, 0.16, 6, 32),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff, toneMapped: false })
+    );
+    const wheelLegGeo = new THREE.CylinderGeometry(0.25, 0.4, 17, 6);
+    const legL = new THREE.Mesh(wheelLegGeo, bollardMat);
+    legL.position.set(-4.2, -7.8, 0);
+    legL.rotation.z = -0.25;
+    const legR = legL.clone();
+    legR.position.x = 4.2;
+    legR.rotation.z = 0.25;
+    wheelGroup.add(wheelRim, wheelInner, legL, legR);
+    plaza.add(wheelGroup);
+
+    // Distant illuminated Vice City skyline across the bay
+    const skyBldgCyan = this.createBuildingPBR('#00f0ff');
+    const skyBldgPink = this.createBuildingPBR('#ff2e93');
+    for (let s = 0; s < 14; s++) {
+      const bx = -105 + s * 16 + ((s % 3) - 1) * 3;
+      const bz = -130 - (s % 4) * 16;
+      const bh = 26 + ((s * 17) % 44);
+      const bw = 9 + (s % 4) * 3;
+      const sb = s % 2 === 0 ? skyBldgCyan : skyBldgPink;
+      const tower = new THREE.Mesh(
+        new THREE.BoxGeometry(bw, bh, bw),
+        new THREE.MeshStandardMaterial({
+          map: sb.map,
+          emissiveMap: sb.emissiveMap,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.9,
+          roughness: 0.5,
+        })
+      );
+      tower.position.set(bx, bh / 2 - 0.5, bz);
+      const roofLight = new THREE.Mesh(
+        new THREE.BoxGeometry(bw * 0.72, 0.4, bw * 0.72),
+        new THREE.MeshBasicMaterial({ color: s % 2 === 0 ? 0x00f0ff : 0xff2e93, toneMapped: false })
+      );
+      roofLight.position.set(bx, bh - 0.2, bz);
+      plaza.add(tower, roofLight);
+    }
+
     plaza.add(gL, gR, gTop, neonBar, gSign, wall, wallNeon, booth);
     this.scene.add(plaza);
   }
