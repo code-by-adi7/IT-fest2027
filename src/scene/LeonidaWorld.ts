@@ -194,8 +194,8 @@ export class LeonidaWorld {
   private readonly PLAYER_MIN_T = 0.21;
   private readonly PLAYER_MAX_T = 0.996;
 
-  private targetT = 0.22;
-  private currentT = 0.22;
+  private targetT = 0.21;
+  private currentT = 0.21;
   private velocity = 0;
   private prevMph = 0;
   private baseLaneOffset = 2.45;
@@ -1222,12 +1222,12 @@ export class LeonidaWorld {
       }
     });
 
-    // Textured, rain-damp double-yellow center divider + white shoulder edge lines along the curve
+    // Textured, rain-damp double-yellow center divider + white shoulder edge lines stopping cleanly at the plaza entrance (0.935)
     const centerLinePts: THREE.Vector3[] = [];
     const leftEdgePts: THREE.Vector3[] = [];
     const rightEdgePts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 160; i++) {
-      const t = i / 160;
+    for (let i = 0; i <= 150; i++) {
+      const t = (i / 150) * 0.935;
       const p = this.roadCurve.getPointAt(t);
       const tan = this.roadCurve.getTangentAt(t).normalize();
       const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
@@ -1750,11 +1750,12 @@ export class LeonidaWorld {
           const glassBand = new THREE.Mesh(
             new THREE.BoxGeometry(6.62, 1.8, 6.2),
             new THREE.MeshStandardMaterial({
-              color: 0x0f172a,
-              emissive: 0xffd7a8,
-              emissiveIntensity: 0.35,
-              roughness: 0.18,
-              metalness: 0.6,
+              map: bldgCyan.map,
+              emissiveMap: bldgCyan.emissiveMap,
+              emissive: new THREE.Color(0xffe0b2),
+              emissiveIntensity: 0.75,
+              roughness: 0.2,
+              metalness: 0.55,
             })
           );
           glassBand.position.copy(store.position);
@@ -1847,11 +1848,12 @@ export class LeonidaWorld {
           const winBand = new THREE.Mesh(
             new THREE.BoxGeometry(rw + 0.12, isHotel ? 3.2 : 1.4, rd * 0.74),
             new THREE.MeshStandardMaterial({
-              color: 0x0b1324,
-              emissive: 0xffd7a8,
-              emissiveIntensity: 0.42,
-              roughness: 0.2,
-              metalness: 0.65,
+              map: bldgPink.map,
+              emissiveMap: bldgPink.emissiveMap,
+              emissive: new THREE.Color(0xffe0b2),
+              emissiveIntensity: 0.72,
+              roughness: 0.22,
+              metalness: 0.55,
             })
           );
           winBand.position.y = isHotel ? rh * 0.56 : 2.1;
@@ -2129,11 +2131,21 @@ export class LeonidaWorld {
       if ((child as THREE.Mesh).isMesh) {
         const m = child as THREE.Mesh;
         if (!m.visible) return;
+        const mName = m.name.toLowerCase();
+        if (
+          mName.includes('shadow') ||
+          mName.includes('floor') ||
+          mName.includes('ground') ||
+          mName.includes('plane')
+        ) {
+          m.visible = false;
+          return;
+        }
         tmp.setFromObject(m);
         const s = new THREE.Vector3();
         tmp.getSize(s);
         // Ignore stray huge studio floor planes if any exist inside a GLB
-        if (s.y < 0.08 && (s.x > 8 || s.z > 8)) {
+        if (s.y < 0.08 && (s.x > 6 || s.z > 6)) {
           m.visible = false;
           return;
         }
@@ -3087,23 +3099,9 @@ export class LeonidaWorld {
     this.camRoll = THREE.MathUtils.lerp(this.camRoll, desiredRoll, 0.12);
     this.camera.rotateZ(this.camRoll);
 
-    // Update 3D evening dust motes & wind speed streaks around the player car
+    // Keep square dust sprites hidden so only crisp rain streaks appear
     if (this.speedParticles) {
-      this.speedParticles.position.copy(playerPos);
-      this.speedParticles.lookAt(laneNextPos);
-      const windVis = isParkedAtEnd ? 0.12 : 0.14 + Math.min(0.36, (mph / 140) * 0.36);
-      this.speedParticleMat.opacity = THREE.MathUtils.lerp(this.speedParticleMat.opacity, windVis, 0.14);
-      if (this.speedParticleMat.opacity > 0.02) {
-        const attr = this.speedParticles.geometry.getAttribute('position') as THREE.BufferAttribute;
-        const arr = attr.array as Float32Array;
-        const pStep = dt * (1.2 + mph * 0.42) * (this.velocity >= 0 ? -1 : 1);
-        for (let i = 0; i < arr.length; i += 3) {
-          arr[i + 2] += pStep;
-          if (arr[i + 2] < -12) arr[i + 2] = 12;
-          if (arr[i + 2] > 12) arr[i + 2] = -12;
-        }
-        attr.needsUpdate = true;
-      }
+      this.speedParticles.visible = false;
     }
 
     // Update light evening rain streaks around the player car

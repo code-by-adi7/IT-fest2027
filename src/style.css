@@ -690,13 +690,13 @@ body {
 /* ================= SMOOTH FLOATING INTERACTIVE EVENT CONSOLE ================= */
 .event-console {
   position: fixed;
-  top: 50%;
+  top: 4.55rem;
   z-index: 25;
-  width: min(370px, 90vw);
+  width: min(360px, 90vw);
   background: var(--glass-strong);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 16px;
-  padding: 1.15rem 1.25rem;
+  padding: 1rem 1.15rem;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
   opacity: 0;
   pointer-events: none;
@@ -704,21 +704,21 @@ body {
 }
 
 .event-console.side-left {
-  left: 1.4rem;
+  left: 1.25rem;
   border-left: 4px solid var(--cyan);
-  transform: translate(-24px, -50%);
+  transform: translate(-24px, 0);
 }
 
 .event-console.side-right {
-  right: 1.4rem;
+  right: 1.25rem;
   border-right: 4px solid var(--pink);
-  transform: translate(24px, -50%);
+  transform: translate(24px, 0);
 }
 
 .event-console.visible {
   opacity: 1;
   pointer-events: auto;
-  transform: translate(0, -50%);
+  transform: translate(0, 0);
 }
 
 .console-top {
