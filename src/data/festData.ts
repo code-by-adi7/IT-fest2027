@@ -433,6 +433,18 @@ export const ROAD_STOPS: RoadStop[] = [
 ];
 
 export const EVENTS_STORAGE_KEY = 'techfiesta_admin_events_v1';
+export const DELETED_EVENTS_STORAGE_KEY = 'techfiesta_admin_deleted_events_v1';
+
+export function removeDeletedEvents(ids: string[]) {
+  if (!ids.length) return;
+  const dead = new Set(ids);
+  for (let i = EVENTS.length - 1; i >= 0; i--) {
+    if (dead.has(EVENTS[i].id)) EVENTS.splice(i, 1);
+  }
+  for (let i = ROAD_STOPS.length - 1; i >= 0; i--) {
+    if (dead.has(ROAD_STOPS[i].id)) ROAD_STOPS.splice(i, 1);
+  }
+}
 
 export function applyEventOverrides(overrides: Array<Omit<Partial<FestEvent>, 'id'> & { id: string }>) {
   for (const ov of overrides) {
@@ -482,9 +494,15 @@ export function loadLocalEventOverrides() {
   if (typeof window === 'undefined') return;
   try {
     const raw = window.localStorage.getItem(EVENTS_STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) applyEventOverrides(parsed);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) applyEventOverrides(parsed);
+    }
+    const delRaw = window.localStorage.getItem(DELETED_EVENTS_STORAGE_KEY);
+    if (delRaw) {
+      const delParsed = JSON.parse(delRaw);
+      if (Array.isArray(delParsed)) removeDeletedEvents(delParsed);
+    }
   } catch {
     // ignore malformed localStorage
   }

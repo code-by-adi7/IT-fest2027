@@ -4,6 +4,7 @@ import {
   applyEventOverrides,
   CONTACT_DATA,
   CREW,
+  DELETED_EVENTS_STORAGE_KEY,
   EVENTS,
   EVENTS_STORAGE_KEY,
   GENERAL_INSTRUCTIONS,
@@ -11,6 +12,7 @@ import {
   LOADING_TIPS,
   loadLocalEventOverrides,
   REGISTER_TEXT,
+  removeDeletedEvents,
   ROAD_STOPS,
   RoadStop,
 } from './data/festData';
@@ -989,7 +991,7 @@ function refreshDynamicEventUI() {
 }
 
 window.addEventListener('storage', (e) => {
-  if (e.key === EVENTS_STORAGE_KEY) {
+  if (e.key === EVENTS_STORAGE_KEY || e.key === DELETED_EVENTS_STORAGE_KEY) {
     loadLocalEventOverrides();
     refreshDynamicEventUI();
   }
@@ -999,7 +1001,11 @@ window.addEventListener('storage', (e) => {
   try {
     const { data, error } = await supabase.from('fest_events').select('*');
     if (error || !data || data.length === 0) return;
-    const mapped = data.map((row: Record<string, unknown>) => {
+    const delRow = data.find((r: Record<string, unknown>) => String(r.id) === '__deleted_events__');
+    const deletedIds = Array.isArray(delRow?.rules) ? (delRow.rules as string[]) : [];
+    const mapped = data
+      .filter((r: Record<string, unknown>) => String(r.id) !== '__deleted_events__')
+      .map((row: Record<string, unknown>) => {
       const rawMissions = Array.isArray(row.missions) ? (row.missions as { title: string; description: string }[]) : [];
       const coordMeta = rawMissions.find((m) => m?.title === '__coordinators__');
       const cleanMissions = rawMissions.filter((m) => m?.title !== '__coordinators__');
@@ -1046,6 +1052,7 @@ window.addEventListener('storage', (e) => {
       };
     });
     applyEventOverrides(mapped);
+    if (deletedIds.length) removeDeletedEvents(deletedIds);
     refreshDynamicEventUI();
   } catch {
     // fest_events table not created yet — silently keep festData.ts + localStorage
