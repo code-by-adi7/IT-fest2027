@@ -15,6 +15,7 @@ export class ViceRadio {
   private engineFilter: BiquadFilterNode | null = null;
   private engineFormant: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
+  private engineMuted = false;
   private engineOutBus: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
@@ -332,7 +333,20 @@ export class ViceRadio {
     this.playExhaustPop(1.12, 0.65);
   }
 
+  public setEngineMuted(muted: boolean) {
+    this.engineMuted = muted;
+    if (muted && this.ctx && this.engineGain) {
+      this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+    }
+  }
+
   public updateEngine(mph: number, isDecelerating: boolean) {
+    if (this.engineMuted) {
+      if (this.ctx && this.engineGain) {
+        this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+      }
+      return;
+    }
     if (
       !this.ctx ||
       !this.engineOsc1 ||

@@ -540,6 +540,7 @@ function scrollToT(t: number) {
 window.addEventListener(
   'scroll',
   () => {
+    if (regModal.classList.contains('open')) return;
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const progress = window.scrollY / maxScroll;
     world.setScrollProgress(progress);
@@ -733,11 +734,17 @@ function openRegisterModal(preselectEventId?: string) {
       cb.checked = cb.value === preselectEventId;
     });
   }
+  document.documentElement.style.overflow = 'hidden';
+  document.body.style.overflow = 'hidden';
+  radio.setEngineMuted(true);
   regModal.classList.add('open');
 }
 
 function closeRegisterModal() {
   regModal.classList.remove('open');
+  document.documentElement.style.overflow = '';
+  document.body.style.overflow = '';
+  radio.setEngineMuted(false);
 }
 
 // ================= CONTROLS & STEERING =================

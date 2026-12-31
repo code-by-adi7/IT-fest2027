@@ -85,7 +85,7 @@ const LeonidaAoMotionShader = {
       }
 
       float centerZ = getViewZ(vUv);
-      if (centerZ < 110.0) {
+      if (centerZ < 110.0 && uIsMobile < 0.5) {
         vec2 texel = 1.0 / uResolution;
         vec3 viewPos = getViewPos(vUv, centerZ);
         vec3 viewDir = normalize(viewPos);
@@ -322,9 +322,9 @@ export class LeonidaWorld {
 
     const isLowEnd = window.innerWidth < 768;
     const area = Math.max(1, window.innerWidth * window.innerHeight);
-    const maxPixels = isLowEnd ? 620_000 : 2_400_000;
+    const maxPixels = isLowEnd ? 280_000 : 2_400_000;
     const initialPr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), 1)
+      ? Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), 0.72)
       : Math.min(window.devicePixelRatio, Math.max(1.0, Math.sqrt(maxPixels / area)), 1.25);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -337,7 +337,7 @@ export class LeonidaWorld {
     this.renderer.toneMappingExposure = 0.86;
     this.renderer.shadowMap.enabled = !isLowEnd;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    this.maxAniso = isLowEnd ? 1 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x1b1f2a, 0.0082);
@@ -505,6 +505,7 @@ export class LeonidaWorld {
     this.carHeadlight.target = this.carHeadlightTarget;
     this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
     this.carHeadlightR.target = this.carHeadlightTargetR;
+    this.carHeadlightR.visible = window.innerWidth >= 768;
     this.carBrakeLight = new THREE.PointLight(0x800000, 1.0, 18, 1.35);
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
     this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
@@ -3422,10 +3423,11 @@ export class LeonidaWorld {
 
     const isLowEnd = w < 768;
     const area = Math.max(1, w * h);
-    const maxPixels = isLowEnd ? 620_000 : 2_400_000;
+    const maxPixels = isLowEnd ? 280_000 : 2_400_000;
     const pr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), 1)
+      ? Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), 0.72)
       : Math.min(window.devicePixelRatio, Math.max(1.0, Math.sqrt(maxPixels / area)), 1.25);
+    this.carHeadlightR.visible = !isLowEnd;
 
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
