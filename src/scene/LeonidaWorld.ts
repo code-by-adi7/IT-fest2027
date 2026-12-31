@@ -142,21 +142,26 @@ const LeonidaAoMotionShader = {
         }
 
         float distFade = smoothstep(110.0, 20.0, centerZ);
-        float ao = 1.0 - clamp(dirOcc / float(taps), 0.0, 1.0) * 0.52 * distFade;
+        float nearBoost = mix(0.52, 0.68, smoothstep(28.0, 6.0, centerZ));
+        float ao = 1.0 - clamp(dirOcc / float(taps), 0.0, 1.0) * nearBoost * distFade;
         col *= ao;
 
         // Apply indirect SSGI bounce + subtle dusk hemisphere GI tint
         vec3 hemiGi = mix(vec3(0.04, 0.015, 0.03), vec3(0.03, 0.02, 0.055), viewNormal.y * 0.5 + 0.5);
         col += (giBounce / float(taps)) * 0.34 * distFade + hemiGi * 0.35 * distFade;
 
-        // 3. Screen-Space Reflections (SSR) on wet road, plaza, sidewalks & car horizontal surfaces
-        float wetMask = smoothstep(0.38, 0.86, viewNormal.y) * smoothstep(95.0, 16.0, centerZ);
-        if (wetMask > 0.02 && uBlur < 0.035) {
+        // 3. Screen-Space Reflections (SSR) on wet road, plaza, sidewalks & curved car bodywork
+        float nDotV = max(0.0, dot(viewNormal, -viewDir));
+        float fresnel = 0.08 + 0.92 * pow(1.0 - nDotV, 3.2);
+        float carGloss = smoothstep(42.0, 10.0, centerZ) * (0.35 + 0.65 * fresnel);
+        float groundGloss = smoothstep(0.38, 0.86, viewNormal.y) * smoothstep(95.0, 16.0, centerZ);
+        float wetMask = max(groundGloss, carGloss);
+        if (wetMask > 0.03 && uBlur < 0.065) {
           vec3 reflDir = reflect(viewDir, viewNormal);
-          if (reflDir.y > -0.25) {
+          if (reflDir.y > -0.65) {
             int steps = uIsMobile > 0.5 ? 6 : 10;
-            float stepLen = 0.95;
-            vec3 marchPos = viewPos + viewNormal * 0.06;
+            float stepLen = mix(0.38, 0.95, smoothstep(10.0, 45.0, centerZ));
+            vec3 marchPos = viewPos + viewNormal * 0.05;
             vec3 ssrCol = vec3(0.0);
             float ssrHit = 0.0;
 
@@ -178,9 +183,7 @@ const LeonidaAoMotionShader = {
               }
             }
 
-            float nDotV = max(0.0, dot(viewNormal, -viewDir));
-            float fresnel = 0.06 + 0.94 * pow(1.0 - nDotV, 3.5);
-            col = mix(col, max(col, ssrCol * 0.95), ssrHit * wetMask * fresnel * 0.62);
+            col = mix(col, max(col, ssrCol * 0.96), ssrHit * wetMask * fresnel * 0.68);
           }
         }
       }
