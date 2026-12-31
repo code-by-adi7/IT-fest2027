@@ -2153,9 +2153,9 @@ export class LeonidaWorld {
           this.scene.add(lamp);
         }
 
-        if (!this.USE_GLB_WORLD && i % 2 === 0 && dir === -1) {
-          const h = 20 + Math.random() * 42;
-          const w = 7.5 + Math.random() * 8;
+        if (!this.USE_GLB_WORLD && dir === -1) {
+          const h = 26 + Math.random() * 48;
+          const w = 8.0 + Math.random() * 8.5;
           const useBrick = i % 6 === 0;
           const useStucco = i % 6 === 2;
           const bTex = Math.random() > 0.5 ? bldgCyan : bldgPink;
@@ -2198,7 +2198,7 @@ export class LeonidaWorld {
                   vertexColors: true,
                 })
           );
-          bldg.position.copy(p).addScaledVector(right, -(24 + Math.random() * 24));
+          bldg.position.copy(p).addScaledVector(right, -(25 + Math.random() * 18));
           bldg.position.y = h / 2 - 0.1;
           this.scene.add(bldg);
 
@@ -2209,6 +2209,39 @@ export class LeonidaWorld {
           );
           crown.position.set(bldg.position.x, h + 1.1, bldg.position.z);
           this.scene.add(crown);
+
+          // Second deeper tier of tall Vice City skyscrapers behind the first row
+          if (i % 2 === 0) {
+            const dh = 46 + Math.random() * 58;
+            const dw = 11 + Math.random() * 8;
+            const dTex = i % 4 === 0 ? bldgPink : bldgCyan;
+            const deepBldg = new THREE.Mesh(
+              this.applyBuildingVertexAO(new THREE.BoxGeometry(dw, dh, dw), dh, 0.22),
+              new THREE.MeshStandardMaterial({
+                map: dTex.map,
+                emissiveMap: dTex.emissiveMap,
+                emissive: new THREE.Color(0xffffff),
+                emissiveIntensity: 0.9,
+                bumpMap: dTex.bumpMap,
+                bumpScale: 0.15,
+                roughnessMap: dTex.roughnessMap,
+                metalness: 0.45,
+                vertexColors: true,
+              })
+            );
+            deepBldg.position.copy(p).addScaledVector(right, -(47 + Math.random() * 28));
+            deepBldg.position.y = dh / 2 - 0.2;
+
+            const roofNeon = new THREE.Mesh(
+              new THREE.BoxGeometry(dw * 0.72, 0.45, dw * 0.72),
+              new THREE.MeshBasicMaterial({
+                color: i % 4 === 0 ? 0xff2e93 : 0x00f0ff,
+                toneMapped: false,
+              })
+            );
+            roofNeon.position.set(deepBldg.position.x, dh - 0.25, deepBldg.position.z);
+            this.scene.add(deepBldg, roofNeon);
+          }
         }
 
         // Left-side roadside Shop, Restaurant, Saloon, and Pub venues facing the road
