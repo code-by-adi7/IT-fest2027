@@ -2833,14 +2833,23 @@ export class LeonidaWorld {
       }
 
       const isFrontLight =
-        full.includes('headlight') ||
-        full.includes('head_light') ||
-        full.includes('front_light') ||
-        full.includes('far') ||
-        full.includes('light_glass');
+        !full.includes('interior') &&
+        !full.includes('red') &&
+        !full.includes('tail') &&
+        !full.includes('brake') &&
+        (full.includes('headlight') ||
+          full.includes('head_light') ||
+          full.includes('front_light') ||
+          full.includes('projector') ||
+          full.includes('far') ||
+          full.includes('light_glass') ||
+          meshName === 'lights' ||
+          meshName === 'leds' ||
+          full.includes('turn_signal'));
       if (isFrontLight) {
+        const isDrl = meshName === 'leds' || full.includes('turn_signal');
         m.material = new THREE.MeshBasicMaterial({
-          color: 0xfff6dc,
+          color: isDrl ? 0xffe4a0 : 0xfff8e8,
           toneMapped: false,
         });
         m.castShadow = false;
