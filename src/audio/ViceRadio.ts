@@ -362,15 +362,24 @@ export class ViceRadio {
       return;
     }
     const now = this.ctx.currentTime;
-    const speedNorm = Math.min(1, Math.max(0, mph / 150));
+    const speedNorm = Math.min(1, Math.max(0, mph / 120));
 
+    // Short, responsive 6-speed supercar shift points so normal scrolling shifts cleanly into higher gears
     let rpm = 0.15;
     let gear = 0;
     if (mph >= 2) {
-      const gearFloat = speedNorm * 5.2;
-      gear = Math.floor(gearFloat);
-      const gearProgress = gearFloat - gear;
-      rpm = Math.min(1, 0.3 + gearProgress * 0.56 + speedNorm * 0.16);
+      const thresholds = [2, 14, 28, 44, 64, 88, 135];
+      gear = thresholds.length - 2;
+      for (let g = 0; g < thresholds.length - 1; g++) {
+        if (mph < thresholds[g + 1]) {
+          gear = g;
+          break;
+        }
+      }
+      const low = thresholds[gear];
+      const high = thresholds[gear + 1];
+      const gearProgress = Math.min(1, Math.max(0, (mph - low) / Math.max(1, high - low)));
+      rpm = Math.min(1, 0.32 + gearProgress * 0.56 + speedNorm * 0.12);
     }
 
     // Deep, heavy supercar growl frequencies (38Hz-156Hz core + sub)
