@@ -1194,6 +1194,79 @@ export class LeonidaWorld {
       plaza.add(tower, roofLight);
     }
 
+    // Lit Harborfront District on the left side of the parking plaza (x = -24..-54, z = -28..+24)
+    const leftDistrictSpecs = [
+      { x: -27, z: -18, w: 12, d: 14, h: 17, accent: '#ff2e93', mat: skyBldgPink, wallTint: 0xffe4ef },
+      { x: -30, z: 2, w: 13, d: 15, h: 21, accent: '#00f0ff', mat: skyBldgCyan, wallTint: 0xe2fbff },
+      { x: -28, z: 20, w: 11, d: 12, h: 14, accent: '#ffb347', mat: skyBldgPink, wallTint: 0xfff0dc },
+      { x: -45, z: -22, w: 14, d: 16, h: 24, accent: '#00f0ff', mat: skyBldgCyan, wallTint: 0xdef6ff },
+      { x: -47, z: -2, w: 15, d: 16, h: 27, accent: '#ff2e93', mat: skyBldgPink, wallTint: 0xffdff0 },
+      { x: -44, z: 18, w: 13, d: 14, h: 19, accent: '#00f0ff', mat: skyBldgCyan, wallTint: 0xe6f8ff },
+    ];
+    for (let i = 0; i < leftDistrictSpecs.length; i++) {
+      const b = leftDistrictSpecs[i];
+      const bMat = new THREE.MeshStandardMaterial({
+        ...b.mat,
+        color: b.wallTint,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 0.7,
+        roughness: 0.55,
+        metalness: 0.15,
+      });
+      const bMesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), bMat);
+      bMesh.position.set(b.x, b.h * 0.5, b.z);
+      bMesh.castShadow = true;
+      bMesh.receiveShadow = true;
+
+      // Pastel stucco podium base
+      const podium = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w + 0.8, 3.6, b.d + 0.8),
+        new THREE.MeshStandardMaterial({
+          map: wallTex,
+          color: b.wallTint,
+          roughness: 0.72,
+          metalness: 0.08,
+        })
+      );
+      podium.position.set(b.x, 1.8, b.z);
+      podium.receiveShadow = true;
+
+      // Neon cornice trim facing the plaza (+X)
+      const neonColor = i % 2 === 0 ? 0xff2e93 : 0x00f0ff;
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.28, b.d + 0.3),
+        new THREE.MeshBasicMaterial({ color: neonColor, toneMapped: false })
+      );
+      trim.position.set(b.x + b.w * 0.5 + 0.14, 3.7, b.z);
+
+      const roofTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26, 0.32, b.d + 0.2),
+        new THREE.MeshBasicMaterial({ color: neonColor, toneMapped: false })
+      );
+      roofTrim.position.set(b.x + b.w * 0.5 + 0.14, b.h - 0.35, b.z);
+
+      plaza.add(bMesh, podium, trim, roofTrim);
+    }
+
+    // Lit "LEONIDA AFTERPARTY" marquee on the central left hotel facing the plaza
+    const afterpartyTex = this.createSignTexture('LEONIDA AFTERPARTY', 'OCEAN DRIVE LOUNGE', '#ff2e93');
+    const afterpartySign = new THREE.Mesh(
+      new THREE.PlaneGeometry(9.5, 3.2),
+      new THREE.MeshBasicMaterial({ map: afterpartyTex, toneMapped: false })
+    );
+    afterpartySign.position.set(-23.1, 6.2, 2);
+    afterpartySign.rotation.y = Math.PI * 0.5;
+    plaza.add(afterpartySign);
+
+    // Warm street light + pink/cyan neon spill illuminating the left harborfront
+    const leftWarmLight = new THREE.PointLight(0xffb35c, 8.5, 32, 1.5);
+    leftWarmLight.position.set(-19, 6.5, 2);
+    const leftPinkLight = new THREE.PointLight(0xff2e93, 6.0, 28, 1.5);
+    leftPinkLight.position.set(-21, 5.5, -16);
+    const leftCyanLight = new THREE.PointLight(0x00f0ff, 6.0, 28, 1.5);
+    leftCyanLight.position.set(-21, 5.5, 19);
+    plaza.add(leftWarmLight, leftPinkLight, leftCyanLight);
+
     plaza.add(gL, gR, gTop, neonBar, gSign, wall, wallNeon, booth);
     this.scene.add(plaza);
   }
@@ -2311,6 +2384,10 @@ export class LeonidaWorld {
           m.visible = false;
           return;
         }
+        // Ignore tiny stray empties/sub-meshes that can skew vertical bounds
+        if (s.x < 0.06 && s.y < 0.06 && s.z < 0.06) {
+          return;
+        }
         box.union(tmp);
       }
     });
@@ -2421,8 +2498,27 @@ export class LeonidaWorld {
     const box2 = this.getCarMeshesBox(model);
     const center2 = new THREE.Vector3();
     box2.getCenter(center2);
+
+    // Prefer tire/wheel mesh bottoms when available so stray underbody/origin nodes cannot float the car
+    model.updateMatrixWorld(true);
+    const wheelBox = new THREE.Box3();
+    const wheelTmp = new THREE.Box3();
+    const wheelRe = /wheel|tire|tyre|rim/i;
+    model.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh || !m.geometry || !m.visible) return;
+      const matName = Array.isArray(m.material)
+        ? m.material.map((mt) => mt?.name || '').join(' ')
+        : (m.material as THREE.Material | undefined)?.name || '';
+      if (wheelRe.test(m.name || '') || wheelRe.test(matName)) {
+        wheelTmp.setFromObject(m);
+        if (!wheelTmp.isEmpty()) wheelBox.union(wheelTmp);
+      }
+    });
+    const groundMinY = !wheelBox.isEmpty() ? wheelBox.min.y : box2.min.y;
+
     // Seat tires directly on the road surface (zero extra lift)
-    model.position.set(-center2.x, -box2.min.y, -center2.z);
+    model.position.set(-center2.x, -groundMinY, -center2.z);
 
     // Grounded contact shadow flush with the road
     const shadow = new THREE.Mesh(
