@@ -2795,7 +2795,13 @@ export class LeonidaWorld {
       const meshName = m.name.toLowerCase();
       const full = `${meshName} ${matName}`;
 
+      const isBodyOrInterior =
+        meshName === 'body' ||
+        full.includes('body_color') ||
+        full.includes('paint') ||
+        full.includes('leather');
       const isRedColor =
+        !isBodyOrInterior &&
         origMat &&
         'color' in origMat &&
         origMat.color &&
@@ -2977,9 +2983,10 @@ export class LeonidaWorld {
           model.scale.setScalar(0.95);
 
           const playerPaint = new THREE.MeshStandardMaterial({
-            color: 0x112447,
-            metalness: 0.78,
-            roughness: 0.22,
+            name: 'body_color',
+            color: 0xb8101c,
+            metalness: 0.65,
+            roughness: 0.2,
             envMapIntensity: 1.15,
           });
 
