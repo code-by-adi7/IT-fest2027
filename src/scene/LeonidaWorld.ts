@@ -3808,14 +3808,20 @@ export class LeonidaWorld {
     }
     this.hemiLight.intensity = 0.32 + Math.sin(normProgress * Math.PI) * 0.08;
 
-    // Frame-rate-independent Steadicam camera follow, gimbal look smoothing & cornering roll
-    const camLerp = 1 - Math.exp(-(isParkedAtEnd ? 5.0 : this.isFirstPerson ? 20 : 14) * dt);
-    this.camera.position.lerp(highwayCamPos, camLerp);
+    // Frame-rate-independent Steadicam camera follow (lock cockpit position in 1st person so it never lags out the rear)
+    if (this.isFirstPerson && !isParkedAtEnd) {
+      this.camera.position.copy(highwayCamPos);
+    } else {
+      const camLerp = 1 - Math.exp(-(isParkedAtEnd ? 5.0 : 14) * dt);
+      this.camera.position.lerp(highwayCamPos, camLerp);
+    }
     if (!this.camLookInit) {
       this.camLookCurrent.copy(highwayCamLook);
       this.camLookInit = true;
+    } else if (this.isFirstPerson && !isParkedAtEnd) {
+      this.camLookCurrent.lerp(highwayCamLook, 1 - Math.exp(-28 * dt));
     } else {
-      const lookLerp = 1 - Math.exp(-(isParkedAtEnd ? 6.0 : this.isFirstPerson ? 17 : 13) * dt);
+      const lookLerp = 1 - Math.exp(-(isParkedAtEnd ? 6.0 : 13) * dt);
       this.camLookCurrent.lerp(highwayCamLook, lookLerp);
     }
     this.camera.lookAt(this.camLookCurrent);
