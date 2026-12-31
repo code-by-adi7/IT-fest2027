@@ -10,6 +10,11 @@ export interface EventRound {
   importantNote?: string;
 }
 
+export interface Coordinator {
+  name: string;
+  phone: string;
+}
+
 export interface FestEvent {
   id:
     | 'web-designing'
@@ -36,6 +41,8 @@ export interface FestEvent {
   rules?: string[];
   importantInstructions?: string[];
   beforeYouArrive?: string[];
+  facultyCoordinators?: Coordinator[];
+  studentCoordinators?: Coordinator[];
 }
 
 export const LOADING_TIPS = [
@@ -484,3 +491,13 @@ export function loadLocalEventOverrides() {
 }
 
 loadLocalEventOverrides();
+
+// Ensure every event has default Faculty & Student coordinator placeholders if not yet set
+for (const ev of EVENTS) {
+  if (!ev.facultyCoordinators || ev.facultyCoordinators.length === 0) {
+    ev.facultyCoordinators = [{ name: '[Faculty Coordinator]', phone: '[Phone]' }];
+  }
+  if (!ev.studentCoordinators || ev.studentCoordinators.length === 0) {
+    ev.studentCoordinators = [{ name: '[Student Coordinator]', phone: '[Phone]' }];
+  }
+}

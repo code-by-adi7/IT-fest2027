@@ -1,5 +1,5 @@
 import { supabase } from './lib/supabase';
-import { EVENTS, type EventRound, type FestEvent } from './data/festData';
+import { EVENTS, type Coordinator, type EventRound, type FestEvent } from './data/festData';
 
 const COLUMNS = [
   'registration_code', 'event_id', 'participant_name', 'register_no', 'phone',
@@ -245,6 +245,16 @@ function collectCurrentEvent(): EditableEvent {
 
   const rules = splitLines('ev-rules');
   const instructions = splitLines('ev-instructions');
+  const parseCoords = (id: string): Coordinator[] =>
+    splitLines(id).map((line) => {
+      const parts = line.split(/\s*[-–|:]\s*/);
+      return {
+        name: (parts[0] || line).trim(),
+        phone: (parts.slice(1).join(' - ') || '[Phone]').trim(),
+      };
+    });
+  const facultyCoordinators = parseCoords('ev-faculty');
+  const studentCoordinators = parseCoords('ev-students');
   const cleanRounds = activeRounds
     .filter((r) => r.title.trim())
     .map((r) => ({
@@ -271,6 +281,8 @@ function collectCurrentEvent(): EditableEvent {
     ...(cleanRounds.length ? { rounds: cleanRounds } : {}),
     ...(rules.length ? { rules } : {}),
     ...(instructions.length ? { importantInstructions: instructions } : {}),
+    ...(facultyCoordinators.length ? { facultyCoordinators } : {}),
+    ...(studentCoordinators.length ? { studentCoordinators } : {}),
   };
 }
 
@@ -295,6 +307,9 @@ function populateEventForm(idx: number) {
   $<HTMLTextAreaElement>('ev-desc').value = ev.description;
   $<HTMLTextAreaElement>('ev-rules').value = (ev.rules ?? []).join('\n');
   $<HTMLTextAreaElement>('ev-instructions').value = (ev.importantInstructions ?? ev.beforeYouArrive ?? []).join('\n');
+  const fmtCoords = (list?: Coordinator[]) => (list ?? []).map((c) => `${c.name} - ${c.phone}`).join('\n');
+  $<HTMLTextAreaElement>('ev-faculty').value = fmtCoords(ev.facultyCoordinators);
+  $<HTMLTextAreaElement>('ev-students').value = fmtCoords(ev.studentCoordinators);
   activeRounds = structuredClone(
     ev.rounds ??
       ev.missions?.map((m) => ({
@@ -316,7 +331,7 @@ evColorHex.addEventListener('input', () => {
   refreshEventOutput();
 });
 
-['ev-id', 'ev-name', 'ev-short', 'ev-tagline', 'ev-team', 'ev-duration', 'ev-side', 'ev-desc', 'ev-rules', 'ev-instructions']
+['ev-id', 'ev-name', 'ev-short', 'ev-tagline', 'ev-team', 'ev-duration', 'ev-side', 'ev-desc', 'ev-rules', 'ev-instructions', 'ev-faculty', 'ev-students']
   .forEach((id) => $(id).addEventListener('input', refreshEventOutput));
 
 evSelect.addEventListener('change', () => populateEventForm(Number(evSelect.value)));
@@ -373,6 +388,8 @@ $('ev-save').addEventListener('click', async () => {
       rules: saved.rules ?? [],
       important_instructions: saved.importantInstructions ?? [],
       before_you_arrive: saved.beforeYouArrive ?? [],
+      faculty_coordinators: saved.facultyCoordinators ?? [],
+      student_coordinators: saved.studentCoordinators ?? [],
       updated_at: new Date().toISOString(),
     });
     if (!error) {
@@ -458,6 +475,12 @@ tabEvents.addEventListener('click', async () => {
             : {}),
           ...(Array.isArray(row.before_you_arrive) && row.before_you_arrive.length
             ? { beforeYouArrive: row.before_you_arrive as string[] }
+            : {}),
+          ...(Array.isArray(row.faculty_coordinators) && row.faculty_coordinators.length
+            ? { facultyCoordinators: row.faculty_coordinators as Coordinator[] }
+            : {}),
+          ...(Array.isArray(row.student_coordinators) && row.student_coordinators.length
+            ? { studentCoordinators: row.student_coordinators as Coordinator[] }
             : {}),
         };
         const idx = editableEvents.findIndex((e) => e.id === id);
