@@ -1,4 +1,5 @@
 import { supabase } from './lib/supabase';
+import { EVENTS, type EventRound, type FestEvent } from './data/festData';
 
 const COLUMNS = [
   'registration_code', 'event_id', 'participant_name', 'register_no', 'phone',
@@ -55,9 +56,9 @@ function render() {
       } else if (c === 'event_id' && val) {
         const badge = document.createElement('span');
         const kind =
-          val === 'web-designing'
+          val === 'web-designing' || val === 'techwalk' || val === 'photo-videography'
             ? 'badge--web'
-            : val === 'leonida-launchpad'
+            : val === 'leonida-launchpad' || val === 'gaming' || val === 'escape-room'
               ? 'badge--launchpad'
               : 'badge--ctf';
         badge.className = `badge ${kind}`;
@@ -94,6 +95,250 @@ async function load() {
   render();
 }
 
+// ================= EVENT DETAILS EDITOR (LOCAL DRAFT + TS/JSON EXPORT) =================
+const EVENTS_STORAGE_KEY = 'techfiesta_admin_events_v1';
+type EditableEvent = Omit<FestEvent, 'id'> & { id: string };
+
+function loadStoredEvents(): EditableEvent[] {
+  try {
+    const raw = localStorage.getItem(EVENTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // ignore invalid localStorage
+  }
+  return structuredClone(EVENTS) as EditableEvent[];
+}
+
+let editableEvents: EditableEvent[] = loadStoredEvents();
+let activeEventIdx = 0;
+let activeRounds: EventRound[] = [];
+
+const evSelect = $<HTMLSelectElement>('ev-select');
+const evColor = $<HTMLInputElement>('ev-color');
+const evColorHex = $<HTMLInputElement>('ev-color-hex');
+const evRoundsWrap = $('ev-rounds');
+const evOutput = $<HTMLTextAreaElement>('ev-output');
+
+function renderEventSelect() {
+  evSelect.replaceChildren();
+  editableEvents.forEach((ev, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = `${ev.name || ev.id} (${ev.id})`;
+    evSelect.append(opt);
+  });
+  evSelect.value = String(Math.min(activeEventIdx, Math.max(0, editableEvents.length - 1)));
+}
+
+function renderRounds() {
+  evRoundsWrap.replaceChildren();
+  activeRounds.forEach((rnd, idx) => {
+    const row = document.createElement('div');
+    row.className = 'round-item';
+
+    const mkInput = (placeholder: string, value: string, onChange: (v: string) => void) => {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.placeholder = placeholder;
+      inp.value = value;
+      inp.addEventListener('input', () => {
+        onChange(inp.value);
+        refreshEventOutput();
+      });
+      return inp;
+    };
+
+    row.append(
+      mkInput('Round title', rnd.title ?? '', (v) => (rnd.title = v)),
+      mkInput('Duration (optional)', rnd.duration ?? '', (v) => (rnd.duration = v || undefined)),
+      mkInput('Format (optional)', rnd.format ?? '', (v) => (rnd.format = v || undefined)),
+      mkInput('Task / description', rnd.task ?? '', (v) => (rnd.task = v || undefined))
+    );
+
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'btn-danger';
+    rm.textContent = 'Remove';
+    rm.addEventListener('click', () => {
+      activeRounds.splice(idx, 1);
+      renderRounds();
+      refreshEventOutput();
+    });
+    row.append(rm);
+    evRoundsWrap.append(row);
+  });
+}
+
+function collectCurrentEvent(): EditableEvent {
+  const prev = editableEvents[activeEventIdx];
+  const hexStr = /^#[0-9a-f]{6}$/i.test(evColorHex.value.trim()) ? evColorHex.value.trim() : '#00f0ff';
+  const splitLines = (id: string) =>
+    $<HTMLTextAreaElement>(id).value
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const rules = splitLines('ev-rules');
+  const instructions = splitLines('ev-instructions');
+  const cleanRounds = activeRounds
+    .filter((r) => r.title.trim())
+    .map((r) => ({
+      title: r.title.trim(),
+      ...(r.duration?.trim() ? { duration: r.duration.trim() } : {}),
+      ...(r.format?.trim() ? { format: r.format.trim() } : {}),
+      ...(r.task?.trim() ? { task: r.task.trim() } : {}),
+    }));
+
+  return {
+    id: $<HTMLInputElement>('ev-id').value.trim().toLowerCase().replace(/\s+/g, '-') || 'new-event',
+    name: $<HTMLInputElement>('ev-name').value.trim() || 'Untitled Event',
+    shortName: $<HTMLInputElement>('ev-short').value.trim() || 'EVENT',
+    tagline: $<HTMLInputElement>('ev-tagline').value.trim(),
+    description: $<HTMLTextAreaElement>('ev-desc').value.trim(),
+    teamSize: $<HTMLInputElement>('ev-team').value.trim() || '[TBA]',
+    ...($<HTMLInputElement>('ev-duration').value.trim()
+      ? { duration: $<HTMLInputElement>('ev-duration').value.trim() }
+      : {}),
+    side: ($<HTMLSelectElement>('ev-side').value === 'right' ? 'right' : 'left'),
+    accentColor: hexStr,
+    accentHex: parseInt(hexStr.slice(1), 16),
+    tPos: prev?.tPos ?? 0.5,
+    ...(cleanRounds.length ? { rounds: cleanRounds } : {}),
+    ...(rules.length ? { rules } : {}),
+    ...(instructions.length ? { importantInstructions: instructions } : {}),
+  };
+}
+
+function refreshEventOutput() {
+  const ev = collectCurrentEvent();
+  evOutput.value = JSON.stringify(ev, null, 2);
+}
+
+function populateEventForm(idx: number) {
+  activeEventIdx = idx;
+  const ev = editableEvents[idx];
+  if (!ev) return;
+  $<HTMLInputElement>('ev-id').value = ev.id;
+  $<HTMLInputElement>('ev-name').value = ev.name;
+  $<HTMLInputElement>('ev-short').value = ev.shortName;
+  $<HTMLInputElement>('ev-tagline').value = ev.tagline;
+  $<HTMLInputElement>('ev-team').value = ev.teamSize;
+  $<HTMLInputElement>('ev-duration').value = ev.duration ?? '';
+  $<HTMLSelectElement>('ev-side').value = ev.side;
+  evColor.value = ev.accentColor;
+  evColorHex.value = ev.accentColor;
+  $<HTMLTextAreaElement>('ev-desc').value = ev.description;
+  $<HTMLTextAreaElement>('ev-rules').value = (ev.rules ?? []).join('\n');
+  $<HTMLTextAreaElement>('ev-instructions').value = (ev.importantInstructions ?? []).join('\n');
+  activeRounds = structuredClone(ev.rounds ?? []);
+  renderRounds();
+  refreshEventOutput();
+}
+
+evColor.addEventListener('input', () => {
+  evColorHex.value = evColor.value;
+  refreshEventOutput();
+});
+evColorHex.addEventListener('input', () => {
+  if (/^#[0-9a-f]{6}$/i.test(evColorHex.value.trim())) evColor.value = evColorHex.value.trim();
+  refreshEventOutput();
+});
+
+['ev-id', 'ev-name', 'ev-short', 'ev-tagline', 'ev-team', 'ev-duration', 'ev-side', 'ev-desc', 'ev-rules', 'ev-instructions']
+  .forEach((id) => $(id).addEventListener('input', refreshEventOutput));
+
+evSelect.addEventListener('change', () => populateEventForm(Number(evSelect.value)));
+
+$('ev-add-round').addEventListener('click', () => {
+  activeRounds.push({ title: '', duration: '', format: '', task: '' });
+  renderRounds();
+});
+
+$('ev-new').addEventListener('click', () => {
+  const newEv: EditableEvent = {
+    id: `event-${editableEvents.length + 1}`,
+    name: 'New Event',
+    shortName: 'NEW EVENT',
+    tagline: 'Show your skills in Leonida.',
+    description: '',
+    teamSize: '[TBA]',
+    side: editableEvents.length % 2 === 0 ? 'left' : 'right',
+    accentColor: '#00f0ff',
+    accentHex: 0x00f0ff,
+    tPos: 0.72,
+    rounds: [{ title: 'Round 1', format: '', task: '' }],
+    rules: [],
+  };
+  editableEvents.push(newEv);
+  activeEventIdx = editableEvents.length - 1;
+  renderEventSelect();
+  populateEventForm(activeEventIdx);
+});
+
+$('ev-save').addEventListener('click', () => {
+  editableEvents[activeEventIdx] = collectCurrentEvent();
+  localStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(editableEvents));
+  renderEventSelect();
+  refreshEventOutput();
+  status.textContent = `Saved "${editableEvents[activeEventIdx].name}" draft in browser.`;
+});
+
+$('ev-copy-ts').addEventListener('click', async () => {
+  editableEvents[activeEventIdx] = collectCurrentEvent();
+  refreshEventOutput();
+  try {
+    await navigator.clipboard.writeText(evOutput.value);
+    status.textContent = 'Copied event snippet to clipboard!';
+  } catch {
+    evOutput.select();
+    status.textContent = 'Select and copy the generated snippet below.';
+  }
+});
+
+$('ev-download').addEventListener('click', () => {
+  editableEvents[activeEventIdx] = collectCurrentEvent();
+  const blob = new Blob([JSON.stringify(editableEvents, null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'events.json';
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
+
+$('ev-reset').addEventListener('click', () => {
+  localStorage.removeItem(EVENTS_STORAGE_KEY);
+  editableEvents = structuredClone(EVENTS) as EditableEvent[];
+  activeEventIdx = 0;
+  renderEventSelect();
+  populateEventForm(0);
+  status.textContent = 'Reset event drafts to festData.ts defaults.';
+});
+
+const tabReg = $('tab-reg');
+const tabEvents = $('tab-events');
+const regView = $('reg-view');
+const eventsView = $('events-view');
+
+tabReg.addEventListener('click', () => {
+  tabReg.classList.add('is-active');
+  tabEvents.classList.remove('is-active');
+  regView.hidden = false;
+  eventsView.hidden = true;
+});
+
+tabEvents.addEventListener('click', () => {
+  tabEvents.classList.add('is-active');
+  tabReg.classList.remove('is-active');
+  regView.hidden = true;
+  eventsView.hidden = false;
+  renderEventSelect();
+  populateEventForm(activeEventIdx);
+});
+
+// ================= AUTH & REGISTRATIONS =================
 async function start() {
   const { data: { session } } = await supabase.auth.getSession();
   let isAdmin = false;

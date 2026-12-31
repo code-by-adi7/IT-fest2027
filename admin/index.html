@@ -44,7 +44,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
-      margin-bottom: 1.4rem;
+      margin-bottom: 1.2rem;
       padding: 1rem 1.25rem;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -105,23 +105,24 @@
       color: #fff;
     }
 
-    input, select, button {
+    input, select, button, textarea {
       font: inherit;
       border-radius: 10px;
       border: 1px solid var(--border);
       transition: border-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease, background 0.18s ease;
     }
 
-    input, select {
+    input, select, textarea {
       background: rgba(9, 5, 20, 0.85);
       color: var(--text);
       padding: 0.62rem 0.85rem;
       outline: none;
     }
 
-    input::placeholder { color: #7e739e; }
+    textarea { resize: vertical; min-height: 82px; }
+    input::placeholder, textarea::placeholder { color: #7e739e; }
 
-    input:focus, select:focus {
+    input:focus, select:focus, textarea:focus {
       border-color: var(--cyan);
       box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.16);
     }
@@ -163,6 +164,27 @@
       text-align: center;
       font-size: 0.9rem;
       color: var(--gold);
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-bottom: 1rem;
+    }
+
+    .tab-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 0.6rem 1.1rem;
+    }
+
+    .tab-btn.is-active {
+      color: #fff;
+      border-color: var(--cyan);
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(255, 46, 147, 0.18));
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.18);
     }
 
     .stats {
@@ -302,6 +324,76 @@
       border: 1px solid rgba(255, 179, 71, 0.38);
     }
 
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.9rem;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .field--full { grid-column: 1 / -1; }
+
+    .field label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--cyan);
+      font-weight: 600;
+    }
+
+    .color-row {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .color-row input[type="color"] {
+      width: 46px;
+      height: 38px;
+      padding: 2px;
+      cursor: pointer;
+    }
+
+    .color-row input[type="text"] { flex: 1; }
+
+    .round-item {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 0.6rem;
+      padding: 0.8rem;
+      margin-bottom: 0.6rem;
+      border-radius: 10px;
+      background: rgba(9, 5, 20, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .hint {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin: 0.5rem 0 0;
+    }
+
+    .code-out {
+      width: 100%;
+      min-height: 180px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      color: #c7f9ff;
+    }
+
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -312,7 +404,7 @@
         <span class="brand-dot" aria-hidden="true"></span>
         <div>
           <h1>Techfiesta Admin</h1>
-          <div class="subtitle">Leonida Registrations Console</div>
+          <div class="subtitle">Leonida Registrations &amp; Event Console</div>
         </div>
       </div>
     </header>
@@ -327,40 +419,134 @@
     <p id="status"></p>
 
     <section id="panel" hidden>
-      <div class="stats">
-        <div class="stat-card stat-card--total">
-          <div class="stat-label">Total</div>
-          <div class="stat-val" id="stat-total">0</div>
-        </div>
-        <div class="stat-card stat-card--web">
-          <div class="stat-label">Web Designing</div>
-          <div class="stat-val" id="stat-web">0</div>
-        </div>
-        <div class="stat-card stat-card--launchpad">
-          <div class="stat-label">Launchpad</div>
-          <div class="stat-val" id="stat-launchpad">0</div>
-        </div>
-        <div class="stat-card stat-card--ctf">
-          <div class="stat-label">CTF</div>
-          <div class="stat-val" id="stat-ctf">0</div>
-        </div>
+      <div class="tabs">
+        <button id="tab-reg" class="tab-btn is-active" type="button">Registrations</button>
+        <button id="tab-events" class="tab-btn" type="button">Event Details</button>
+        <button id="logout" class="btn-danger" type="button" style="margin-left:auto;">Log out</button>
       </div>
 
-      <div class="toolbar">
-        <select id="filter">
-          <option value="">All events</option>
-          <option value="web-designing">Web Designing</option>
-          <option value="leonida-launchpad">Launchpad</option>
-          <option value="ctf">CTF</option>
-        </select>
-        <input id="search" type="search" placeholder="Search name, reg no, phone, code..." />
-        <button id="refresh" type="button">Refresh</button>
-        <button id="export" class="btn-cyan" type="button">Export CSV</button>
-        <button id="logout" class="btn-danger" type="button">Log out</button>
+      <div id="reg-view">
+        <div class="stats">
+          <div class="stat-card stat-card--total">
+            <div class="stat-label">Total</div>
+            <div class="stat-val" id="stat-total">0</div>
+          </div>
+          <div class="stat-card stat-card--web">
+            <div class="stat-label">Web Designing</div>
+            <div class="stat-val" id="stat-web">0</div>
+          </div>
+          <div class="stat-card stat-card--launchpad">
+            <div class="stat-label">Launchpad</div>
+            <div class="stat-val" id="stat-launchpad">0</div>
+          </div>
+          <div class="stat-card stat-card--ctf">
+            <div class="stat-label">CTF</div>
+            <div class="stat-val" id="stat-ctf">0</div>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <select id="filter">
+            <option value="">All events</option>
+            <option value="web-designing">Web Designing</option>
+            <option value="leonida-launchpad">Launchpad</option>
+            <option value="ctf">CTF</option>
+            <option value="gaming">Gaming</option>
+            <option value="techwalk">Techwalk</option>
+            <option value="surprise-event">Surprise Event</option>
+            <option value="it-manager">IT Manager</option>
+            <option value="escape-room">Escape Room</option>
+            <option value="photo-videography">Photo/Videography</option>
+          </select>
+          <input id="search" type="search" placeholder="Search name, reg no, phone, code..." />
+          <button id="refresh" type="button">Refresh</button>
+          <button id="export" class="btn-cyan" type="button">Export CSV</button>
+        </div>
+
+        <p id="count" class="count-pill"></p>
+        <div class="wrap"><table id="table"></table></div>
       </div>
 
-      <p id="count" class="count-pill"></p>
-      <div class="wrap"><table id="table"></table></div>
+      <div id="events-view" hidden>
+        <div class="toolbar">
+          <select id="ev-select"></select>
+          <button id="ev-new" class="btn-primary" type="button">+ New Event</button>
+          <button id="ev-save" class="btn-cyan" type="button">Save Draft (Browser)</button>
+          <button id="ev-copy-ts" type="button">Copy festData.ts Code</button>
+          <button id="ev-download" type="button">Download events.json</button>
+          <button id="ev-reset" class="btn-danger" type="button">Reset Drafts</button>
+        </div>
+
+        <div class="card">
+          <div class="form-grid">
+            <div class="field">
+              <label for="ev-id">Event ID (slug)</label>
+              <input id="ev-id" type="text" placeholder="e.g. gaming" />
+            </div>
+            <div class="field">
+              <label for="ev-name">Event Name</label>
+              <input id="ev-name" type="text" placeholder="e.g. Gaming" />
+            </div>
+            <div class="field">
+              <label for="ev-short">Short Name (HUD / Sign)</label>
+              <input id="ev-short" type="text" placeholder="e.g. GAMING" />
+            </div>
+            <div class="field">
+              <label for="ev-tagline">Tagline</label>
+              <input id="ev-tagline" type="text" placeholder="e.g. Lock in. Squad up. Dominate." />
+            </div>
+            <div class="field">
+              <label for="ev-team">Team Size</label>
+              <input id="ev-team" type="text" placeholder="e.g. 2 participants / Individual" />
+            </div>
+            <div class="field">
+              <label for="ev-duration">Duration</label>
+              <input id="ev-duration" type="text" placeholder="e.g. 2 hours" />
+            </div>
+            <div class="field">
+              <label for="ev-side">Billboard Side</label>
+              <select id="ev-side">
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ev-color">Accent Color</label>
+              <div class="color-row">
+                <input id="ev-color" type="color" value="#00f0ff" />
+                <input id="ev-color-hex" type="text" value="#00f0ff" />
+              </div>
+            </div>
+            <div class="field field--full">
+              <label for="ev-desc">Description</label>
+              <textarea id="ev-desc" placeholder="Describe the event format and goal..."></textarea>
+            </div>
+            <div class="field field--full">
+              <label>Rounds / Missions</label>
+              <div id="ev-rounds"></div>
+              <div><button id="ev-add-round" type="button">+ Add Round</button></div>
+            </div>
+            <div class="field">
+              <label for="ev-rules">Rules (one per line)</label>
+              <textarea id="ev-rules" placeholder="Rule 1&#10;Rule 2"></textarea>
+            </div>
+            <div class="field">
+              <label for="ev-instructions">Important Instructions (one per line)</label>
+              <textarea id="ev-instructions" placeholder="Carry valid college ID&#10;Report 30 mins early"></textarea>
+            </div>
+          </div>
+          <p class="hint">
+            No Supabase schema changes needed: drafts save in your browser (localStorage), and you can copy ready-to-paste TypeScript for <code>src/data/festData.ts</code> or download <code>events.json</code>.
+          </p>
+        </div>
+
+        <div class="card">
+          <div class="field">
+            <label for="ev-output">Generated festData.ts Snippet</label>
+            <textarea id="ev-output" class="code-out" readonly></textarea>
+          </div>
+        </div>
+      </div>
     </section>
   </div>
   <script type="module" src="/src/admin.ts"></script>
