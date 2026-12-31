@@ -999,34 +999,52 @@ window.addEventListener('storage', (e) => {
   try {
     const { data, error } = await supabase.from('fest_events').select('*');
     if (error || !data || data.length === 0) return;
-    const mapped = data.map((row: Record<string, unknown>) => ({
-      id: String(row.id),
-      name: String(row.name ?? row.id),
-      shortName: String(row.short_name ?? row.name ?? row.id),
-      tagline: String(row.tagline ?? ''),
-      description: String(row.description ?? ''),
-      teamSize: String(row.team_size ?? '[TBA]'),
-      ...(row.duration ? { duration: String(row.duration) } : {}),
-      side: (row.side === 'right' ? 'right' : 'left') as 'left' | 'right',
-      accentColor: String(row.accent_color ?? '#00f0ff'),
-      accentHex: Number(row.accent_hex ?? 0x00f0ff),
-      tPos: Number(row.t_pos ?? 0.5),
-      ...(Array.isArray(row.rounds) && row.rounds.length ? { rounds: row.rounds } : {}),
-      ...(Array.isArray(row.missions) && row.missions.length ? { missions: row.missions } : {}),
-      ...(Array.isArray(row.rules) && row.rules.length ? { rules: row.rules } : {}),
-      ...(Array.isArray(row.important_instructions) && row.important_instructions.length
-        ? { importantInstructions: row.important_instructions }
-        : {}),
-      ...(Array.isArray(row.before_you_arrive) && row.before_you_arrive.length
-        ? { beforeYouArrive: row.before_you_arrive }
-        : {}),
-      ...(Array.isArray(row.faculty_coordinators) && row.faculty_coordinators.length
-        ? { facultyCoordinators: row.faculty_coordinators }
-        : {}),
-      ...(Array.isArray(row.student_coordinators) && row.student_coordinators.length
-        ? { studentCoordinators: row.student_coordinators }
-        : {}),
-    }));
+    const mapped = data.map((row: Record<string, unknown>) => {
+      const rawMissions = Array.isArray(row.missions) ? (row.missions as { title: string; description: string }[]) : [];
+      const coordMeta = rawMissions.find((m) => m?.title === '__coordinators__');
+      const cleanMissions = rawMissions.filter((m) => m?.title !== '__coordinators__');
+      let parsedCoords: { faculty?: { name: string; phone: string }[]; student?: { name: string; phone: string }[] } = {};
+      if (coordMeta?.description) {
+        try {
+          parsedCoords = JSON.parse(coordMeta.description);
+        } catch {
+          // ignore malformed meta
+        }
+      }
+      const fac =
+        Array.isArray(row.faculty_coordinators) && row.faculty_coordinators.length
+          ? row.faculty_coordinators
+          : parsedCoords.faculty;
+      const stu =
+        Array.isArray(row.student_coordinators) && row.student_coordinators.length
+          ? row.student_coordinators
+          : parsedCoords.student;
+
+      return {
+        id: String(row.id),
+        name: String(row.name ?? row.id),
+        shortName: String(row.short_name ?? row.name ?? row.id),
+        tagline: String(row.tagline ?? ''),
+        description: String(row.description ?? ''),
+        teamSize: String(row.team_size ?? '[TBA]'),
+        ...(row.duration ? { duration: String(row.duration) } : {}),
+        side: (row.side === 'right' ? 'right' : 'left') as 'left' | 'right',
+        accentColor: String(row.accent_color ?? '#00f0ff'),
+        accentHex: Number(row.accent_hex ?? 0x00f0ff),
+        tPos: Number(row.t_pos ?? 0.5),
+        ...(Array.isArray(row.rounds) && row.rounds.length ? { rounds: row.rounds } : {}),
+        ...(cleanMissions.length ? { missions: cleanMissions } : {}),
+        ...(Array.isArray(row.rules) && row.rules.length ? { rules: row.rules } : {}),
+        ...(Array.isArray(row.important_instructions) && row.important_instructions.length
+          ? { importantInstructions: row.important_instructions }
+          : {}),
+        ...(Array.isArray(row.before_you_arrive) && row.before_you_arrive.length
+          ? { beforeYouArrive: row.before_you_arrive }
+          : {}),
+        ...(Array.isArray(fac) && fac.length ? { facultyCoordinators: fac } : {}),
+        ...(Array.isArray(stu) && stu.length ? { studentCoordinators: stu } : {}),
+      };
+    });
     applyEventOverrides(mapped);
     refreshDynamicEventUI();
   } catch {
