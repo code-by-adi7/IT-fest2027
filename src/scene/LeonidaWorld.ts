@@ -322,8 +322,10 @@ export class LeonidaWorld {
 
     const isLowEnd = window.innerWidth < 768;
     const area = Math.max(1, window.innerWidth * window.innerHeight);
-    const maxPixels = isLowEnd ? 620_000 : 980_000;
-    const initialPr = Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), isLowEnd ? 1 : 1.1);
+    const maxPixels = isLowEnd ? 620_000 : 2_400_000;
+    const initialPr = isLowEnd
+      ? Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), 1)
+      : Math.min(window.devicePixelRatio, Math.max(1.0, Math.sqrt(maxPixels / area)), 1.25);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
@@ -661,12 +663,12 @@ export class LeonidaWorld {
     });
 
     // Crisp white edge lines
-    ctx.fillStyle = 'rgba(242, 244, 250, 0.88)';
+    ctx.fillStyle = 'rgba(163, 164, 165, 0.75)';
     ctx.fillRect(14, 0, 7, 512);
     ctx.fillRect(491, 0, 7, 512);
 
     // Double yellow center divider
-    ctx.fillStyle = '#eab308';
+    ctx.fillStyle = '#866707b0';
     ctx.fillRect(248, 0, 6, 512);
     ctx.fillRect(259, 0, 6, 512);
 
@@ -3420,8 +3422,10 @@ export class LeonidaWorld {
 
     const isLowEnd = w < 768;
     const area = Math.max(1, w * h);
-    const maxPixels = isLowEnd ? 620_000 : 980_000;
-    const pr = Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), isLowEnd ? 1 : 1.1);
+    const maxPixels = isLowEnd ? 620_000 : 2_400_000;
+    const pr = isLowEnd
+      ? Math.min(window.devicePixelRatio, Math.sqrt(maxPixels / area), 1)
+      : Math.min(window.devicePixelRatio, Math.max(1.0, Math.sqrt(maxPixels / area)), 1.25);
 
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
