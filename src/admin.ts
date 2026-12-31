@@ -1,5 +1,12 @@
 import { supabase } from './lib/supabase';
-import { EVENTS, type Coordinator, type EventRound, type FestEvent } from './data/festData';
+import {
+  DELETED_EVENTS_STORAGE_KEY,
+  EVENTS,
+  EVENTS_STORAGE_KEY,
+  type Coordinator,
+  type EventRound,
+  type FestEvent,
+} from './data/festData';
 
 const COLUMNS = [
   'registration_code', 'event_id', 'participant_name', 'register_no', 'phone',
@@ -158,20 +165,37 @@ async function load() {
 }
 
 // ================= EVENT DETAILS EDITOR (LOCAL DRAFT + TS/JSON EXPORT) =================
-const EVENTS_STORAGE_KEY = 'techfiesta_admin_events_v1';
 type EditableEvent = Omit<FestEvent, 'id'> & { id: string };
 
-function loadStoredEvents(): EditableEvent[] {
+function loadDeletedIds(): string[] {
   try {
-    const raw = localStorage.getItem(EVENTS_STORAGE_KEY);
+    const raw = localStorage.getItem(DELETED_EVENTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed.map(String);
     }
   } catch {
     // ignore invalid localStorage
   }
-  return structuredClone(EVENTS) as EditableEvent[];
+  return [];
+}
+
+let deletedEventIds: string[] = loadDeletedIds();
+
+function loadStoredEvents(): EditableEvent[] {
+  const dead = new Set(deletedEventIds);
+  try {
+    const raw = localStorage.getItem(EVENTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return (parsed as EditableEvent[]).filter((e) => !dead.has(e.id));
+      }
+    }
+  } catch {
+    // ignore invalid localStorage
+  }
+  return (structuredClone(EVENTS) as EditableEvent[]).filter((e) => !dead.has(e.id));
 }
 
 let editableEvents: EditableEvent[] = loadStoredEvents();
@@ -365,6 +389,8 @@ $('ev-new').addEventListener('click', () => {
 $('ev-save').addEventListener('click', async () => {
   const saved = collectCurrentEvent();
   editableEvents[activeEventIdx] = saved;
+  deletedEventIds = deletedEventIds.filter((id) => id !== saved.id);
+  localStorage.setItem(DELETED_EVENTS_STORAGE_KEY, JSON.stringify(deletedEventIds));
   localStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(editableEvents));
   renderEventSelect();
   refreshEventOutput();
@@ -446,12 +472,48 @@ $('ev-download').addEventListener('click', () => {
   URL.revokeObjectURL(link.href);
 });
 
-$('ev-reset').addEventListener('click', () => {
+$('ev-delete').addEventListener('click', async () => {
+  const target = editableEvents[activeEventIdx];
+  if (!target) return;
+  if (!confirm(`Delete event "${target.name}" (${target.id})?`)) return;
+
+  editableEvents.splice(activeEventIdx, 1);
+  if (!deletedEventIds.includes(target.id)) deletedEventIds.push(target.id);
+  localStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(editableEvents));
+  localStorage.setItem(DELETED_EVENTS_STORAGE_KEY, JSON.stringify(deletedEventIds));
+  activeEventIdx = Math.max(0, Math.min(activeEventIdx, editableEvents.length - 1));
+  renderEventSelect();
+  if (editableEvents.length > 0) populateEventForm(activeEventIdx);
+  status.textContent = `Deleting "${target.name}" from Supabase...`;
+
+  try {
+    const { error: delErr } = await supabase.from('fest_events').delete().eq('id', target.id);
+    const { error: markErr } = await supabase.from('fest_events').upsert({
+      id: '__deleted_events__',
+      name: '__deleted__',
+      short_name: '__deleted__',
+      rules: deletedEventIds,
+      updated_at: new Date().toISOString(),
+    });
+    if (!delErr && !markErr) {
+      status.textContent = `Deleted "${target.name}" from Supabase — removed from main page!`;
+    } else {
+      status.textContent = `Deleted locally; Supabase error: ${(delErr || markErr)?.message}`;
+    }
+  } catch (err) {
+    status.textContent = `Deleted locally; Supabase error: ${err instanceof Error ? err.message : 'Unknown error'}`;
+  }
+});
+
+$('ev-reset').addEventListener('click', async () => {
   localStorage.removeItem(EVENTS_STORAGE_KEY);
+  localStorage.removeItem(DELETED_EVENTS_STORAGE_KEY);
+  deletedEventIds = [];
   editableEvents = structuredClone(EVENTS) as EditableEvent[];
   activeEventIdx = 0;
   renderEventSelect();
   populateEventForm(0);
+  await supabase.from('fest_events').delete().eq('id', '__deleted_events__');
   status.textContent = 'Reset event drafts to festData.ts defaults.';
 });
 
@@ -475,8 +537,17 @@ tabEvents.addEventListener('click', async () => {
   try {
     const { data, error } = await supabase.from('fest_events').select('*');
     if (!error && data && data.length > 0) {
+      const delRow = (data as Record<string, unknown>[]).find((r) => String(r.id) === '__deleted_events__');
+      if (Array.isArray(delRow?.rules)) {
+        deletedEventIds = Array.from(new Set([...deletedEventIds, ...(delRow.rules as string[])]));
+        localStorage.setItem(DELETED_EVENTS_STORAGE_KEY, JSON.stringify(deletedEventIds));
+      }
+      const dead = new Set(deletedEventIds);
+      editableEvents = editableEvents.filter((e) => !dead.has(e.id));
+
       for (const row of data as Record<string, unknown>[]) {
         const id = String(row.id);
+        if (id === '__deleted_events__' || dead.has(id)) continue;
         const rawMissions = Array.isArray(row.missions) ? (row.missions as { title: string; description: string }[]) : [];
         const coordMeta = rawMissions.find((m) => m?.title === '__coordinators__');
         const cleanMissions = rawMissions.filter((m) => m?.title !== '__coordinators__');
