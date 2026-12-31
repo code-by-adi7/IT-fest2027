@@ -1844,6 +1844,60 @@ export class LeonidaWorld {
     const towerBaseGeo = new THREE.BoxGeometry(2.6, 2.2, 2.6);
     const towerRoofGeo = new THREE.ConeGeometry(2.2, 1.1, 4);
 
+    // Left-side roadside venues: Shop, Restaurant, Saloon, Pub
+    const venueConfigs = [
+      {
+        kind: 'shop' as const,
+        wallColor: 0x7dd3fc,
+        accent: 0x00f0ff,
+        awningColor: 0x0891b2,
+        signMat: new THREE.MeshBasicMaterial({
+          map: this.createSignTexture('VICE MART 24/7', 'OPEN ALL NIGHT · SHOP', '#00f0ff'),
+          toneMapped: false,
+        }),
+        useBrick: false,
+      },
+      {
+        kind: 'restaurant' as const,
+        wallColor: 0xfdba74,
+        accent: 0xffb347,
+        awningColor: 0xc2410c,
+        signMat: new THREE.MeshBasicMaterial({
+          map: this.createSignTexture('LEONIDA BISTRO', 'SEAFOOD · RESTAURANT', '#ffb347'),
+          toneMapped: false,
+        }),
+        useBrick: false,
+      },
+      {
+        kind: 'saloon' as const,
+        wallColor: 0xff85c0,
+        accent: 0xff2e93,
+        awningColor: 0xbe185d,
+        signMat: new THREE.MeshBasicMaterial({
+          map: this.createSignTexture('STARFISH SALOON', 'CUTS · LOUNGE · SALOON', '#ff2e93'),
+          toneMapped: false,
+        }),
+        useBrick: false,
+      },
+      {
+        kind: 'pub' as const,
+        wallColor: 0x9c7b6b,
+        accent: 0xff8c42,
+        awningColor: 0x7c2d12,
+        signMat: new THREE.MeshBasicMaterial({
+          map: this.createSignTexture('ANCHOR PUB', 'CRAFT BREWS · PUB & BAR', '#ff8c42'),
+          toneMapped: false,
+        }),
+        useBrick: true,
+      },
+    ];
+    const venueSignGeo = new THREE.PlaneGeometry(5.6, 1.55);
+    const venueAwningGeo = new THREE.BoxGeometry(7.2, 0.28, 1.8);
+    const bistroTableTopGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.08, 10);
+    const bistroLegGeo = new THREE.CylinderGeometry(0.06, 0.14, 0.85, 8);
+    const pubBarrelGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.88, 10);
+    const saloonPoleGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.45, 10);
+
     // Subtle bulb glare + warm ground-projected light pool on wet asphalt (no floating 3.2m sphere)
     const glowCanvas = document.createElement('canvas');
     glowCanvas.width = 64;
@@ -1978,48 +2032,102 @@ export class LeonidaWorld {
           this.scene.add(crown);
         }
 
-        // Dense painted Miami Art-Deco storefronts on left side
+        // Left-side roadside Shop, Restaurant, Saloon, and Pub venues facing the road
         if (!this.USE_GLB_WORLD && dir === -1 && i % 3 === 0) {
-          const pastel = pastelColors[i % pastelColors.length];
-          const sh = 5.5 + (i % 4) * 1.4;
+          const vIdx = Math.floor(i / 3) % venueConfigs.length;
+          const v = venueConfigs[vIdx];
+          const sh = 5.8 + (i % 3) * 1.1;
+
+          const venue = new THREE.Group();
+          venue.position.copy(p).addScaledVector(right, -15.5);
+          venue.position.y = 0;
+          venue.lookAt(venue.position.clone().add(right));
+
           const store = new THREE.Mesh(
-            new THREE.BoxGeometry(6.5, sh, 8.2),
+            new THREE.BoxGeometry(8.2, sh, 6.5),
             new THREE.MeshStandardMaterial({
-              map: stuccoTex,
-              bumpMap: stuccoTex,
-              bumpScale: 0.14,
-              color: pastel,
+              map: v.useBrick ? brickTex : stuccoTex,
+              bumpMap: v.useBrick ? brickTex : stuccoTex,
+              bumpScale: 0.16,
+              color: v.wallColor,
               roughness: 0.86,
             })
           );
-          store.receiveShadow = true;
-          store.position.copy(p).addScaledVector(right, -15.5);
           store.position.y = sh / 2;
-          store.lookAt(p.clone().addScaledVector(tan, 5));
+          store.receiveShadow = true;
 
+          // Lit storefront glass window facing the road (+Z)
           const glassBand = new THREE.Mesh(
-            new THREE.BoxGeometry(6.62, 1.8, 6.2),
+            new THREE.BoxGeometry(6.6, 2.2, 0.18),
             new THREE.MeshStandardMaterial({
               map: bldgCyan.map,
               emissiveMap: bldgCyan.emissiveMap,
-              emissive: new THREE.Color(0xffe0b2),
-              emissiveIntensity: 0.75,
-              roughness: 0.2,
+              emissive: new THREE.Color(v.kind === 'shop' ? 0xcffafe : 0xffd6a5),
+              emissiveIntensity: 0.85,
+              roughness: 0.18,
               metalness: 0.55,
             })
           );
-          glassBand.position.copy(store.position);
-          glassBand.position.y = 1.6;
-          glassBand.rotation.copy(store.rotation);
+          glassBand.position.set(0, 1.5, 3.26);
 
-          const neonTrim = new THREE.Mesh(
-            new THREE.BoxGeometry(6.6, 0.24, 8.3),
-            new THREE.MeshBasicMaterial({ color: pastel })
+          // Colored street awning over the sidewalk
+          const awning = new THREE.Mesh(
+            venueAwningGeo,
+            new THREE.MeshStandardMaterial({ color: v.awningColor, roughness: 0.65 })
           );
-          neonTrim.position.copy(store.position);
-          neonTrim.position.y = sh - 0.2;
-          neonTrim.rotation.copy(store.rotation);
-          this.scene.add(store, glassBand, neonTrim);
+          awning.position.set(0, 3.05, 4.05);
+          awning.rotation.x = 0.24;
+
+          // Neon roof trim + marquee sign (Shop / Restaurant / Saloon / Pub)
+          const neonTrim = new THREE.Mesh(
+            new THREE.BoxGeometry(8.3, 0.22, 6.6),
+            new THREE.MeshBasicMaterial({ color: v.accent, toneMapped: false })
+          );
+          neonTrim.position.y = sh - 0.18;
+
+          const sign = new THREE.Mesh(venueSignGeo, v.signMat);
+          sign.position.set(0, sh - 1.15, 3.36);
+
+          venue.add(store, glassBand, awning, neonTrim, sign);
+
+          // Venue-specific sidewalk props
+          if (v.kind === 'restaurant') {
+            for (const tx of [-2.1, 2.1]) {
+              const tTop = new THREE.Mesh(
+                bistroTableTopGeo,
+                new THREE.MeshStandardMaterial({ color: 0xfff1e6, roughness: 0.5 })
+              );
+              tTop.position.set(tx, 0.86, 4.45);
+              const tLeg = new THREE.Mesh(bistroLegGeo, poleMat);
+              tLeg.position.set(tx, 0.43, 4.45);
+              const uPole = new THREE.Mesh(umbrellaPoleGeo, poleMat);
+              uPole.position.set(tx, 1.65, 4.45);
+              const uTop = new THREE.Mesh(
+                umbrellaTopGeo,
+                new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.7 })
+              );
+              uTop.position.set(tx, 2.65, 4.45);
+              venue.add(tTop, tLeg, uPole, uTop);
+            }
+          } else if (v.kind === 'pub') {
+            for (const bx of [-2.6, 2.6]) {
+              const barrel = new THREE.Mesh(
+                pubBarrelGeo,
+                new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.82 })
+              );
+              barrel.position.set(bx, 0.44, 4.15);
+              venue.add(barrel);
+            }
+          } else if (v.kind === 'saloon') {
+            const sPole = new THREE.Mesh(
+              saloonPoleGeo,
+              new THREE.MeshBasicMaterial({ color: 0xff2e93, toneMapped: false })
+            );
+            sPole.position.set(-3.45, 1.85, 3.45);
+            venue.add(sPole);
+          }
+
+          this.scene.add(venue);
         }
 
         // Beach umbrellas & lifeguard towers placed strictly on dry sand (world X = 21..31, well west of ocean at X = 38)
