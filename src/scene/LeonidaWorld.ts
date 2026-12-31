@@ -266,7 +266,8 @@ export class LeonidaWorld {
   private hemiLight!: THREE.HemisphereLight;
   private carHeadlight!: THREE.SpotLight;
   private carHeadlightTarget = new THREE.Object3D();
-  private carHeadlightPool!: THREE.PointLight;
+  private carHeadlightR!: THREE.SpotLight;
+  private carHeadlightTargetR = new THREE.Object3D();
   private carBrakeLight!: THREE.PointLight;
   private carNeonLight!: THREE.PointLight;
   private streetPoolLight!: THREE.PointLight;
@@ -498,9 +499,10 @@ export class LeonidaWorld {
     this.scene.add(rearFill);
 
     // Procedural dynamic lighting: white headlight, crimson brake light, streetlamp, neon, & billboard reflections on dark wet asphalt
-    this.carHeadlight = new THREE.SpotLight(0xfff5dc, 185, 78, Math.PI * 0.26, 0.75, 0.75);
+    this.carHeadlight = new THREE.SpotLight(0xfff1d0, 34, 46, Math.PI * 0.22, 0.92, 1.35);
     this.carHeadlight.target = this.carHeadlightTarget;
-    this.carHeadlightPool = new THREE.PointLight(0xfff4d6, 18, 28, 1.15);
+    this.carHeadlightR = new THREE.SpotLight(0xfff1d0, 34, 46, Math.PI * 0.22, 0.92, 1.35);
+    this.carHeadlightR.target = this.carHeadlightTargetR;
     this.carBrakeLight = new THREE.PointLight(0xff1e3c, 8.5, 18, 1.55);
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
     this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
@@ -508,7 +510,8 @@ export class LeonidaWorld {
     this.scene.add(
       this.carHeadlight,
       this.carHeadlightTarget,
-      this.carHeadlightPool,
+      this.carHeadlightR,
+      this.carHeadlightTargetR,
       this.carBrakeLight,
       this.carNeonLight,
       this.streetPoolLight,
@@ -3735,10 +3738,11 @@ export class LeonidaWorld {
       this.camera.updateProjectionMatrix();
     }
 
-    // Procedural dynamic lighting updates (smoothly lerped light pools so crossing lamp/board zones never pops)
-    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.35).setY(1.15);
-    this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 13.5).setY(0.0);
-    this.carHeadlightPool.position.copy(playerPos).addScaledVector(tangent, 8.2).setY(1.45);
+    // Procedural dynamic lighting updates (dual realistic low-beam headlights)
+    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, -0.78).setY(0.68);
+    this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 18.0).addScaledVector(right, -1.1).setY(0.0);
+    this.carHeadlightR.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, 0.78).setY(0.68);
+    this.carHeadlightTargetR.position.copy(playerPos).addScaledVector(tangent, 18.0).addScaledVector(right, 1.1).setY(0.0);
     this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
     this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 10.5 : 3.8, 0.2);
     this.carNeonLight.position.copy(playerPos).setY(0.55);
