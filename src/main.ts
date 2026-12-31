@@ -585,8 +585,11 @@ function renderEventConsole(stop: RoadStop) {
     consoleRegBtn.textContent = 'REGISTER FOR THIS EVENT';
     consoleRegBtn.onclick = () => openRegisterModal(ev.id);
 
-    const tabs: ConsoleTab[] = [
-      {
+    const vt = ev.visibleTabs ?? {};
+    const tabs: ConsoleTab[] = [];
+
+    if (vt.overview !== false) {
+      tabs.push({
         label: 'OVERVIEW',
         html: `
           <p>${ev.description}</p>
@@ -595,57 +598,67 @@ function renderEventConsole(stop: RoadStop) {
             ${ev.duration ? `<span class="meta-chip">Duration: ${ev.duration}</span>` : ''}
           </div>
         `,
-      },
-    ];
+      });
+    }
 
-    const roundsHtml = ev.rounds?.length
-      ? ev.rounds
-          .map(
-            (r) =>
-              `<div style="margin-bottom:0.55rem;"><strong>${r.title}</strong>${
-                r.duration ? ` <span style="color:var(--muted);font-size:0.78rem;">(${r.duration})</span>` : ''
-              }${r.format ? `<div style="font-size:0.82rem;color:var(--muted);">${r.format}</div>` : ''}${
-                r.task ? `<div style="font-size:0.84rem;margin-top:0.15rem;">${r.task}</div>` : ''
-              }</div>`
-          )
-          .join('')
-      : ev.missions?.length
-        ? ev.missions
+    if (vt.rounds !== false) {
+      const roundsHtml = ev.rounds?.length
+        ? ev.rounds
             .map(
-              (m) =>
-                `<div style="margin-bottom:0.55rem;"><strong>${m.title}</strong><div style="font-size:0.84rem;margin-top:0.15rem;">${m.description}</div></div>`
+              (r) =>
+                `<div style="margin-bottom:0.55rem;"><strong>${r.title}</strong>${
+                  r.duration ? ` <span style="color:var(--muted);font-size:0.78rem;">(${r.duration})</span>` : ''
+                }${r.format ? `<div style="font-size:0.82rem;color:var(--muted);">${r.format}</div>` : ''}${
+                  r.task ? `<div style="font-size:0.84rem;margin-top:0.15rem;">${r.task}</div>` : ''
+                }</div>`
             )
             .join('')
-        : `<p>${ev.description}</p>`;
-    tabs.push({ label: 'ROUNDS', html: roundsHtml });
+        : ev.missions?.length
+          ? ev.missions
+              .map(
+                (m) =>
+                  `<div style="margin-bottom:0.55rem;"><strong>${m.title}</strong><div style="font-size:0.84rem;margin-top:0.15rem;">${m.description}</div></div>`
+              )
+              .join('')
+          : `<p>${ev.description}</p>`;
+      tabs.push({ label: 'ROUNDS', html: roundsHtml });
+    }
 
-    const ruleItems = [...(ev.rules ?? []), ...(ev.importantInstructions ?? []), ...(ev.beforeYouArrive ?? [])];
-    tabs.push({
-      label: 'RULES',
-      html: ruleItems.length
-        ? `<ol>${ruleItems.map((r) => `<li>${r}</li>`).join('')}</ol>`
-        : `<p>Standard Techfiesta rules apply. Carry a valid college ID card.</p>`,
-    });
+    if (vt.rules !== false) {
+      const ruleItems = [...(ev.rules ?? []), ...(ev.importantInstructions ?? []), ...(ev.beforeYouArrive ?? [])];
+      tabs.push({
+        label: 'RULES',
+        html: ruleItems.length
+          ? `<ol>${ruleItems.map((r) => `<li>${r}</li>`).join('')}</ol>`
+          : `<p>Standard Techfiesta rules apply. Carry a valid college ID card.</p>`,
+      });
+    }
 
-    const fac = ev.facultyCoordinators?.length
-      ? ev.facultyCoordinators
-      : [{ name: '[Faculty Coordinator]', phone: '[Phone]' }];
-    const stu = ev.studentCoordinators?.length
-      ? ev.studentCoordinators
-      : [{ name: '[Student Coordinator]', phone: '[Phone]' }];
-    tabs.push({
-      label: 'CONTACT',
-      html: `
-        <div style="margin-bottom:0.55rem;">
-          <strong style="color:var(--cyan);font-size:0.78rem;letter-spacing:0.06em;">FACULTY COORDINATORS</strong>
-          <ul style="margin-top:0.25rem;">${fac.map((c) => `<li>${c.name} — ${c.phone}</li>`).join('')}</ul>
-        </div>
-        <div>
-          <strong style="color:var(--pink);font-size:0.78rem;letter-spacing:0.06em;">STUDENT COORDINATORS</strong>
-          <ul style="margin-top:0.25rem;">${stu.map((c) => `<li>${c.name} — ${c.phone}</li>`).join('')}</ul>
-        </div>
-      `,
-    });
+    if (vt.contact !== false) {
+      const fac = ev.facultyCoordinators?.length
+        ? ev.facultyCoordinators
+        : [{ name: '[Faculty Coordinator]', phone: '[Phone]' }];
+      const stu = ev.studentCoordinators?.length
+        ? ev.studentCoordinators
+        : [{ name: '[Student Coordinator]', phone: '[Phone]' }];
+      tabs.push({
+        label: 'CONTACT',
+        html: `
+          <div style="margin-bottom:0.55rem;">
+            <strong style="color:var(--cyan);font-size:0.78rem;letter-spacing:0.06em;">FACULTY COORDINATORS</strong>
+            <ul style="margin-top:0.25rem;">${fac.map((c) => `<li>${c.name} — ${c.phone}</li>`).join('')}</ul>
+          </div>
+          <div>
+            <strong style="color:var(--pink);font-size:0.78rem;letter-spacing:0.06em;">STUDENT COORDINATORS</strong>
+            <ul style="margin-top:0.25rem;">${stu.map((c) => `<li>${c.name} — ${c.phone}</li>`).join('')}</ul>
+          </div>
+        `,
+      });
+    }
+
+    if (tabs.length === 0) {
+      tabs.push({ label: 'OVERVIEW', html: `<p>${ev.description}</p>` });
+    }
 
     setConsoleTabs(tabs);
     eventConsole.classList.add('visible');
@@ -1008,11 +1021,22 @@ window.addEventListener('storage', (e) => {
       .map((row: Record<string, unknown>) => {
       const rawMissions = Array.isArray(row.missions) ? (row.missions as { title: string; description: string }[]) : [];
       const coordMeta = rawMissions.find((m) => m?.title === '__coordinators__');
-      const cleanMissions = rawMissions.filter((m) => m?.title !== '__coordinators__');
+      const tabsMeta = rawMissions.find((m) => m?.title === '__visible_tabs__');
+      const cleanMissions = rawMissions.filter(
+        (m) => m?.title !== '__coordinators__' && m?.title !== '__visible_tabs__'
+      );
       let parsedCoords: { faculty?: { name: string; phone: string }[]; student?: { name: string; phone: string }[] } = {};
       if (coordMeta?.description) {
         try {
           parsedCoords = JSON.parse(coordMeta.description);
+        } catch {
+          // ignore malformed meta
+        }
+      }
+      let parsedTabs: { overview?: boolean; rounds?: boolean; rules?: boolean; contact?: boolean } | undefined;
+      if (tabsMeta?.description) {
+        try {
+          parsedTabs = JSON.parse(tabsMeta.description);
         } catch {
           // ignore malformed meta
         }
@@ -1049,6 +1073,7 @@ window.addEventListener('storage', (e) => {
           : {}),
         ...(Array.isArray(fac) && fac.length ? { facultyCoordinators: fac } : {}),
         ...(Array.isArray(stu) && stu.length ? { studentCoordinators: stu } : {}),
+        ...(parsedTabs ? { visibleTabs: parsedTabs } : {}),
       };
     });
     applyEventOverrides(mapped);
