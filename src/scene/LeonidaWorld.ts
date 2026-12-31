@@ -934,8 +934,38 @@ export class LeonidaWorld {
         this.luciaModel = luciaModel;
         luciaSpot.add(luciaModel);
 
-        // Cache skeletal bones + rest quaternions for subtle natural breathing & head look
+        // Soft fill light on Lucia so her outfit and face are clearly lit in the plaza
+        const luciaFill = new THREE.PointLight(0xffe6d4, 3.4, 9, 1.5);
+        luciaFill.position.set(0.3, 2.1, 1.6);
+        luciaSpot.add(luciaFill);
+
+        // Fix glTF default metallicFactor=1.0 on cloth/skin and prevent skinned-mesh frustum culling
         luciaModel.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (m.isMesh) {
+            m.frustumCulled = false;
+            m.castShadow = true;
+            m.receiveShadow = true;
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            for (const mt of mats) {
+              const std = mt as THREE.MeshStandardMaterial;
+              if (!std || !('metalness' in std)) continue;
+              const mName = (std.name || '').toLowerCase();
+              const isEyelashOrHair = mName.includes('eyelash') || mName.includes('hair');
+              if (!mName.includes('earring') && !mName.includes('weapon')) {
+                std.metalness = 0.04;
+                std.roughness = isEyelashOrHair ? 0.65 : 0.72;
+              }
+              std.side = THREE.DoubleSide;
+              std.envMapIntensity = 1.1;
+              if (!isEyelashOrHair) {
+                std.transparent = false;
+                std.opacity = 1.0;
+                std.depthWrite = true;
+              }
+              std.needsUpdate = true;
+            }
+          }
           const n = obj.name.toLowerCase();
           if (!this.luciaBones.head && (n.includes('head') || n.includes('neck'))) {
             this.luciaBones.head = { bone: obj, rest: obj.quaternion.clone() };
