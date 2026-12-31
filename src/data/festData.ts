@@ -11,7 +11,16 @@ export interface EventRound {
 }
 
 export interface FestEvent {
-  id: 'web-designing' | 'leonida-launchpad' | 'ctf';
+  id:
+    | 'web-designing'
+    | 'leonida-launchpad'
+    | 'ctf'
+    | 'gaming'
+    | 'techwalk'
+    | 'surprise-event'
+    | 'it-manager'
+    | 'escape-room'
+    | 'photo-videography';
   name: string;
   shortName: string;
   tagline: string;
@@ -173,6 +182,160 @@ export const EVENTS: FestEvent[] = [
       'If you bring your own laptop, install and test the tools you normally use.',
     ],
   },
+  {
+    id: 'gaming',
+    name: 'Gaming',
+    shortName: 'GAMING',
+    tagline: 'Lock in. Squad up. Dominate.',
+    description:
+      'High-stakes competitive gaming tournament across Leonida. Bring your reflexes, strategy, and clutch plays to outlast every rival squad.',
+    teamSize: '[TBA]',
+    side: 'right',
+    accentColor: '#ff5c7a',
+    accentHex: 0xff5c7a,
+    tPos: 0.35,
+    rounds: [
+      {
+        title: 'Knockout & Finals Bracket',
+        format: 'Elimination rounds leading to the Grand Finale',
+        task: 'Compete in the featured competitive titles announced at the venue.',
+      },
+    ],
+    rules: [
+      'Report to the gaming arena 30 minutes before your match.',
+      'Carry a valid college ID card.',
+      'Cheating, exploits, or unsportsmanlike conduct will result in immediate disqualification.',
+    ],
+  },
+  {
+    id: 'techwalk',
+    name: 'Techwalk',
+    shortName: 'TECHWALK',
+    tagline: 'Style meets tech on the Leonida runway.',
+    description:
+      'A creative tech-themed ramp walk where teams blend futuristic fashion, storytelling, and technology into an unforgettable stage showcase.',
+    teamSize: '[TBA]',
+    side: 'left',
+    accentColor: '#00f0ff',
+    accentHex: 0x00f0ff,
+    tPos: 0.42,
+    rounds: [
+      {
+        title: 'Theme Showcase & Runway Round',
+        format: 'Stage walk with theme presentation',
+        task: 'Present your tech-inspired concept, costume design, and stage choreography.',
+      },
+    ],
+    rules: [
+      'Carry a valid college ID card.',
+      'Submit audio/visual cues to the stage desk prior to your slot.',
+      "Maintain discipline and professionalism. Judges' decisions are final.",
+    ],
+  },
+  {
+    id: 'surprise-event',
+    name: 'Surprise Event',
+    shortName: 'SURPRISE',
+    tagline: 'Expect the unexpected in Leonida.',
+    description:
+      'A mystery mission revealed only when the clock starts. Test your adaptability, quick thinking, and teamwork under pressure.',
+    teamSize: '[TBA]',
+    side: 'right',
+    accentColor: '#b44cff',
+    accentHex: 0xb44cff,
+    tPos: 0.49,
+    rounds: [
+      {
+        title: 'Classified Mystery Mission',
+        format: 'Revealed live at the venue',
+        task: 'Adapt fast and solve the surprise challenge before time runs out.',
+      },
+    ],
+    rules: [
+      'Report to the venue 30 minutes before the event starts.',
+      'Carry a valid college ID card.',
+      'Follow all live instructions given by the event coordinators.',
+    ],
+  },
+  {
+    id: 'it-manager',
+    name: 'IT Manager',
+    shortName: 'IT MANAGER',
+    tagline: 'Lead the crew. Own the boardroom.',
+    description:
+      'Step into the shoes of a tech executive. Face aptitude tests, crisis management, stress interviews, and leadership challenges to claim the top title.',
+    teamSize: 'Individual',
+    side: 'left',
+    accentColor: '#ffb800',
+    accentHex: 0xffb800,
+    tPos: 0.56,
+    rounds: [
+      {
+        title: 'Round 1: Aptitude & Tech Briefing',
+        format: 'Written / MCQ screening',
+      },
+      {
+        title: 'Round 2: Crisis Simulation & Stress Interview',
+        format: 'Panel evaluation',
+        task: 'Handle real-world IT leadership scenarios and defend your decisions.',
+      },
+    ],
+    rules: [
+      'Individual participation only.',
+      'Carry a valid college ID card and formal/smart-casual attire if required.',
+      "Judges' decisions are final and binding.",
+    ],
+  },
+  {
+    id: 'escape-room',
+    name: 'Escape Room',
+    shortName: 'ESCAPE ROOM',
+    tagline: 'Decode the clues. Beat the clock.',
+    description:
+      'Locked inside a high-stakes Leonida vault. Solve ciphers, logic puzzles, and hidden clues with your squad before the timer hits zero.',
+    teamSize: '[TBA]',
+    side: 'right',
+    accentColor: '#ff2e93',
+    accentHex: 0xff2e93,
+    tPos: 0.63,
+    rounds: [
+      {
+        title: 'Timed Vault Breakout',
+        format: 'Timed puzzle & cipher escape challenge',
+        task: 'Uncover every clue and unlock the final exit in the shortest time.',
+      },
+    ],
+    rules: [
+      'Do not damage props or force-open locked mechanisms.',
+      'Carry a valid college ID card.',
+      'No external hints or mobile phones inside the escape room.',
+    ],
+  },
+  {
+    id: 'photo-videography',
+    name: 'Photo/Videography',
+    shortName: 'PHOTO / VIDEO',
+    tagline: 'Frame the city. Capture the vibe.',
+    description:
+      'Capture the energy, neon, and stories of Techfiesta through your lens. Shoot, edit, and deliver a compelling visual reel or photo series.',
+    teamSize: '[TBA]',
+    side: 'left',
+    accentColor: '#38bdf8',
+    accentHex: 0x38bdf8,
+    tPos: 0.70,
+    rounds: [
+      {
+        title: 'On-Campus Shoot & Edit',
+        format: 'Theme-based photography / videography submission',
+        task: 'Capture original shots during the fest and submit your final edit before the deadline.',
+      },
+    ],
+    rules: [
+      'Bring your own camera/phone and editing setup.',
+      'All entries must be original and shot during the event.',
+      'Plagiarism or stock footage is strictly prohibited.',
+    ],
+  },
 ];
 
 export const CREW = [
@@ -247,12 +410,17 @@ export interface RoadStop {
 
 export const ROAD_STOPS: RoadStop[] = [
   { id: 'hero', label: 'START / HERO', t: 0.02, side: 'center' },
-  { id: 'about', label: 'ABOUT LEONIDA', t: 0.12, side: 'right' },
-  { id: 'web-designing', label: 'WEB DESIGNING', t: 0.24, side: 'left' },
-  { id: 'leonida-launchpad', label: 'LAUNCHPAD', t: 0.38, side: 'right' },
-  { id: 'ctf', label: 'CTF CYBER', t: 0.52, side: 'left' },
-  { id: 'upcoming-event', label: 'NEW EVENT [TBA]', t: 0.66, side: 'right' },
-  { id: 'rules', label: 'INSTRUCTIONS', t: 0.78, side: 'left' },
-  { id: 'crew', label: 'MEET THE CREW', t: 0.87, side: 'right' },
+  { id: 'about', label: 'ABOUT LEONIDA', t: 0.08, side: 'right' },
+  { id: 'web-designing', label: 'WEB DESIGNING', t: 0.14, side: 'left' },
+  { id: 'leonida-launchpad', label: 'LAUNCHPAD', t: 0.21, side: 'right' },
+  { id: 'ctf', label: 'CTF CYBER', t: 0.28, side: 'left' },
+  { id: 'gaming', label: 'GAMING', t: 0.35, side: 'right' },
+  { id: 'techwalk', label: 'TECHWALK', t: 0.42, side: 'left' },
+  { id: 'surprise-event', label: 'SURPRISE EVENT', t: 0.49, side: 'right' },
+  { id: 'it-manager', label: 'IT MANAGER', t: 0.56, side: 'left' },
+  { id: 'escape-room', label: 'ESCAPE ROOM', t: 0.63, side: 'right' },
+  { id: 'photo-videography', label: 'PHOTO / VIDEO', t: 0.70, side: 'left' },
+  { id: 'rules', label: 'INSTRUCTIONS', t: 0.79, side: 'right' },
+  { id: 'crew', label: 'MEET THE CREW', t: 0.87, side: 'left' },
   { id: 'register', label: 'JOIN THE HEIST', t: 0.96, side: 'center' },
 ];
