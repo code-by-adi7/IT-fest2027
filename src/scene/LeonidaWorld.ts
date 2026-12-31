@@ -344,33 +344,26 @@ export class LeonidaWorld {
     // Bright sunset + golden sun disc in PMREM cubemap for realistic car paint & glass reflections
     const envSun = new THREE.Mesh(
       new THREE.SphereGeometry(8, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xffd2a6 })
+      new THREE.MeshBasicMaterial({ color: 0xd99b6c })
     );
     envSun.position.set(12, 10, -35);
     const envNeonPink = new THREE.Mesh(
-      new THREE.BoxGeometry(28, 3.2, 2),
-      new THREE.MeshBasicMaterial({ color: 0xff4da6 })
+      new THREE.BoxGeometry(24, 2.2, 1.5),
+      new THREE.MeshBasicMaterial({ color: 0x7a1c4b })
     );
-    envNeonPink.position.set(-18, 10, 8);
+    envNeonPink.position.set(-20, 9, 8);
     const envNeonCyan = new THREE.Mesh(
-      new THREE.BoxGeometry(28, 3.2, 2),
-      new THREE.MeshBasicMaterial({ color: 0x33f6ff })
+      new THREE.BoxGeometry(24, 2.2, 1.5),
+      new THREE.MeshBasicMaterial({ color: 0x12667a })
     );
-    envNeonCyan.position.set(18, 10, 12);
-    // Overhead warm streetlamp & dusk horizon strips so car roofs/hoods/droplets catch crisp specular glints
-    const envOverheadWarm = new THREE.Mesh(
-      new THREE.PlaneGeometry(36, 18),
-      new THREE.MeshBasicMaterial({ color: 0xffc88a, side: THREE.DoubleSide })
-    );
-    envOverheadWarm.rotation.x = Math.PI / 2;
-    envOverheadWarm.position.set(0, 22, -6);
+    envNeonCyan.position.set(20, 9, 12);
     const envOverheadDusk = new THREE.Mesh(
-      new THREE.PlaneGeometry(50, 24),
-      new THREE.MeshBasicMaterial({ color: 0x7a4294, side: THREE.DoubleSide })
+      new THREE.PlaneGeometry(44, 22),
+      new THREE.MeshBasicMaterial({ color: 0x3b214a, side: THREE.DoubleSide })
     );
     envOverheadDusk.rotation.x = Math.PI / 2;
-    envOverheadDusk.position.set(0, 26, 8);
-    envScene.add(envSky, envSun, envNeonPink, envNeonCyan, envOverheadWarm, envOverheadDusk);
+    envOverheadDusk.position.set(0, 26, 4);
+    envScene.add(envSky, envSun, envNeonPink, envNeonCyan, envOverheadDusk);
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
@@ -2421,26 +2414,32 @@ export class LeonidaWorld {
 
   private applyTransparentGlass(carObj: THREE.Object3D, trackPlayerBrakes = false) {
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0d1b2a,
-      metalness: 0.1,
-      roughness: 0.03,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
+      color: 0x0a1420,
+      metalness: 0.08,
+      roughness: 0.04,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.05,
       transparent: true,
-      opacity: 0.42,
-      envMapIntensity: 3.2,
-      reflectivity: 1.0,
+      opacity: 0.4,
+      envMapIntensity: 1.35,
+      reflectivity: 0.95,
       depthWrite: false,
     });
 
-    const toWetBodyMat = (mat: THREE.Material, isTire: boolean): THREE.Material => {
+    const toWetBodyMat = (mat: THREE.Material, isTire: boolean, isMattePart: boolean): THREE.Material => {
       const std = mat as THREE.MeshStandardMaterial;
       if (!std || !('color' in std)) return mat;
       if (isTire) {
         const damp = std.clone();
-        damp.roughness = Math.min(damp.roughness ?? 0.8, 0.42);
-        damp.envMapIntensity = 1.4;
+        damp.roughness = Math.min(damp.roughness ?? 0.8, 0.55);
+        damp.envMapIntensity = 0.85;
         return damp;
+      }
+      if (isMattePart) {
+        const matte = std.clone();
+        matte.roughness = Math.max(matte.roughness ?? 0.65, 0.55);
+        matte.envMapIntensity = 0.8;
+        return matte;
       }
       const phys = new THREE.MeshPhysicalMaterial({
         name: std.name,
@@ -2453,12 +2452,12 @@ export class LeonidaWorld {
         emissive: std.emissive ? std.emissive.clone() : new THREE.Color(0x000000),
         emissiveMap: std.emissiveMap ?? null,
         emissiveIntensity: std.emissiveIntensity ?? 1.0,
-        metalness: Math.min(std.metalness ?? 0.35, 0.55),
-        roughness: Math.min(std.roughness ?? 0.35, 0.12),
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.02,
-        envMapIntensity: 3.1,
-        reflectivity: 1.0,
+        metalness: std.metalness ?? 0.45,
+        roughness: Math.min(std.roughness ?? 0.35, 0.22),
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.06,
+        envMapIntensity: 1.15,
+        reflectivity: 0.92,
         side: std.side,
         transparent: std.transparent,
         opacity: std.opacity,
@@ -2530,10 +2529,11 @@ export class LeonidaWorld {
       }
 
       const isTire = /tire|tyre|rubber|tread/i.test(full);
+      const isMattePart = /interior|leather|carpet|seat|plastic|grill|carbon|steering|wiper|brake|nuts/i.test(full);
       if (Array.isArray(m.material)) {
-        m.material = m.material.map((mt) => toWetBodyMat(mt, isTire));
+        m.material = m.material.map((mt) => toWetBodyMat(mt, isTire, isMattePart));
       } else if (m.material) {
-        m.material = toWetBodyMat(m.material, isTire);
+        m.material = toWetBodyMat(m.material, isTire, isMattePart);
       }
     });
   }
@@ -2655,10 +2655,10 @@ export class LeonidaWorld {
           model.scale.setScalar(0.95);
 
           const playerPaint = new THREE.MeshStandardMaterial({
-            color: 0x1d3f7a,
-            metalness: 0.48,
-            roughness: 0.1,
-            envMapIntensity: 3.2,
+            color: 0x112447,
+            metalness: 0.78,
+            roughness: 0.22,
+            envMapIntensity: 1.15,
           });
 
           const realWheels: THREE.Mesh[] = [];
