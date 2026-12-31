@@ -1278,11 +1278,11 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: swPBR.map,
         bumpMap: swPBR.bumpMap,
-        bumpScale: 0.22,
-        color: 0x9a92a8,
-        roughness: 0.34,
-        metalness: 0.06,
-        envMapIntensity: 0.65,
+        bumpScale: 0.2,
+        color: 0x746d82,
+        roughness: 0.15,
+        metalness: 0.08,
+        envMapIntensity: 1.45,
       })
     );
     swMesh.receiveShadow = true;
