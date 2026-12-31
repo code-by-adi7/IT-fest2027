@@ -503,7 +503,7 @@ export class LeonidaWorld {
     this.carHeadlight.target = this.carHeadlightTarget;
     this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
     this.carHeadlightR.target = this.carHeadlightTargetR;
-    this.carBrakeLight = new THREE.PointLight(0xff1e3c, 12.0, 22, 1.35);
+    this.carBrakeLight = new THREE.PointLight(0x800000, 1.0, 18, 1.35);
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
     this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
     this.boardPoolLight = new THREE.PointLight(0x00f0ff, 9.0, 26, 1.55);
@@ -2835,9 +2835,15 @@ export class LeonidaWorld {
         full.includes('stop');
 
       if (isBrakeLight) {
-        const brakeMat = new THREE.MeshBasicMaterial({
-          color: new THREE.Color(1.45, 0.14, 0.26),
-          toneMapped: false,
+        const brakeMat = new THREE.MeshPhysicalMaterial({
+          color: 0x5c000c,
+          emissive: new THREE.Color(0xff0a1c),
+          emissiveIntensity: 1.35,
+          roughness: 0.08,
+          metalness: 0.1,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.05,
+          envMapIntensity: 1.5,
         });
         m.material = brakeMat;
         m.castShadow = false;
@@ -3641,11 +3647,11 @@ export class LeonidaWorld {
     const isBraking = mph < this.prevMph - 1 || this.velocity < -0.0005 || mph < 2;
     this.prevMph = mph;
     this.taillights.forEach((t) => {
-      const mat = t.material as THREE.MeshBasicMaterial;
-      if (isBraking) {
-        mat.color.setRGB(1.9, 0.18, 0.3);
+      const mat = t.material as THREE.MeshPhysicalMaterial | THREE.MeshBasicMaterial;
+      if ('emissiveIntensity' in mat) {
+        mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, isBraking ? 2.1 : 0.75, 0.25);
       } else {
-        mat.color.setHex(0xc40a26);
+        mat.color.setHex(isBraking ? 0xff1e3c : 0xc40a26);
       }
     });
     this.playerBrakeSprites.forEach((s) => {
