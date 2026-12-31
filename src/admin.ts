@@ -41,6 +41,10 @@ function render() {
     th.textContent = c.replace(/_/g, ' ');
     head.append(th);
   });
+  const thAct = document.createElement('th');
+  thAct.textContent = 'actions';
+  head.append(thAct);
+
   const list = visible();
   list.forEach((r) => {
     const tr = table.insertRow();
@@ -71,9 +75,67 @@ function render() {
         td.textContent = val;
       }
     });
+    const tdAct = tr.insertCell();
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.textContent = 'Edit';
+    editBtn.style.padding = '0.28rem 0.65rem';
+    editBtn.style.fontSize = '0.78rem';
+    editBtn.addEventListener('click', () => openRegEdit(r));
+    tdAct.append(editBtn);
   });
   $('count').textContent = `${list.length} registrations`;
 }
+
+let editingRegCode: string | null = null;
+const regEditCard = $('reg-edit-card');
+
+function openRegEdit(r: Row) {
+  editingRegCode = r.registration_code;
+  $('reg-edit-title').textContent = `Edit Registration: ${r.registration_code ?? ''}`;
+  $<HTMLInputElement>('ed-name').value = r.participant_name ?? '';
+  $<HTMLInputElement>('ed-regno').value = r.register_no ?? '';
+  $<HTMLInputElement>('ed-phone').value = r.phone ?? '';
+  $<HTMLSelectElement>('ed-year').value = r.year ?? '1st Year';
+  $<HTMLSelectElement>('ed-event').value = r.event_id ?? 'web-designing';
+  $<HTMLInputElement>('ed-p2-name').value = r.teammate_name ?? '';
+  $<HTMLInputElement>('ed-p2-regno').value = r.teammate_reg_no ?? '';
+  regEditCard.hidden = false;
+  regEditCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+$('reg-edit-cancel').addEventListener('click', () => {
+  editingRegCode = null;
+  regEditCard.hidden = true;
+});
+
+$('reg-edit-save').addEventListener('click', async () => {
+  if (!editingRegCode) return;
+  const patch = {
+    participant_name: $<HTMLInputElement>('ed-name').value.trim(),
+    register_no: $<HTMLInputElement>('ed-regno').value.trim().toUpperCase(),
+    phone: $<HTMLInputElement>('ed-phone').value.trim(),
+    year: $<HTMLSelectElement>('ed-year').value,
+    event_id: $<HTMLSelectElement>('ed-event').value,
+    teammate_name: $<HTMLInputElement>('ed-p2-name').value.trim() || null,
+    teammate_reg_no: $<HTMLInputElement>('ed-p2-regno').value.trim().toUpperCase() || null,
+  };
+  status.textContent = `Updating ${editingRegCode}...`;
+  const { error } = await supabase
+    .from('registrations')
+    .update(patch)
+    .eq('registration_code', editingRegCode);
+  if (error) {
+    status.textContent = `Update failed: ${error.message}`;
+    return;
+  }
+  const target = rows.find((x) => x.registration_code === editingRegCode);
+  if (target) Object.assign(target, patch);
+  regEditCard.hidden = true;
+  editingRegCode = null;
+  render();
+  status.textContent = 'Registration updated!';
+});
 
 async function load() {
   const all: Row[] = [];
@@ -232,8 +294,15 @@ function populateEventForm(idx: number) {
   evColorHex.value = ev.accentColor;
   $<HTMLTextAreaElement>('ev-desc').value = ev.description;
   $<HTMLTextAreaElement>('ev-rules').value = (ev.rules ?? []).join('\n');
-  $<HTMLTextAreaElement>('ev-instructions').value = (ev.importantInstructions ?? []).join('\n');
-  activeRounds = structuredClone(ev.rounds ?? []);
+  $<HTMLTextAreaElement>('ev-instructions').value = (ev.importantInstructions ?? ev.beforeYouArrive ?? []).join('\n');
+  activeRounds = structuredClone(
+    ev.rounds ??
+      ev.missions?.map((m) => ({
+        title: m.title,
+        task: m.description,
+      })) ??
+      []
+  );
   renderRounds();
   refreshEventOutput();
 }
@@ -359,11 +428,46 @@ tabReg.addEventListener('click', () => {
   eventsView.hidden = true;
 });
 
-tabEvents.addEventListener('click', () => {
+tabEvents.addEventListener('click', async () => {
   tabEvents.classList.add('is-active');
   tabReg.classList.remove('is-active');
   regView.hidden = true;
   eventsView.hidden = false;
+  try {
+    const { data, error } = await supabase.from('fest_events').select('*');
+    if (!error && data && data.length > 0) {
+      for (const row of data as Record<string, unknown>[]) {
+        const id = String(row.id);
+        const mapped: EditableEvent = {
+          id,
+          name: String(row.name ?? id),
+          shortName: String(row.short_name ?? row.name ?? id),
+          tagline: String(row.tagline ?? ''),
+          description: String(row.description ?? ''),
+          teamSize: String(row.team_size ?? '[TBA]'),
+          ...(row.duration ? { duration: String(row.duration) } : {}),
+          side: row.side === 'right' ? 'right' : 'left',
+          accentColor: String(row.accent_color ?? '#00f0ff'),
+          accentHex: Number(row.accent_hex ?? 0x00f0ff),
+          tPos: Number(row.t_pos ?? 0.5),
+          ...(Array.isArray(row.rounds) && row.rounds.length ? { rounds: row.rounds as EventRound[] } : {}),
+          ...(Array.isArray(row.missions) && row.missions.length ? { missions: row.missions } : {}),
+          ...(Array.isArray(row.rules) && row.rules.length ? { rules: row.rules as string[] } : {}),
+          ...(Array.isArray(row.important_instructions) && row.important_instructions.length
+            ? { importantInstructions: row.important_instructions as string[] }
+            : {}),
+          ...(Array.isArray(row.before_you_arrive) && row.before_you_arrive.length
+            ? { beforeYouArrive: row.before_you_arrive as string[] }
+            : {}),
+        };
+        const idx = editableEvents.findIndex((e) => e.id === id);
+        if (idx >= 0) editableEvents[idx] = mapped;
+        else editableEvents.push(mapped);
+      }
+    }
+  } catch {
+    // fest_events table not created yet — use localStorage + festData.ts defaults
+  }
   renderEventSelect();
   populateEventForm(activeEventIdx);
 });
