@@ -363,17 +363,16 @@ export class ViceRadio {
       return;
     }
     const now = this.ctx.currentTime;
-    // Smooth transient scroll spikes so brief flicks don't pin the engine at redline
-    const blend = mph < this.smoothMph ? 0.28 : 0.14;
+    // Fast-responding throttle smoothing so RPM reacts immediately to scroll speed
+    const blend = mph < this.smoothMph ? 0.38 : 0.45;
     this.smoothMph += (mph - this.smoothMph) * blend;
     const effMph = mph < 2 ? mph : this.smoothMph;
-    const speedNorm = Math.min(1, Math.max(0, effMph / 140));
 
-    // 6-speed supercar gear ratios: quick upshifts & relaxed lower-RPM cruise in 5th/6th gear
-    let rpm = 0.12;
+    // 6-speed supercar gear ratios with wide per-gear RPM sweeps & clear shift drops
+    let rpm = 0.1;
     let gear = 0;
     if (effMph >= 2) {
-      const thresholds = [2, 12, 24, 38, 56, 78, 165];
+      const thresholds = [2, 16, 32, 52, 76, 104, 165];
       gear = thresholds.length - 2;
       for (let g = 0; g < thresholds.length - 1; g++) {
         if (effMph < thresholds[g + 1]) {
@@ -384,19 +383,19 @@ export class ViceRadio {
       const low = thresholds[gear];
       const high = thresholds[gear + 1];
       const gearProgress = Math.min(1, Math.max(0, (effMph - low) / Math.max(1, high - low)));
-      const peakInGear = gear >= 4 ? 0.56 : 0.78;
-      const baseInGear = gear >= 4 ? 0.26 : 0.24;
-      rpm = Math.min(0.88, baseInGear + gearProgress * (peakInGear - baseInGear) + speedNorm * 0.06);
+      const floorRpm = gear === 0 ? 0.18 : 0.28;
+      const ceilRpm = gear >= 4 ? 0.82 : 0.94;
+      rpm = floorRpm + gearProgress * (ceilRpm - floorRpm);
     }
 
-    // Deep V8 supercar growl (44Hz idle rumble, 70-85Hz top-gear cruise, ~112Hz peak)
-    const baseFreq = 44 + rpm * 78;
+    // Wide dynamic V8 pitch & filter sweep (54Hz idle -> 153Hz shift peak -> drops on upshift)
+    const baseFreq = 42 + rpm * 118;
     const targetFilter = isDecelerating
-      ? 200 + rpm * 540
-      : 220 + rpm * 980;
-    const targetVol = effMph < 2 ? 0.14 : isDecelerating ? 0.24 : 0.32 + rpm * 0.2;
+      ? 160 + rpm * 620
+      : 180 + rpm * 1450;
+    const targetVol = effMph < 2 ? 0.14 : isDecelerating ? 0.24 : 0.28 + rpm * 0.26;
 
-    const tc = isDecelerating || mph < 4 ? 0.03 : 0.055;
+    const tc = isDecelerating || effMph < 4 ? 0.025 : 0.04;
     this.engineOsc1.frequency.setTargetAtTime(baseFreq * 0.5, now, tc);
     this.engineOsc2.frequency.setTargetAtTime(baseFreq, now, tc);
     this.engineOsc3.frequency.setTargetAtTime(baseFreq * 1.018, now, tc);
