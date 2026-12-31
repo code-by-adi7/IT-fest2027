@@ -2489,15 +2489,51 @@ export class LeonidaWorld {
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(4.5, 4.5);
+    tex.repeat.set(1.8, 1.8);
     tex.needsUpdate = true;
     this.carDropletNormalMap = tex;
     return tex;
   }
 
+  private ensureBoxUVs(mesh: THREE.Mesh) {
+    const pos = mesh.geometry?.attributes?.position;
+    if (!pos) return;
+    const geom = mesh.geometry.clone();
+    if (!geom.attributes.normal) geom.computeVertexNormals();
+    const norm = geom.attributes.normal;
+    const p = geom.attributes.position;
+    const uvs = new Float32Array(p.count * 2);
+    const box = new THREE.Box3().setFromBufferAttribute(p as THREE.BufferAttribute);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const maxDim = Math.max(0.001, size.x, size.y, size.z);
+    const uvScale = 4.2 / maxDim;
+
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const y = p.getY(i);
+      const z = p.getZ(i);
+      const nx = Math.abs(norm.getX(i));
+      const ny = Math.abs(norm.getY(i));
+      const nz = Math.abs(norm.getZ(i));
+      if (ny >= nx && ny >= nz) {
+        uvs[i * 2] = x * uvScale;
+        uvs[i * 2 + 1] = z * uvScale;
+      } else if (nx >= ny && nx >= nz) {
+        uvs[i * 2] = z * uvScale;
+        uvs[i * 2 + 1] = y * uvScale;
+      } else {
+        uvs[i * 2] = x * uvScale;
+        uvs[i * 2 + 1] = y * uvScale;
+      }
+    }
+    geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    mesh.geometry = geom;
+  }
+
   private applyTransparentGlass(carObj: THREE.Object3D, trackPlayerBrakes = false) {
     const dropletNormal = this.getCarDropletNormalMap();
-    const dropletScale = new THREE.Vector2(1.25, 1.25);
+    const dropletScale = new THREE.Vector2(1.85, 1.85);
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0d1b2a,
       metalness: 0.1,
@@ -2508,7 +2544,7 @@ export class LeonidaWorld {
       clearcoatNormalScale: dropletScale,
       transparent: true,
       opacity: 0.42,
-      envMapIntensity: 3.0,
+      envMapIntensity: 3.2,
       reflectivity: 1.0,
       depthWrite: false,
     });
@@ -2518,8 +2554,8 @@ export class LeonidaWorld {
       if (!std || !('color' in std)) return mat;
       if (isTire) {
         const damp = std.clone();
-        damp.roughness = Math.min(damp.roughness ?? 0.8, 0.45);
-        damp.envMapIntensity = 1.25;
+        damp.roughness = Math.min(damp.roughness ?? 0.8, 0.42);
+        damp.envMapIntensity = 1.4;
         return damp;
       }
       const phys = new THREE.MeshPhysicalMaterial({
@@ -2533,13 +2569,13 @@ export class LeonidaWorld {
         emissive: std.emissive ? std.emissive.clone() : new THREE.Color(0x000000),
         emissiveMap: std.emissiveMap ?? null,
         emissiveIntensity: std.emissiveIntensity ?? 1.0,
-        metalness: std.metalness ?? 0.35,
-        roughness: Math.min(std.roughness ?? 0.35, 0.14),
+        metalness: Math.min(std.metalness ?? 0.35, 0.55),
+        roughness: Math.min(std.roughness ?? 0.35, 0.12),
         clearcoat: 1.0,
         clearcoatRoughness: 0.02,
         clearcoatNormalMap: dropletNormal,
         clearcoatNormalScale: dropletScale,
-        envMapIntensity: 2.8,
+        envMapIntensity: 3.1,
         reflectivity: 1.0,
         side: std.side,
         transparent: std.transparent,
@@ -2606,12 +2642,19 @@ export class LeonidaWorld {
         full.includes('window') ||
         full.includes('vitre')
       ) {
+        this.ensureBoxUVs(m);
         m.material = glassMat;
         m.castShadow = false;
         return;
       }
 
       const isTire = /tire|tyre|rubber|tread/i.test(full);
+      const hasDiffuseMap = !isTire && (Array.isArray(m.material)
+        ? m.material.some((mt) => Boolean((mt as THREE.MeshStandardMaterial)?.map))
+        : Boolean((m.material as THREE.MeshStandardMaterial | undefined)?.map));
+      if (!isTire && !hasDiffuseMap) {
+        this.ensureBoxUVs(m);
+      }
       if (Array.isArray(m.material)) {
         m.material = m.material.map((mt) => toWetBodyMat(mt, isTire));
       } else if (m.material) {
@@ -2737,10 +2780,10 @@ export class LeonidaWorld {
           model.scale.setScalar(0.95);
 
           const playerPaint = new THREE.MeshStandardMaterial({
-            color: 0x162d59,
-            metalness: 0.92,
+            color: 0x1d3f7a,
+            metalness: 0.48,
             roughness: 0.1,
-            envMapIntensity: 1.6,
+            envMapIntensity: 3.2,
           });
 
           const realWheels: THREE.Mesh[] = [];
