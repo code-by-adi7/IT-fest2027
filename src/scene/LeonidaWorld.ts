@@ -347,7 +347,17 @@ export class LeonidaWorld {
       new THREE.MeshBasicMaterial({ color: 0xffd2a6 })
     );
     envSun.position.set(12, 10, -35);
-    envScene.add(envSky, envSun);
+    const envNeonPink = new THREE.Mesh(
+      new THREE.BoxGeometry(24, 2.5, 1),
+      new THREE.MeshBasicMaterial({ color: 0xff2e93 })
+    );
+    envNeonPink.position.set(-22, 6, 8);
+    const envNeonCyan = new THREE.Mesh(
+      new THREE.BoxGeometry(24, 2.5, 1),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+    );
+    envNeonCyan.position.set(22, 6, 12);
+    envScene.add(envSky, envSun, envNeonPink, envNeonCyan);
     this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
     pmrem.dispose();
 
@@ -2396,17 +2406,135 @@ export class LeonidaWorld {
     return box;
   }
 
+  private carDropletNormalMap: THREE.CanvasTexture | null = null;
+
+  private getCarDropletNormalMap(): THREE.CanvasTexture {
+    if (this.carDropletNormalMap) return this.carDropletNormalMap;
+
+    const size = 256;
+    const height = new Float32Array(size * size);
+
+    // Deterministic pseudo-random tiny water droplets + micro-beads across the clearcoat
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    const dropCount = 280;
+    for (let i = 0; i < dropCount; i++) {
+      const cx = rand() * size;
+      const cy = rand() * size;
+      const r = 1.4 + rand() * 3.1;
+      const r2 = r * r;
+      const minX = Math.floor(cx - r);
+      const maxX = Math.ceil(cx + r);
+      const minY = Math.floor(cy - r);
+      const maxY = Math.ceil(cy + r);
+
+      for (let y = minY; y <= maxY; y++) {
+        const dy = y - cy;
+        const wy = ((y % size) + size) % size;
+        for (let x = minX; x <= maxX; x++) {
+          const dx = x - cx;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < r2) {
+            const dome = Math.sqrt(1 - d2 / r2) * (r / 4.2);
+            const wx = ((x % size) + size) % size;
+            const idx = wy * size + wx;
+            if (dome > height[idx]) height[idx] = dome;
+          }
+        }
+      }
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const img = ctx.createImageData(size, size);
+    const strength = 2.6;
+
+    for (let y = 0; y < size; y++) {
+      const ym = (y - 1 + size) % size;
+      const yp = (y + 1) % size;
+      for (let x = 0; x < size; x++) {
+        const xm = (x - 1 + size) % size;
+        const xp = (x + 1) % size;
+        const dx = (height[y * size + xp] - height[y * size + xm]) * strength;
+        const dy = (height[yp * size + x] - height[ym * size + x]) * strength;
+        const len = Math.hypot(-dx, -dy, 1.0);
+        const p = (y * size + x) * 4;
+        img.data[p] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+        img.data[p + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+        img.data[p + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
+        img.data[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(9, 9);
+    tex.needsUpdate = true;
+    this.carDropletNormalMap = tex;
+    return tex;
+  }
+
   private applyTransparentGlass(carObj: THREE.Object3D, trackPlayerBrakes = false) {
+    const dropletNormal = this.getCarDropletNormalMap();
+    const dropletScale = new THREE.Vector2(0.42, 0.42);
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0d1b2a,
       metalness: 0.1,
-      roughness: 0.05,
+      roughness: 0.04,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      clearcoatNormalMap: dropletNormal,
+      clearcoatNormalScale: dropletScale,
       transparent: true,
-      opacity: 0.38,
-      envMapIntensity: 1.8,
-      reflectivity: 0.95,
+      opacity: 0.4,
+      envMapIntensity: 2.35,
+      reflectivity: 1.0,
       depthWrite: false,
     });
+
+    const toWetBodyMat = (mat: THREE.Material, isTire: boolean): THREE.Material => {
+      const std = mat as THREE.MeshStandardMaterial;
+      if (!std || !('color' in std)) return mat;
+      if (isTire) {
+        const damp = std.clone();
+        damp.roughness = Math.min(damp.roughness ?? 0.8, 0.45);
+        damp.envMapIntensity = 1.25;
+        return damp;
+      }
+      const phys = new THREE.MeshPhysicalMaterial({
+        name: std.name,
+        color: std.color ? std.color.clone() : new THREE.Color(0xffffff),
+        map: std.map ?? null,
+        normalMap: std.normalMap ?? null,
+        roughnessMap: std.roughnessMap ?? null,
+        metalnessMap: std.metalnessMap ?? null,
+        aoMap: std.aoMap ?? null,
+        emissive: std.emissive ? std.emissive.clone() : new THREE.Color(0x000000),
+        emissiveMap: std.emissiveMap ?? null,
+        emissiveIntensity: std.emissiveIntensity ?? 1.0,
+        metalness: std.metalness ?? 0.35,
+        roughness: Math.min(std.roughness ?? 0.35, 0.16),
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        clearcoatNormalMap: dropletNormal,
+        clearcoatNormalScale: dropletScale,
+        envMapIntensity: 2.2,
+        reflectivity: 1.0,
+        side: std.side,
+        transparent: std.transparent,
+        opacity: std.opacity,
+      });
+      return phys;
+    };
+
     carObj.traverse((child) => {
       if (!(child as THREE.Mesh).isMesh) return;
       const m = child as THREE.Mesh;
@@ -2467,6 +2595,14 @@ export class LeonidaWorld {
       ) {
         m.material = glassMat;
         m.castShadow = false;
+        return;
+      }
+
+      const isTire = /tire|tyre|rubber|tread/i.test(full);
+      if (Array.isArray(m.material)) {
+        m.material = m.material.map((mt) => toWetBodyMat(mt, isTire));
+      } else if (m.material) {
+        m.material = toWetBodyMat(m.material, isTire);
       }
     });
   }
