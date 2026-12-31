@@ -824,7 +824,7 @@ export class LeonidaWorld {
     const plazaAsphaltNm = this.configureTex(plazaTexLoader.load('/textures/asphalt-nm.jpg'), 5, 5);
 
     const plazaPad = new THREE.Mesh(
-      new THREE.CylinderGeometry(18, 18, 0.06, 32),
+      new THREE.CylinderGeometry(19.5, 19.5, 0.06, 36),
       new THREE.MeshStandardMaterial({
         map: plazaAsphalt,
         normalMap: plazaAsphaltNm,
@@ -839,23 +839,36 @@ export class LeonidaWorld {
     plazaPad.position.y = 0.025;
     plaza.add(plazaPad);
 
-    const plazaRing = new THREE.Mesh(
-      new THREE.RingGeometry(15.2, 16.0, 32),
-      new THREE.MeshBasicMaterial({ color: 0xff2e93, side: THREE.DoubleSide })
-    );
-    plazaRing.rotation.x = -Math.PI / 2;
-    plazaRing.position.y = 0.065;
-    plaza.add(plazaRing);
-
-    // Glowing center spotlight disc placed directly at the car's final stopping point
+    // Painted VIP parking-bay lines at the player's final stopping spot (replaces flat cyan/pink rings)
     const finalCarPt = this.roadCurve.getPointAt(this.PLAYER_MAX_T);
-    const spotRing = new THREE.Mesh(
-      new THREE.RingGeometry(3.2, 3.6, 32),
-      new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide })
-    );
-    spotRing.rotation.x = -Math.PI / 2;
-    spotRing.position.set(finalCarPt.x, 0.07, finalCarPt.z);
-    this.scene.add(spotRing);
+    const bayMat = new THREE.MeshStandardMaterial({
+      color: 0xeab308,
+      roughness: 0.44,
+      metalness: 0.05,
+      envMapIntensity: 1.1,
+    });
+    const baySideGeo = new THREE.PlaneGeometry(0.14, 5.4);
+    [-1.75, 1.75].forEach((bx) => {
+      const line = new THREE.Mesh(baySideGeo, bayMat);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(finalCarPt.x + bx, 0.062, finalCarPt.z);
+      line.receiveShadow = true;
+      this.scene.add(line);
+    });
+    const bayFront = new THREE.Mesh(new THREE.PlaneGeometry(3.64, 0.16), bayMat);
+    bayFront.rotation.x = -Math.PI / 2;
+    bayFront.position.set(finalCarPt.x, 0.062, finalCarPt.z - 2.7);
+    bayFront.receiveShadow = true;
+    this.scene.add(bayFront);
+
+    // Warm overhead spotlight & pink/cyan car-meet accent lights reflecting off the wet plaza asphalt
+    const plazaWarmLight = new THREE.PointLight(0xffcf96, 10.5, 28, 1.5);
+    plazaWarmLight.position.set(finalCarPt.x, 6.2, finalCarPt.z + 1.0);
+    const plazaStageLight = new THREE.PointLight(0xff2e93, 7.5, 24, 1.6);
+    plazaStageLight.position.set(10.5, 4.5, -4.5);
+    const plazaBoothLight = new THREE.PointLight(0x00f0ff, 7.5, 24, 1.6);
+    plazaBoothLight.position.set(-10.5, 4.5, -4.5);
+    this.scene.add(plazaWarmLight, plazaStageLight, plazaBoothLight);
 
     // Lucia waiting for Jason right beside the center spotlight in the plaza
     const luciaSpot = new THREE.Group();
@@ -942,17 +955,39 @@ export class LeonidaWorld {
     );
     neonBar.position.set(0, 6.82, 14);
 
-    // Seawall / overlook barrier with neon rail at the far end of the plaza
+    // Textured concrete seawall & promenade pillars along the waterfront edge
+    const wallTex = this.configureTex(plazaTexLoader.load('/textures/stucco.jpg'), 8, 1);
+    wallTex.colorSpace = THREE.SRGBColorSpace;
     const wall = new THREE.Mesh(
-      new THREE.BoxGeometry(28, 1.1, 0.8),
-      new THREE.MeshStandardMaterial({ color: 0x332c44, roughness: 0.8 })
+      new THREE.BoxGeometry(30, 1.1, 0.8),
+      new THREE.MeshStandardMaterial({
+        map: wallTex,
+        bumpMap: wallTex,
+        bumpScale: 0.14,
+        color: 0x483f5c,
+        roughness: 0.85,
+      })
     );
-    wall.position.set(0, 0.55, -16.5);
+    wall.position.set(0, 0.55, -17.5);
     const wallNeon = new THREE.Mesh(
-      new THREE.BoxGeometry(28.2, 0.14, 0.9),
-      new THREE.MeshBasicMaterial({ color: 0xff2e93 })
+      new THREE.BoxGeometry(30.2, 0.14, 0.9),
+      new THREE.MeshBasicMaterial({ color: 0xff2e93, toneMapped: false })
     );
-    wallNeon.position.set(0, 1.15, -16.5);
+    wallNeon.position.set(0, 1.15, -17.5);
+
+    [-12, -6, 0, 6, 12].forEach((px) => {
+      const pCol = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 1.65, 0.95),
+        new THREE.MeshStandardMaterial({ map: wallTex, color: 0x5c5173, roughness: 0.82 })
+      );
+      pCol.position.set(px, 0.82, -17.5);
+      const pGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.16, 0.45),
+        new THREE.MeshBasicMaterial({ color: 0x00f0ff, toneMapped: false })
+      );
+      pGlow.position.set(px, 1.72, -17.5);
+      plaza.add(pCol, pGlow);
+    });
 
     // Gantry overhead sign banners mounted cleanly in front & back of the gantry backing beam
     const gSignTex = this.createSignTexture('TECHFIESTA 26-27', 'LEONIDA WATERFRONT FINALE', '#00f0ff');
@@ -966,35 +1001,79 @@ export class LeonidaWorld {
 
     // Check-in / Stage Booth on the left side of the plaza
     const booth = new THREE.Group();
-    booth.position.set(-10.5, 0, -4.5);
-    booth.rotation.y = 0.45;
+    booth.position.set(-11.2, 0, -4.5);
+    booth.rotation.y = 0.48;
     const boothBase = new THREE.Mesh(
       new THREE.BoxGeometry(6.5, 3.6, 3.2),
-      new THREE.MeshStandardMaterial({ color: 0x1a122b, metalness: 0.5, roughness: 0.4 })
+      new THREE.MeshStandardMaterial({ map: wallTex, color: 0x261a3d, metalness: 0.35, roughness: 0.65 })
     );
     boothBase.position.y = 1.8;
     const boothScreenTex = this.createSignTexture('JOIN THE HEIST', 'REGISTRATION DESK • FREE ENTRY', '#ff2e93');
     const boothScreen = new THREE.Mesh(
       new THREE.PlaneGeometry(5.8, 2.6),
-      new THREE.MeshBasicMaterial({ map: boothScreenTex })
+      new THREE.MeshBasicMaterial({ map: boothScreenTex, toneMapped: false })
     );
     boothScreen.position.set(0, 2.0, 1.62);
     booth.add(boothBase, boothScreen);
 
-    // Ring the plaza with palm trees & glowing bollards
-    const pTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2720, roughness: 0.9 });
-    const pLeafMat = new THREE.MeshStandardMaterial({ color: 0x1d4a32, roughness: 0.58 });
-    const pTrunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 6.2, 6);
-    const pFrondGeo = new THREE.ConeGeometry(0.6, 3.0, 4);
+    // VIP Car-Meet Stage Pavilion on the right side to balance the plaza
+    const stage = new THREE.Group();
+    stage.position.set(11.4, 0, -4.2);
+    stage.rotation.y = -0.52;
+    const stageDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 0.55, 3.8),
+      new THREE.MeshStandardMaterial({ map: wallTex, color: 0x241938, roughness: 0.7 })
+    );
+    stageDeck.position.y = 0.28;
+    const stageBack = new THREE.Mesh(
+      new THREE.BoxGeometry(6.8, 3.6, 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x160f28, metalness: 0.6, roughness: 0.35 })
+    );
+    stageBack.position.set(0, 2.35, -1.4);
+    const stageScreenTex = this.createSignTexture('LEONIDA VIP MEET', 'TECHFIESTA FINALE • SHREE DEVI', '#00f0ff');
+    const stageScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.2, 2.8),
+      new THREE.MeshBasicMaterial({ map: stageScreenTex, toneMapped: false })
+    );
+    stageScreen.position.set(0, 2.4, -1.06);
+    stage.add(stageDeck, stageBack, stageScreen);
+    plaza.add(stage);
+
+    // Ring the plaza with realistic feathered palm trees & glowing bollards
+    const pBarkPBR = this.createPalmBarkPBR();
+    const pTrunkMat = new THREE.MeshStandardMaterial({
+      map: pBarkPBR.map,
+      bumpMap: pBarkPBR.bumpMap,
+      bumpScale: 0.28,
+      roughness: 0.95,
+    });
+    const pFrondTex = this.createPalmFrondTexture();
+    const pLeafMat = new THREE.MeshStandardMaterial({
+      map: pFrondTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.78,
+    });
+    const pTrunkGeo = new THREE.CylinderGeometry(0.11, 0.24, 6.2, 8);
+    const pFrondGeo = new THREE.PlaneGeometry(1.55, 3.2, 1, 5);
+    pFrondGeo.translate(0, 1.6, 0);
+    const pfPos = pFrondGeo.attributes.position;
+    for (let k = 0; k < pfPos.count; k++) {
+      const fy = pfPos.getY(k);
+      const frac = fy / 3.2;
+      pfPos.setZ(k, frac * frac * 1.05);
+    }
+    pFrondGeo.computeVertexNormals();
+
     const bollardGeo = new THREE.CylinderGeometry(0.14, 0.16, 1.0, 8);
     const bollardMat = new THREE.MeshStandardMaterial({ color: 0x1f1930, roughness: 0.4 });
-    const bollardCapMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+    const bollardCapMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, toneMapped: false });
 
-    for (let a = 0; a < 8; a++) {
-      const ang = (a / 8) * Math.PI * 2;
-      if (Math.cos(ang) > -0.2 && Math.sin(ang) > 0.45) continue; // Keep entrance open
-      const px = Math.cos(ang) * 15.8;
-      const pz = Math.sin(ang) * 15.8;
+    for (let a = 0; a < 10; a++) {
+      const ang = (a / 10) * Math.PI * 2;
+      if (Math.cos(ang) > -0.25 && Math.sin(ang) > 0.4) continue; // Keep entrance open
+      const px = Math.cos(ang) * 16.8;
+      const pz = Math.sin(ang) * 16.8;
 
       const bollard = new THREE.Mesh(bollardGeo, bollardMat);
       bollard.position.set(px, 0.5, pz);
@@ -1004,16 +1083,18 @@ export class LeonidaWorld {
 
       if (a % 2 === 0) {
         const palm = new THREE.Group();
-        palm.position.set(px * 1.12, 0, pz * 1.12);
+        palm.position.set(px * 1.08, 0, pz * 1.08);
         const tr = new THREE.Mesh(pTrunkGeo, pTrunkMat);
         tr.position.y = 3.1;
         palm.add(tr);
-        for (let f = 0; f < 5; f++) {
+        for (let f = 0; f < 7; f++) {
+          const fh = new THREE.Group();
+          fh.position.set(0, 6.05, 0);
+          fh.rotation.y = (f / 7) * Math.PI * 2;
           const fr = new THREE.Mesh(pFrondGeo, pLeafMat);
-          fr.position.set(0, 6.0, 0);
-          fr.rotation.z = Math.PI / 2.4;
-          fr.rotation.y = (f / 5) * Math.PI * 2;
-          palm.add(fr);
+          fr.rotation.x = 0.72 + (f % 2) * 0.2;
+          fh.add(fr);
+          palm.add(fh);
         }
         plaza.add(palm);
       }
