@@ -2984,10 +2984,10 @@ export class LeonidaWorld {
 
           const playerPaint = new THREE.MeshStandardMaterial({
             name: 'body_color',
-            color: 0x6b0812,
-            metalness: 0.88,
+            color: 0x0c0d12,
+            metalness: 0.85,
             roughness: 0.16,
-            envMapIntensity: 1.25,
+            envMapIntensity: 1.3,
           });
 
           const realWheels: THREE.Mesh[] = [];
