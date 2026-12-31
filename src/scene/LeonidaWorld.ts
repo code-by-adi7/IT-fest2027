@@ -740,6 +740,26 @@ export class LeonidaWorld {
     return new THREE.CanvasTexture(c);
   }
 
+  private applyBuildingVertexAO(geom: THREE.BufferGeometry, height: number, minAO = 0.28): THREE.BufferGeometry {
+    const pos = geom.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const halfH = Math.max(0.01, height * 0.5);
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = THREE.MathUtils.clamp((y + halfH) / Math.max(0.01, height), 0, 1);
+      // Ground-contact AO gradient over lower 38% + subtle top-cornice crease
+      const groundAO = THREE.MathUtils.lerp(minAO, 1.0, Math.pow(Math.min(1, t / 0.38), 0.72));
+      const topCrease = t > 0.94 ? 0.88 : 1.0;
+      const ao = groundAO * topCrease;
+      // Slight cool twilight shadow tint in occluded lower vertices
+      colors[i * 3] = ao * THREE.MathUtils.lerp(0.88, 1.0, t);
+      colors[i * 3 + 1] = ao * THREE.MathUtils.lerp(0.86, 1.0, t);
+      colors[i * 3 + 2] = Math.min(1.0, ao * THREE.MathUtils.lerp(1.08, 1.0, t));
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geom;
+  }
+
   private buildSkyAndOcean() {
     // Cinematic GTA 6 Golden-Hour Sky Shader with soft sunset clouds & atmospheric sun glow
     const skyGeo = new THREE.SphereGeometry(760, 32, 24);
@@ -1321,13 +1341,14 @@ export class LeonidaWorld {
       const bw = 9 + (s % 4) * 3;
       const sb = s % 2 === 0 ? skyBldgCyan : skyBldgPink;
       const tower = new THREE.Mesh(
-        new THREE.BoxGeometry(bw, bh, bw),
+        this.applyBuildingVertexAO(new THREE.BoxGeometry(bw, bh, bw), bh, 0.26),
         new THREE.MeshStandardMaterial({
           map: sb.map,
           emissiveMap: sb.emissiveMap,
           emissive: new THREE.Color(0xffffff),
           emissiveIntensity: 0.9,
           roughness: 0.5,
+          vertexColors: true,
         })
       );
       tower.position.set(bx, bh / 2 - 0.5, bz);
@@ -1357,20 +1378,22 @@ export class LeonidaWorld {
         emissiveIntensity: 0.7,
         roughness: 0.55,
         metalness: 0.15,
+        vertexColors: true,
       });
-      const bMesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), bMat);
+      const bMesh = new THREE.Mesh(this.applyBuildingVertexAO(new THREE.BoxGeometry(b.w, b.h, b.d), b.h, 0.26), bMat);
       bMesh.position.set(b.x, b.h * 0.5, b.z);
       bMesh.castShadow = true;
       bMesh.receiveShadow = true;
 
       // Pastel stucco podium base
       const podium = new THREE.Mesh(
-        new THREE.BoxGeometry(b.w + 0.8, 3.6, b.d + 0.8),
+        this.applyBuildingVertexAO(new THREE.BoxGeometry(b.w + 0.8, 3.6, b.d + 0.8), 3.6, 0.32),
         new THREE.MeshStandardMaterial({
           map: wallTex,
           color: b.wallTint,
           roughness: 0.72,
           metalness: 0.08,
+          vertexColors: true,
         })
       );
       podium.position.set(b.x, 1.8, b.z);
@@ -2115,7 +2138,7 @@ export class LeonidaWorld {
           const bTex = Math.random() > 0.5 ? bldgCyan : bldgPink;
           const paintHex = cityPaintColors[i % cityPaintColors.length];
           const bldg = new THREE.Mesh(
-            new THREE.BoxGeometry(w, h, w),
+            this.applyBuildingVertexAO(new THREE.BoxGeometry(w, h, w), h, 0.24),
             useBrick
               ? new THREE.MeshStandardMaterial({
                 map: brickTex,
@@ -2126,6 +2149,7 @@ export class LeonidaWorld {
                 emissiveIntensity: 0.45,
                 color: 0xb59a9a,
                 roughness: 0.9,
+                vertexColors: true,
               })
               : useStucco
                 ? new THREE.MeshStandardMaterial({
@@ -2137,6 +2161,7 @@ export class LeonidaWorld {
                   emissiveIntensity: 0.42,
                   color: paintHex,
                   roughness: 0.88,
+                  vertexColors: true,
                 })
                 : new THREE.MeshStandardMaterial({
                   map: bTex.map,
@@ -2147,6 +2172,7 @@ export class LeonidaWorld {
                   bumpScale: 0.15,
                   roughnessMap: bTex.roughnessMap,
                   metalness: 0.45,
+                  vertexColors: true,
                 })
           );
           bldg.position.copy(p).addScaledVector(right, -(24 + Math.random() * 24));
@@ -2174,13 +2200,14 @@ export class LeonidaWorld {
           venue.lookAt(venue.position.clone().add(right));
 
           const store = new THREE.Mesh(
-            new THREE.BoxGeometry(8.2, sh, 6.5),
+            this.applyBuildingVertexAO(new THREE.BoxGeometry(8.2, sh, 6.5), sh, 0.32),
             new THREE.MeshStandardMaterial({
               map: v.useBrick ? brickTex : stuccoTex,
               bumpMap: v.useBrick ? brickTex : stuccoTex,
               bumpScale: 0.16,
               color: v.wallColor,
               roughness: 0.86,
+              vertexColors: true,
             })
           );
           store.position.y = sh / 2;
@@ -2322,13 +2349,14 @@ export class LeonidaWorld {
           deck.position.y = 0.17;
 
           const body = new THREE.Mesh(
-            new THREE.BoxGeometry(rw, rh, rd),
+            this.applyBuildingVertexAO(new THREE.BoxGeometry(rw, rh, rd), rh, 0.32),
             new THREE.MeshStandardMaterial({
               map: stuccoTex,
               bumpMap: stuccoTex,
               bumpScale: 0.14,
               color: resortColor,
               roughness: 0.86,
+              vertexColors: true,
             })
           );
           body.position.y = 0.35 + rh / 2;
