@@ -338,7 +338,7 @@ export class LeonidaWorld {
     this.maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x160924, 0.0072);
+    this.scene.fog = new THREE.FogExp2(0x1b1f2a, 0.0082);
 
     this.camera = new THREE.PerspectiveCamera(
       window.innerHeight > window.innerWidth ? 72 : 48,
@@ -1387,7 +1387,7 @@ export class LeonidaWorld {
           map: sb.map,
           emissiveMap: sb.emissiveMap,
           emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.9,
+          emissiveIntensity: 1.3,
           roughness: 0.5,
           vertexColors: true,
         })
@@ -1416,7 +1416,7 @@ export class LeonidaWorld {
         ...b.mat,
         color: b.wallTint,
         emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 0.7,
+        emissiveIntensity: 1.1,
         roughness: 0.55,
         metalness: 0.15,
         vertexColors: true,
@@ -1793,9 +1793,9 @@ export class LeonidaWorld {
         bctx.fillRect(x, y, 18, 16);
 
         const lit = Math.random();
-        if (lit > 0.36) {
-          const winCol = lit > 0.88 ? accentHex : lit > 0.62 ? '#ffd7a8' : '#ffe8c8';
-          const alpha = 0.45 + Math.random() * 0.5;
+        if (lit > 0.24) {
+          const winCol = lit > 0.86 ? accentHex : lit > 0.56 ? '#ffd7a8' : '#ffe8c8';
+          const alpha = 0.65 + Math.random() * 0.35;
           ctx.fillStyle = winCol;
           ctx.globalAlpha = alpha;
           ctx.fillRect(x, y, 18, 16);
@@ -2187,7 +2187,7 @@ export class LeonidaWorld {
                 bumpScale: 0.18,
                 emissiveMap: bTex.emissiveMap,
                 emissive: new THREE.Color(0xffe0b2),
-                emissiveIntensity: 0.45,
+                emissiveIntensity: 0.78,
                 color: 0xb59a9a,
                 roughness: 0.9,
                 vertexColors: true,
@@ -2199,7 +2199,7 @@ export class LeonidaWorld {
                   bumpScale: 0.16,
                   emissiveMap: bTex.emissiveMap,
                   emissive: new THREE.Color(0xffe0b2),
-                  emissiveIntensity: 0.42,
+                  emissiveIntensity: 0.74,
                   color: paintHex,
                   roughness: 0.88,
                   vertexColors: true,
@@ -2208,7 +2208,7 @@ export class LeonidaWorld {
                   map: bTex.map,
                   emissiveMap: bTex.emissiveMap,
                   emissive: new THREE.Color(0xffffff),
-                  emissiveIntensity: 0.85,
+                  emissiveIntensity: 1.25,
                   bumpMap: bTex.bumpMap,
                   bumpScale: 0.15,
                   roughnessMap: bTex.roughnessMap,
@@ -2239,7 +2239,7 @@ export class LeonidaWorld {
                 map: dTex.map,
                 emissiveMap: dTex.emissiveMap,
                 emissive: new THREE.Color(0xffffff),
-                emissiveIntensity: 0.9,
+                emissiveIntensity: 1.3,
                 bumpMap: dTex.bumpMap,
                 bumpScale: 0.15,
                 roughnessMap: dTex.roughnessMap,
@@ -2294,7 +2294,7 @@ export class LeonidaWorld {
               map: bldgCyan.map,
               emissiveMap: bldgCyan.emissiveMap,
               emissive: new THREE.Color(v.kind === 'shop' ? 0xcffafe : 0xffd6a5),
-              emissiveIntensity: 0.85,
+              emissiveIntensity: 1.15,
               roughness: 0.18,
               metalness: 0.55,
             })
@@ -2441,7 +2441,7 @@ export class LeonidaWorld {
               map: bldgPink.map,
               emissiveMap: bldgPink.emissiveMap,
               emissive: new THREE.Color(0xffe0b2),
-              emissiveIntensity: 0.72,
+              emissiveIntensity: 1.05,
               roughness: 0.22,
               metalness: 0.55,
             })
