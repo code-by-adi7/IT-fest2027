@@ -17,6 +17,8 @@ export class ViceRadio {
   private engineGain: GainNode | null = null;
   private engineMuted = false;
   private smoothMph = 0;
+  private driveTime = 0;
+  private lastEngineUpdate = 0;
   private engineOutBus: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
@@ -363,29 +365,42 @@ export class ViceRadio {
       return;
     }
     const now = this.ctx.currentTime;
+    const dt = this.lastEngineUpdate > 0 ? Math.min(0.1, Math.max(0.001, now - this.lastEngineUpdate)) : 0.016;
+    this.lastEngineUpdate = now;
+
     // Fast-responding throttle smoothing so RPM reacts immediately to scroll speed
     const blend = mph < this.smoothMph ? 0.38 : 0.45;
     this.smoothMph += (mph - this.smoothMph) * blend;
     const effMph = mph < 2 ? mph : this.smoothMph;
 
+    // Sustained continuous scrolling builds load & shifts progressively up through the 6-speed gearbox
+    if (effMph >= 6 && !isDecelerating) {
+      this.driveTime = Math.min(6.0, this.driveTime + dt);
+    } else {
+      this.driveTime = Math.max(0, this.driveTime - dt * 3.5);
+    }
+    const virtualMph = effMph < 2 ? 0 : Math.min(165, effMph + this.driveTime * 16);
+
     // 6-speed supercar gear ratios with wide per-gear RPM sweeps & clear shift drops
     let rpm = 0.1;
     let gear = 0;
-    if (effMph >= 2) {
+    if (virtualMph >= 2) {
       const thresholds = [2, 16, 32, 52, 76, 104, 165];
       gear = thresholds.length - 2;
       for (let g = 0; g < thresholds.length - 1; g++) {
-        if (effMph < thresholds[g + 1]) {
+        if (virtualMph < thresholds[g + 1]) {
           gear = g;
           break;
         }
       }
       const low = thresholds[gear];
       const high = thresholds[gear + 1];
-      const gearProgress = Math.min(1, Math.max(0, (effMph - low) / Math.max(1, high - low)));
+      const gearProgress = Math.min(1, Math.max(0, (virtualMph - low) / Math.max(1, high - low)));
       const floorRpm = gear === 0 ? 0.18 : 0.28;
-      const ceilRpm = gear >= 4 ? 0.82 : 0.94;
-      rpm = floorRpm + gearProgress * (ceilRpm - floorRpm);
+      const ceilRpm = gear >= 4 ? 0.76 : 0.92;
+      // Subtle organic combustion micro-variation so steady top-gear cruise never sounds like a static tone
+      const flutter = Math.sin(now * 5.4) * 0.02 + Math.sin(now * 14.3) * 0.01;
+      rpm = Math.min(0.95, Math.max(0.1, floorRpm + gearProgress * (ceilRpm - floorRpm) + flutter));
     }
 
     // Wide dynamic V8 pitch & filter sweep (54Hz idle -> 153Hz shift peak -> drops on upshift)
