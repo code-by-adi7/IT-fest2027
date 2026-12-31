@@ -16,6 +16,7 @@ export class ViceRadio {
   private engineFormant: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private engineMuted = false;
+  private smoothMph = 0;
   private engineOutBus: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
@@ -362,32 +363,38 @@ export class ViceRadio {
       return;
     }
     const now = this.ctx.currentTime;
-    const speedNorm = Math.min(1, Math.max(0, mph / 120));
+    // Smooth transient scroll spikes so brief flicks don't pin the engine at redline
+    const blend = mph < this.smoothMph ? 0.28 : 0.14;
+    this.smoothMph += (mph - this.smoothMph) * blend;
+    const effMph = mph < 2 ? mph : this.smoothMph;
+    const speedNorm = Math.min(1, Math.max(0, effMph / 140));
 
-    // Short, responsive 6-speed supercar shift points so normal scrolling shifts cleanly into higher gears
-    let rpm = 0.15;
+    // 6-speed supercar gear ratios: quick upshifts & relaxed lower-RPM cruise in 5th/6th gear
+    let rpm = 0.12;
     let gear = 0;
-    if (mph >= 2) {
-      const thresholds = [2, 14, 28, 44, 64, 88, 135];
+    if (effMph >= 2) {
+      const thresholds = [2, 12, 24, 38, 56, 78, 165];
       gear = thresholds.length - 2;
       for (let g = 0; g < thresholds.length - 1; g++) {
-        if (mph < thresholds[g + 1]) {
+        if (effMph < thresholds[g + 1]) {
           gear = g;
           break;
         }
       }
       const low = thresholds[gear];
       const high = thresholds[gear + 1];
-      const gearProgress = Math.min(1, Math.max(0, (mph - low) / Math.max(1, high - low)));
-      rpm = Math.min(1, 0.32 + gearProgress * 0.56 + speedNorm * 0.12);
+      const gearProgress = Math.min(1, Math.max(0, (effMph - low) / Math.max(1, high - low)));
+      const peakInGear = gear >= 4 ? 0.56 : 0.78;
+      const baseInGear = gear >= 4 ? 0.26 : 0.24;
+      rpm = Math.min(0.88, baseInGear + gearProgress * (peakInGear - baseInGear) + speedNorm * 0.06);
     }
 
-    // Deep, heavy supercar growl frequencies (38Hz-156Hz core + sub)
-    const baseFreq = 56 + rpm * 102;
+    // Deep V8 supercar growl (44Hz idle rumble, 70-85Hz top-gear cruise, ~112Hz peak)
+    const baseFreq = 44 + rpm * 78;
     const targetFilter = isDecelerating
-      ? 240 + rpm * 720
-      : 300 + rpm * 1450;
-    const targetVol = mph < 2 ? 0.15 : isDecelerating ? 0.28 : 0.36 + rpm * 0.24;
+      ? 200 + rpm * 540
+      : 220 + rpm * 980;
+    const targetVol = effMph < 2 ? 0.14 : isDecelerating ? 0.24 : 0.32 + rpm * 0.2;
 
     const tc = isDecelerating || mph < 4 ? 0.03 : 0.055;
     this.engineOsc1.frequency.setTargetAtTime(baseFreq * 0.5, now, tc);
