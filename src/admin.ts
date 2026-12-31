@@ -368,37 +368,59 @@ $('ev-save').addEventListener('click', async () => {
   localStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(editableEvents));
   renderEventSelect();
   refreshEventOutput();
-  status.textContent = `Saved "${saved.name}" locally (main page updated). Syncing to Supabase...`;
+  status.textContent = `Publishing "${saved.name}" to Supabase...`;
+
+  const missionsWithCoords = [
+    ...(saved.missions ?? []).filter((m) => m?.title !== '__coordinators__'),
+    ...(saved.facultyCoordinators?.length || saved.studentCoordinators?.length
+      ? [
+          {
+            title: '__coordinators__',
+            description: JSON.stringify({
+              faculty: saved.facultyCoordinators ?? [],
+              student: saved.studentCoordinators ?? [],
+            }),
+          },
+        ]
+      : []),
+  ];
+
+  const basePayload = {
+    id: saved.id,
+    name: saved.name,
+    short_name: saved.shortName,
+    tagline: saved.tagline,
+    description: saved.description,
+    team_size: saved.teamSize,
+    duration: saved.duration ?? null,
+    side: saved.side,
+    accent_color: saved.accentColor,
+    accent_hex: saved.accentHex,
+    t_pos: saved.tPos,
+    rounds: saved.rounds ?? [],
+    missions: missionsWithCoords,
+    rules: saved.rules ?? [],
+    important_instructions: saved.importantInstructions ?? [],
+    before_you_arrive: saved.beforeYouArrive ?? [],
+    updated_at: new Date().toISOString(),
+  };
 
   try {
-    const { error } = await supabase.from('fest_events').upsert({
-      id: saved.id,
-      name: saved.name,
-      short_name: saved.shortName,
-      tagline: saved.tagline,
-      description: saved.description,
-      team_size: saved.teamSize,
-      duration: saved.duration ?? null,
-      side: saved.side,
-      accent_color: saved.accentColor,
-      accent_hex: saved.accentHex,
-      t_pos: saved.tPos,
-      rounds: saved.rounds ?? [],
-      missions: saved.missions ?? [],
-      rules: saved.rules ?? [],
-      important_instructions: saved.importantInstructions ?? [],
-      before_you_arrive: saved.beforeYouArrive ?? [],
+    let { error } = await supabase.from('fest_events').upsert({
+      ...basePayload,
       faculty_coordinators: saved.facultyCoordinators ?? [],
       student_coordinators: saved.studentCoordinators ?? [],
-      updated_at: new Date().toISOString(),
     });
-    if (!error) {
-      status.textContent = `Saved "${saved.name}" to Supabase & local draft — live on main page!`;
-    } else {
-      status.textContent = `Saved "${saved.name}" locally (main page on this browser updated). Supabase fest_events not ready yet.`;
+    if (error && /column|schema|PGRST204/i.test(`${error.message} ${error.code ?? ''}`)) {
+      ({ error } = await supabase.from('fest_events').upsert(basePayload));
     }
-  } catch {
-    status.textContent = `Saved "${saved.name}" locally (main page on this browser updated).`;
+    if (!error) {
+      status.textContent = `Saved "${saved.name}" to Supabase — live on main page!`;
+    } else {
+      status.textContent = `Saved locally; Supabase error: ${error.message}`;
+    }
+  } catch (err) {
+    status.textContent = `Saved locally; Supabase error: ${err instanceof Error ? err.message : 'Unknown error'}`;
   }
 });
 
@@ -455,6 +477,26 @@ tabEvents.addEventListener('click', async () => {
     if (!error && data && data.length > 0) {
       for (const row of data as Record<string, unknown>[]) {
         const id = String(row.id);
+        const rawMissions = Array.isArray(row.missions) ? (row.missions as { title: string; description: string }[]) : [];
+        const coordMeta = rawMissions.find((m) => m?.title === '__coordinators__');
+        const cleanMissions = rawMissions.filter((m) => m?.title !== '__coordinators__');
+        let parsedCoords: { faculty?: Coordinator[]; student?: Coordinator[] } = {};
+        if (coordMeta?.description) {
+          try {
+            parsedCoords = JSON.parse(coordMeta.description);
+          } catch {
+            // ignore malformed meta
+          }
+        }
+        const fac =
+          Array.isArray(row.faculty_coordinators) && row.faculty_coordinators.length
+            ? (row.faculty_coordinators as Coordinator[])
+            : parsedCoords.faculty;
+        const stu =
+          Array.isArray(row.student_coordinators) && row.student_coordinators.length
+            ? (row.student_coordinators as Coordinator[])
+            : parsedCoords.student;
+
         const mapped: EditableEvent = {
           id,
           name: String(row.name ?? id),
@@ -468,7 +510,7 @@ tabEvents.addEventListener('click', async () => {
           accentHex: Number(row.accent_hex ?? 0x00f0ff),
           tPos: Number(row.t_pos ?? 0.5),
           ...(Array.isArray(row.rounds) && row.rounds.length ? { rounds: row.rounds as EventRound[] } : {}),
-          ...(Array.isArray(row.missions) && row.missions.length ? { missions: row.missions } : {}),
+          ...(cleanMissions.length ? { missions: cleanMissions } : {}),
           ...(Array.isArray(row.rules) && row.rules.length ? { rules: row.rules as string[] } : {}),
           ...(Array.isArray(row.important_instructions) && row.important_instructions.length
             ? { importantInstructions: row.important_instructions as string[] }
@@ -476,12 +518,8 @@ tabEvents.addEventListener('click', async () => {
           ...(Array.isArray(row.before_you_arrive) && row.before_you_arrive.length
             ? { beforeYouArrive: row.before_you_arrive as string[] }
             : {}),
-          ...(Array.isArray(row.faculty_coordinators) && row.faculty_coordinators.length
-            ? { facultyCoordinators: row.faculty_coordinators as Coordinator[] }
-            : {}),
-          ...(Array.isArray(row.student_coordinators) && row.student_coordinators.length
-            ? { studentCoordinators: row.student_coordinators as Coordinator[] }
-            : {}),
+          ...(Array.isArray(fac) && fac.length ? { facultyCoordinators: fac } : {}),
+          ...(Array.isArray(stu) && stu.length ? { studentCoordinators: stu } : {}),
         };
         const idx = editableEvents.findIndex((e) => e.id === id);
         if (idx >= 0) editableEvents[idx] = mapped;
