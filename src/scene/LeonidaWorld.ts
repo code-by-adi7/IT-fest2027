@@ -85,7 +85,7 @@ const LeonidaAoMotionShader = {
       }
 
       float centerZ = getViewZ(vUv);
-      if (centerZ < 110.0 && uIsMobile < 0.5) {
+      if (centerZ < 82.0 && uIsMobile < 0.5) {
         vec2 texel = 1.0 / uResolution;
         vec3 viewPos = getViewPos(vUv, centerZ);
         vec3 viewDir = normalize(viewPos);
@@ -107,20 +107,17 @@ const LeonidaAoMotionShader = {
         float radiusPx = clamp(28.0 / max(centerZ, 2.5), 2.5, 11.0);
         float dirOcc = 0.0;
         vec3 giBounce = vec3(0.0);
-        int taps = uIsMobile > 0.5 ? 4 : 6;
+        int taps = 4;
 
-        const vec2 dirs[6] = vec2[6](
+        const vec2 dirs[4] = vec2[4](
           vec2(1.0, 0.0),
-          vec2(0.5, 0.866),
-          vec2(-0.5, 0.866),
+          vec2(0.0, 1.0),
           vec2(-1.0, 0.0),
-          vec2(-0.5, -0.866),
-          vec2(0.5, -0.866)
+          vec2(0.0, -1.0)
         );
 
-        for (int i = 0; i < 6; i++) {
-          if (i >= taps) break;
-          float ring = (i == 1 || i == 3 || i == 5) ? 1.0 : 0.58;
+        for (int i = 0; i < 4; i++) {
+          float ring = (i == 1 || i == 3) ? 1.0 : 0.62;
           vec2 sampleUv = clamp(vUv + dirs[i] * texel * radiusPx * ring, 0.002, 0.998);
           float sZ = getViewZ(sampleUv);
           vec3 sPos = getViewPos(sampleUv, sZ);
@@ -141,7 +138,7 @@ const LeonidaAoMotionShader = {
           }
         }
 
-        float distFade = smoothstep(110.0, 20.0, centerZ);
+        float distFade = smoothstep(82.0, 18.0, centerZ);
         float nearBoost = mix(0.52, 0.68, smoothstep(28.0, 6.0, centerZ));
         float ao = 1.0 - clamp(dirOcc / float(taps), 0.0, 1.0) * nearBoost * distFade;
         col *= ao;
@@ -156,19 +153,18 @@ const LeonidaAoMotionShader = {
         float carGloss = smoothstep(42.0, 10.0, centerZ) * (0.35 + 0.65 * fresnel);
         float groundGloss = smoothstep(0.38, 0.86, viewNormal.y) * smoothstep(95.0, 16.0, centerZ);
         float wetMask = max(groundGloss, carGloss);
-        if (wetMask > 0.03 && uBlur < 0.065) {
+        if (wetMask > 0.04 && uBlur < 0.045) {
           vec3 reflDir = reflect(viewDir, viewNormal);
           if (reflDir.y > -0.65) {
-            int steps = uIsMobile > 0.5 ? 6 : 10;
-            float stepLen = mix(0.38, 0.95, smoothstep(10.0, 45.0, centerZ));
+            int steps = 6;
+            float stepLen = mix(0.42, 1.15, smoothstep(10.0, 45.0, centerZ));
             vec3 marchPos = viewPos + viewNormal * 0.05;
             vec3 ssrCol = vec3(0.0);
             float ssrHit = 0.0;
 
-            for (int s = 0; s < 10; s++) {
-              if (s >= steps) break;
+            for (int s = 0; s < 6; s++) {
               marchPos += reflDir * stepLen;
-              stepLen *= 1.24;
+              stepLen *= 1.32;
               vec2 mUv = projectToUv(marchPos);
               if (mUv.x < 0.01 || mUv.x > 0.99 || mUv.y < 0.01 || mUv.y > 0.99) break;
               float sceneZ = getViewZ(mUv);
@@ -324,10 +320,10 @@ export class LeonidaWorld {
     const isLowEnd = window.innerWidth < 768;
     this.useComposer = !isLowEnd;
     const area = Math.max(1, window.innerWidth * window.innerHeight);
-    const maxPixels = isLowEnd ? 520_000 : 2_400_000;
+    const maxPixels = isLowEnd ? 460_000 : 1_750_000;
     const initialPr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
-      : Math.min(window.devicePixelRatio, Math.max(1.0, Math.sqrt(maxPixels / area)), 1.25);
+      ? Math.min(window.devicePixelRatio, Math.max(0.85, Math.sqrt(maxPixels / area)), 1.0)
+      : Math.min(window.devicePixelRatio, Math.max(0.95, Math.sqrt(maxPixels / area)), 1.15);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
@@ -2131,7 +2127,9 @@ export class LeonidaWorld {
       depthWrite: false,
     });
 
-    for (let i = 2; i < 86; i++) {
+    const isMobileCity = window.innerWidth < 768;
+    const cityStep = isMobileCity ? 2 : 1;
+    for (let i = 2; i < 86; i += cityStep) {
       const t = i / 88;
       const p = this.roadCurve.getPointAt(t);
       const tan = this.roadCurve.getTangentAt(t).normalize();
@@ -2231,15 +2229,17 @@ export class LeonidaWorld {
           this.scene.add(bldg);
 
           // Rooftop penthouse / neon crown for realistic skyline silhouette
-          const crown = new THREE.Mesh(
-            new THREE.BoxGeometry(w * 0.65, 2.4, w * 0.65),
-            poleMat
-          );
-          crown.position.set(bldg.position.x, h + 1.1, bldg.position.z);
-          this.scene.add(crown);
+          if (!isMobileCity) {
+            const crown = new THREE.Mesh(
+              new THREE.BoxGeometry(w * 0.65, 2.4, w * 0.65),
+              poleMat
+            );
+            crown.position.set(bldg.position.x, h + 1.1, bldg.position.z);
+            this.scene.add(crown);
+          }
 
           // Second deeper tier of tall Vice City skyscrapers behind the first row
-          if (i % 2 === 0) {
+          if (!isMobileCity && i % 2 === 0) {
             const dh = 46 + Math.random() * 58;
             const dw = 11 + Math.random() * 8;
             const dTex = i % 4 === 0 ? bldgPink : bldgCyan;
@@ -3178,13 +3178,14 @@ export class LeonidaWorld {
       { color: 0x22c55e, variant: 'ferrari' },
     ];
 
-    for (let i = 0; i < npcFleet.length; i++) {
+    const npcLimit = window.innerWidth < 768 ? 5 : npcFleet.length;
+    for (let i = 0; i < npcLimit; i++) {
       const spec = npcFleet[i];
       const built = this.createCarMesh(spec.color, spec.variant);
       const isOncoming = i % 2 === 0;
       const laneOffset = isOncoming ? -2.7 : 2.7;
       const speed = isOncoming ? -(0.008 + Math.random() * 0.005) : 0.006 + Math.random() * 0.004;
-      const t = 0.08 + (i / npcFleet.length) * 0.88;
+      const t = 0.08 + (i / npcLimit) * 0.88;
 
       this.scene.add(built.root);
       this.npcCars.push({ group: built.root, t, speed, baseLane: laneOffset, laneOffset, avoidLane: null });
@@ -3192,7 +3193,7 @@ export class LeonidaWorld {
   }
 
   private spawnNpcPedestrians() {
-    const count = 14;
+    const count = window.innerWidth < 768 ? 4 : 14;
     for (let i = 0; i < count; i++) {
       const group = new THREE.Group();
       this.scene.add(group);
@@ -3446,10 +3447,10 @@ export class LeonidaWorld {
     const isLowEnd = w < 768;
     this.useComposer = !isLowEnd;
     const area = Math.max(1, w * h);
-    const maxPixels = isLowEnd ? 520_000 : 2_400_000;
+    const maxPixels = isLowEnd ? 460_000 : 1_750_000;
     const pr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
-      : Math.min(window.devicePixelRatio, Math.max(1.0, Math.sqrt(maxPixels / area)), 1.25);
+      ? Math.min(window.devicePixelRatio, Math.max(0.85, Math.sqrt(maxPixels / area)), 1.0)
+      : Math.min(window.devicePixelRatio, Math.max(0.95, Math.sqrt(maxPixels / area)), 1.15);
     this.carHeadlightR.visible = !isLowEnd;
     this.carNeonLight.visible = !isLowEnd;
     this.boardPoolLight.visible = !isLowEnd;
