@@ -665,9 +665,9 @@ export class LeonidaWorld {
     const tracks = [90, 170, 300, 380];
     tracks.forEach((tx) => {
       ctx.fillStyle = 'rgba(10, 10, 14, 0.34)';
-      ctx.fillRect(tx, 0, 58, 612);
+      ctx.fillRect(tx, 0, 38, 512);
       rctx.fillStyle = '#383838';
-      rctx.fillRect(tx, 0, 58, 612);
+      rctx.fillRect(tx, 0, 38, 512);
     });
 
     // Crisp white edge lines
@@ -3719,16 +3719,12 @@ export class LeonidaWorld {
       highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
     } else if (this.isFirstPerson) {
       this.finaleOrbitAngle = 0;
-      const speedNorm = Math.min(1, mph / 150);
-      const shakeAmt = mph > 45 ? speedNorm * 0.008 : 0;
-      const shakeX = Math.sin(elapsed * 42) * shakeAmt;
-      const shakeY = Math.cos(elapsed * 53) * shakeAmt;
-      // Temporary first-person cockpit driver seat view looking through the transparent windshield
+      // Smooth first-person cockpit driver seat view without high-frequency jitter
       highwayCamPos = playerPos
         .clone()
         .addScaledVector(tangent, -0.05 * dirSign)
-        .addScaledVector(right, -0.35 + shakeX)
-        .add(new THREE.Vector3(0, 1.06 + shakeY, 0));
+        .addScaledVector(right, -0.35)
+        .add(new THREE.Vector3(0, 1.06, 0));
       highwayCamLook = playerPos
         .clone()
         .addScaledVector(tangent, 22 * dirSign)
@@ -3812,21 +3808,21 @@ export class LeonidaWorld {
     this.hemiLight.intensity = 0.32 + Math.sin(normProgress * Math.PI) * 0.08;
 
     // Frame-rate-independent Steadicam camera follow, gimbal look smoothing & cornering roll
-    const camLerp = this.isFirstPerson && !isParkedAtEnd ? 0.92 : 1 - Math.exp(-(isParkedAtEnd ? 5.0 : 14) * dt);
+    const camLerp = 1 - Math.exp(-(isParkedAtEnd ? 5.0 : this.isFirstPerson ? 20 : 14) * dt);
     this.camera.position.lerp(highwayCamPos, camLerp);
     if (!this.camLookInit) {
       this.camLookCurrent.copy(highwayCamLook);
       this.camLookInit = true;
     } else {
-      const lookLerp =
-        this.isFirstPerson && !isParkedAtEnd ? 0.85 : 1 - Math.exp(-(isParkedAtEnd ? 6.0 : 13) * dt);
+      const lookLerp = 1 - Math.exp(-(isParkedAtEnd ? 6.0 : this.isFirstPerson ? 17 : 13) * dt);
       this.camLookCurrent.lerp(highwayCamLook, lookLerp);
     }
     this.camera.lookAt(this.camLookCurrent);
 
+    const rollScale = this.isFirstPerson ? 0.45 : 1.0;
     const desiredRoll = isParkedAtEnd
       ? 0
-      : THREE.MathUtils.clamp(-lateralSpeed * 0.011 - this.steerInput * 0.036, -0.055, 0.055);
+      : THREE.MathUtils.clamp((-lateralSpeed * 0.011 - this.steerInput * 0.036) * rollScale, -0.055, 0.055);
     this.camRoll = THREE.MathUtils.lerp(this.camRoll, desiredRoll, 1 - Math.exp(-7.0 * dt));
     this.camera.rotateZ(this.camRoll);
 
