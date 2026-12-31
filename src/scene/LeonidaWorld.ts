@@ -1072,6 +1072,29 @@ export class LeonidaWorld {
               if (!std || !('metalness' in std)) continue;
               const mName = (std.name || '').toLowerCase();
               const isEyelashOrHair = mName.includes('eyelash') || mName.includes('hair');
+              // Hide separate innerwear meshes so they never clip through outer clothes
+              if (mName.includes('bra') || mName.includes('panties')) {
+                m.visible = false;
+                continue;
+              }
+              if (mName.includes('tanktop')) {
+                std.map = null;
+                std.color.setHex(0xd81b60); // Solid Vice coral-pink top
+                std.polygonOffset = true;
+                std.polygonOffsetFactor = -2;
+                std.polygonOffsetUnits = -2;
+              } else if (mName.includes('shorts')) {
+                std.map = null;
+                std.color.setHex(0x1b2d4f); // Solid dark denim shorts
+                std.polygonOffset = true;
+                std.polygonOffsetFactor = -2;
+                std.polygonOffsetUnits = -2;
+              } else if (mName.includes('bandana')) {
+                std.map = null;
+                std.color.setHex(0x00bcd4);
+              } else if (mName.includes('shoe')) {
+                std.color.setHex(0xe8e8ee);
+              }
               if (!mName.includes('earring') && !mName.includes('weapon')) {
                 std.metalness = 0.04;
                 std.roughness = isEyelashOrHair ? 0.65 : 0.72;
