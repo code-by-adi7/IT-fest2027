@@ -1,12 +1,15 @@
 import './style.css';
 import {
   ABOUT_DATA,
+  applyEventOverrides,
   CONTACT_DATA,
   CREW,
   EVENTS,
+  EVENTS_STORAGE_KEY,
   GENERAL_INSTRUCTIONS,
   HERO_DATA,
   LOADING_TIPS,
+  loadLocalEventOverrides,
   REGISTER_TEXT,
   ROAD_STOPS,
   RoadStop,
@@ -904,3 +907,89 @@ regForm.addEventListener('submit', async (e) => {
     regSubmitBtn.textContent = REGISTER_TEXT.button;
   }
 });
+
+// ================= LIVE ADMIN EVENT SYNC =================
+function refreshDynamicEventUI() {
+  const mobileGrid = document.querySelector('.mobile-nav-grid');
+  if (mobileGrid) {
+    mobileGrid.innerHTML = EVENTS.map(
+      (ev) => `
+      <button class="mobile-nav-item" data-mobile-jump="${ev.id}">
+        <span class="mobile-nav-name">${ev.name}</span>
+        <span class="mobile-nav-sub">${ev.tagline}</span>
+      </button>`
+    ).join('');
+    mobileGrid.querySelectorAll<HTMLButtonElement>('[data-mobile-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const stop = ROAD_STOPS.find((s) => s.id === btn.dataset.mobileJump);
+        if (stop) scrollToT(stop.t);
+        mobileNavDrawer.classList.remove('open');
+      });
+    });
+  }
+
+  const checklist = document.querySelector('.missions-checklist');
+  if (checklist) {
+    const checked = new Set(
+      Array.from(document.querySelectorAll<HTMLInputElement>('input[name="reg-missions"]:checked')).map((el) => el.value)
+    );
+    checklist.innerHTML = `
+      <div class="missions-phase-header">PHASE 1: LEONIDA EVENTS</div>
+      ${EVENTS.map(
+        (ev, idx) => `
+        <label class="mission-check-item">
+          <input type="checkbox" name="reg-missions" value="${ev.id}" ${
+            checked.size ? (checked.has(ev.id) ? 'checked' : '') : idx === 0 ? 'checked' : ''
+          } />
+          <span>${ev.name}</span>
+        </label>`
+      ).join('')}
+    `;
+  }
+
+  const activeStop = ROAD_STOPS[currentStopIndex];
+  if (activeStop && eventConsole.classList.contains('visible')) {
+    renderEventConsole(activeStop);
+  }
+  world.refreshLandmarks();
+}
+
+window.addEventListener('storage', (e) => {
+  if (e.key === EVENTS_STORAGE_KEY) {
+    loadLocalEventOverrides();
+    refreshDynamicEventUI();
+  }
+});
+
+(async () => {
+  try {
+    const { data, error } = await supabase.from('fest_events').select('*');
+    if (error || !data || data.length === 0) return;
+    const mapped = data.map((row: Record<string, unknown>) => ({
+      id: String(row.id),
+      name: String(row.name ?? row.id),
+      shortName: String(row.short_name ?? row.name ?? row.id),
+      tagline: String(row.tagline ?? ''),
+      description: String(row.description ?? ''),
+      teamSize: String(row.team_size ?? '[TBA]'),
+      ...(row.duration ? { duration: String(row.duration) } : {}),
+      side: (row.side === 'right' ? 'right' : 'left') as 'left' | 'right',
+      accentColor: String(row.accent_color ?? '#00f0ff'),
+      accentHex: Number(row.accent_hex ?? 0x00f0ff),
+      tPos: Number(row.t_pos ?? 0.5),
+      ...(Array.isArray(row.rounds) && row.rounds.length ? { rounds: row.rounds } : {}),
+      ...(Array.isArray(row.missions) && row.missions.length ? { missions: row.missions } : {}),
+      ...(Array.isArray(row.rules) && row.rules.length ? { rules: row.rules } : {}),
+      ...(Array.isArray(row.important_instructions) && row.important_instructions.length
+        ? { importantInstructions: row.important_instructions }
+        : {}),
+      ...(Array.isArray(row.before_you_arrive) && row.before_you_arrive.length
+        ? { beforeYouArrive: row.before_you_arrive }
+        : {}),
+    }));
+    applyEventOverrides(mapped);
+    refreshDynamicEventUI();
+  } catch {
+    // fest_events table not created yet — silently keep festData.ts + localStorage
+  }
+})();

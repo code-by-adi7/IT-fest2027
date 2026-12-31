@@ -3341,6 +3341,14 @@ export class LeonidaWorld {
     });
   }
 
+  public refreshLandmarks() {
+    for (const lm of this.landmarks) {
+      this.scene.remove(lm.mesh);
+    }
+    this.landmarks = [];
+    this.buildLandmarks();
+  }
+
   public setScrollProgress(progress: number) {
     this.targetT = THREE.MathUtils.clamp(
       this.toRoadT(progress),
