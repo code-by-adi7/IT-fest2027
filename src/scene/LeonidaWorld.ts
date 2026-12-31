@@ -2419,129 +2419,13 @@ export class LeonidaWorld {
     return box;
   }
 
-  private carDropletNormalMap: THREE.CanvasTexture | null = null;
-
-  private getCarDropletNormalMap(): THREE.CanvasTexture {
-    if (this.carDropletNormalMap) return this.carDropletNormalMap;
-
-    const size = 256;
-    const height = new Float32Array(size * size);
-
-    // Deterministic pseudo-random tiny water droplets + micro-beads across the clearcoat
-    let seed = 1337;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-
-    const dropCount = 190;
-    for (let i = 0; i < dropCount; i++) {
-      const cx = rand() * size;
-      const cy = rand() * size;
-      const r = 3.2 + rand() * 4.2;
-      const r2 = r * r;
-      const minX = Math.floor(cx - r);
-      const maxX = Math.ceil(cx + r);
-      const minY = Math.floor(cy - r);
-      const maxY = Math.ceil(cy + r);
-
-      for (let y = minY; y <= maxY; y++) {
-        const dy = y - cy;
-        const wy = ((y % size) + size) % size;
-        for (let x = minX; x <= maxX; x++) {
-          const dx = x - cx;
-          const d2 = dx * dx + dy * dy;
-          if (d2 < r2) {
-            const dome = Math.sqrt(1 - d2 / r2) * (r / 4.5);
-            const wx = ((x % size) + size) % size;
-            const idx = wy * size + wx;
-            if (dome > height[idx]) height[idx] = dome;
-          }
-        }
-      }
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d')!;
-    const img = ctx.createImageData(size, size);
-    const strength = 4.2;
-
-    for (let y = 0; y < size; y++) {
-      const ym = (y - 1 + size) % size;
-      const yp = (y + 1) % size;
-      for (let x = 0; x < size; x++) {
-        const xm = (x - 1 + size) % size;
-        const xp = (x + 1) % size;
-        const dx = (height[y * size + xp] - height[y * size + xm]) * strength;
-        const dy = (height[yp * size + x] - height[ym * size + x]) * strength;
-        const len = Math.hypot(-dx, -dy, 1.0);
-        const p = (y * size + x) * 4;
-        img.data[p] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
-        img.data[p + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
-        img.data[p + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
-        img.data[p + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1.8, 1.8);
-    tex.needsUpdate = true;
-    this.carDropletNormalMap = tex;
-    return tex;
-  }
-
-  private ensureBoxUVs(mesh: THREE.Mesh) {
-    const pos = mesh.geometry?.attributes?.position;
-    if (!pos) return;
-    const geom = mesh.geometry.clone();
-    if (!geom.attributes.normal) geom.computeVertexNormals();
-    const norm = geom.attributes.normal;
-    const p = geom.attributes.position;
-    const uvs = new Float32Array(p.count * 2);
-    const box = new THREE.Box3().setFromBufferAttribute(p as THREE.BufferAttribute);
-    const size = new THREE.Vector3();
-    box.getSize(size);
-    const maxDim = Math.max(0.001, size.x, size.y, size.z);
-    const uvScale = 4.2 / maxDim;
-
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const y = p.getY(i);
-      const z = p.getZ(i);
-      const nx = Math.abs(norm.getX(i));
-      const ny = Math.abs(norm.getY(i));
-      const nz = Math.abs(norm.getZ(i));
-      if (ny >= nx && ny >= nz) {
-        uvs[i * 2] = x * uvScale;
-        uvs[i * 2 + 1] = z * uvScale;
-      } else if (nx >= ny && nx >= nz) {
-        uvs[i * 2] = z * uvScale;
-        uvs[i * 2 + 1] = y * uvScale;
-      } else {
-        uvs[i * 2] = x * uvScale;
-        uvs[i * 2 + 1] = y * uvScale;
-      }
-    }
-    geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    mesh.geometry = geom;
-  }
-
   private applyTransparentGlass(carObj: THREE.Object3D, trackPlayerBrakes = false) {
-    const dropletNormal = this.getCarDropletNormalMap();
-    const dropletScale = new THREE.Vector2(1.85, 1.85);
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0d1b2a,
       metalness: 0.1,
       roughness: 0.03,
       clearcoat: 1.0,
       clearcoatRoughness: 0.02,
-      clearcoatNormalMap: dropletNormal,
-      clearcoatNormalScale: dropletScale,
       transparent: true,
       opacity: 0.42,
       envMapIntensity: 3.2,
@@ -2573,8 +2457,6 @@ export class LeonidaWorld {
         roughness: Math.min(std.roughness ?? 0.35, 0.12),
         clearcoat: 1.0,
         clearcoatRoughness: 0.02,
-        clearcoatNormalMap: dropletNormal,
-        clearcoatNormalScale: dropletScale,
         envMapIntensity: 3.1,
         reflectivity: 1.0,
         side: std.side,
@@ -2642,19 +2524,12 @@ export class LeonidaWorld {
         full.includes('window') ||
         full.includes('vitre')
       ) {
-        this.ensureBoxUVs(m);
         m.material = glassMat;
         m.castShadow = false;
         return;
       }
 
       const isTire = /tire|tyre|rubber|tread/i.test(full);
-      const hasDiffuseMap = !isTire && (Array.isArray(m.material)
-        ? m.material.some((mt) => Boolean((mt as THREE.MeshStandardMaterial)?.map))
-        : Boolean((m.material as THREE.MeshStandardMaterial | undefined)?.map));
-      if (!isTire && !hasDiffuseMap) {
-        this.ensureBoxUVs(m);
-      }
       if (Array.isArray(m.material)) {
         m.material = m.material.map((mt) => toWetBodyMat(mt, isTire));
       } else if (m.material) {
