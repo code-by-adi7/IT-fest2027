@@ -598,6 +598,23 @@
               <label for="ev-students">Student Coordinators (Name - Phone, one per line)</label>
               <textarea id="ev-students" placeholder="Student Name - 98XXXXXXXX"></textarea>
             </div>
+            <div class="field field--full">
+              <label>Visible Tabs on Event Card</label>
+              <div class="toolbar" style="padding:0.65rem 0.9rem;margin:0;gap:1.2rem;">
+                <label style="display:flex;align-items:center;gap:0.45rem;color:var(--text);text-transform:none;letter-spacing:0;font-size:0.9rem;cursor:pointer;">
+                  <input id="ev-show-overview" type="checkbox" checked /> Overview
+                </label>
+                <label style="display:flex;align-items:center;gap:0.45rem;color:var(--text);text-transform:none;letter-spacing:0;font-size:0.9rem;cursor:pointer;">
+                  <input id="ev-show-rounds" type="checkbox" checked /> Rounds
+                </label>
+                <label style="display:flex;align-items:center;gap:0.45rem;color:var(--text);text-transform:none;letter-spacing:0;font-size:0.9rem;cursor:pointer;">
+                  <input id="ev-show-rules" type="checkbox" checked /> Rules
+                </label>
+                <label style="display:flex;align-items:center;gap:0.45rem;color:var(--text);text-transform:none;letter-spacing:0;font-size:0.9rem;cursor:pointer;">
+                  <input id="ev-show-contact" type="checkbox" checked /> Contact
+                </label>
+              </div>
+            </div>
           </div>
           <p class="hint">
             No Supabase schema changes needed: drafts save in your browser (localStorage), and you can copy ready-to-paste TypeScript for <code>src/data/festData.ts</code> or download <code>events.json</code>.

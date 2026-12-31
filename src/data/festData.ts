@@ -43,6 +43,12 @@ export interface FestEvent {
   beforeYouArrive?: string[];
   facultyCoordinators?: Coordinator[];
   studentCoordinators?: Coordinator[];
+  visibleTabs?: {
+    overview?: boolean;
+    rounds?: boolean;
+    rules?: boolean;
+    contact?: boolean;
+  };
 }
 
 export const LOADING_TIPS = [

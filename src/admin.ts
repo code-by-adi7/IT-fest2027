@@ -307,6 +307,12 @@ function collectCurrentEvent(): EditableEvent {
     ...(instructions.length ? { importantInstructions: instructions } : {}),
     ...(facultyCoordinators.length ? { facultyCoordinators } : {}),
     ...(studentCoordinators.length ? { studentCoordinators } : {}),
+    visibleTabs: {
+      overview: $<HTMLInputElement>('ev-show-overview').checked,
+      rounds: $<HTMLInputElement>('ev-show-rounds').checked,
+      rules: $<HTMLInputElement>('ev-show-rules').checked,
+      contact: $<HTMLInputElement>('ev-show-contact').checked,
+    },
   };
 }
 
@@ -334,6 +340,10 @@ function populateEventForm(idx: number) {
   const fmtCoords = (list?: Coordinator[]) => (list ?? []).map((c) => `${c.name} - ${c.phone}`).join('\n');
   $<HTMLTextAreaElement>('ev-faculty').value = fmtCoords(ev.facultyCoordinators);
   $<HTMLTextAreaElement>('ev-students').value = fmtCoords(ev.studentCoordinators);
+  $<HTMLInputElement>('ev-show-overview').checked = ev.visibleTabs?.overview !== false;
+  $<HTMLInputElement>('ev-show-rounds').checked = ev.visibleTabs?.rounds !== false;
+  $<HTMLInputElement>('ev-show-rules').checked = ev.visibleTabs?.rules !== false;
+  $<HTMLInputElement>('ev-show-contact').checked = ev.visibleTabs?.contact !== false;
   activeRounds = structuredClone(
     ev.rounds ??
       ev.missions?.map((m) => ({
@@ -357,6 +367,9 @@ evColorHex.addEventListener('input', () => {
 
 ['ev-id', 'ev-name', 'ev-short', 'ev-tagline', 'ev-team', 'ev-duration', 'ev-side', 'ev-desc', 'ev-rules', 'ev-instructions', 'ev-faculty', 'ev-students']
   .forEach((id) => $(id).addEventListener('input', refreshEventOutput));
+
+['ev-show-overview', 'ev-show-rounds', 'ev-show-rules', 'ev-show-contact']
+  .forEach((id) => $(id).addEventListener('change', refreshEventOutput));
 
 evSelect.addEventListener('change', () => populateEventForm(Number(evSelect.value)));
 
@@ -397,7 +410,7 @@ $('ev-save').addEventListener('click', async () => {
   status.textContent = `Publishing "${saved.name}" to Supabase...`;
 
   const missionsWithCoords = [
-    ...(saved.missions ?? []).filter((m) => m?.title !== '__coordinators__'),
+    ...(saved.missions ?? []).filter((m) => m?.title !== '__coordinators__' && m?.title !== '__visible_tabs__'),
     ...(saved.facultyCoordinators?.length || saved.studentCoordinators?.length
       ? [
           {
@@ -406,6 +419,14 @@ $('ev-save').addEventListener('click', async () => {
               faculty: saved.facultyCoordinators ?? [],
               student: saved.studentCoordinators ?? [],
             }),
+          },
+        ]
+      : []),
+    ...(saved.visibleTabs
+      ? [
+          {
+            title: '__visible_tabs__',
+            description: JSON.stringify(saved.visibleTabs),
           },
         ]
       : []),
@@ -550,11 +571,22 @@ tabEvents.addEventListener('click', async () => {
         if (id === '__deleted_events__' || dead.has(id)) continue;
         const rawMissions = Array.isArray(row.missions) ? (row.missions as { title: string; description: string }[]) : [];
         const coordMeta = rawMissions.find((m) => m?.title === '__coordinators__');
-        const cleanMissions = rawMissions.filter((m) => m?.title !== '__coordinators__');
+        const tabsMeta = rawMissions.find((m) => m?.title === '__visible_tabs__');
+        const cleanMissions = rawMissions.filter(
+          (m) => m?.title !== '__coordinators__' && m?.title !== '__visible_tabs__'
+        );
         let parsedCoords: { faculty?: Coordinator[]; student?: Coordinator[] } = {};
         if (coordMeta?.description) {
           try {
             parsedCoords = JSON.parse(coordMeta.description);
+          } catch {
+            // ignore malformed meta
+          }
+        }
+        let parsedTabs: EditableEvent['visibleTabs'];
+        if (tabsMeta?.description) {
+          try {
+            parsedTabs = JSON.parse(tabsMeta.description);
           } catch {
             // ignore malformed meta
           }
@@ -591,6 +623,7 @@ tabEvents.addEventListener('click', async () => {
             : {}),
           ...(Array.isArray(fac) && fac.length ? { facultyCoordinators: fac } : {}),
           ...(Array.isArray(stu) && stu.length ? { studentCoordinators: stu } : {}),
+          ...(parsedTabs ? { visibleTabs: parsedTabs } : {}),
         };
         const idx = editableEvents.findIndex((e) => e.id === id);
         if (idx >= 0) editableEvents[idx] = mapped;
