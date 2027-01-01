@@ -1514,11 +1514,11 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: asphaltDiff,
         normalMap: asphaltNm,
-        normalScale: new THREE.Vector2(3.6, 3.6),
+        normalScale: new THREE.Vector2(2.6, 2.6),
         color: 0x262630,
-        roughness: 0.14,
-        metalness: 0.1,
-        envMapIntensity: 0.95,
+        roughness: 0.24,
+        metalness: 0.18,
+        envMapIntensity: 1.35,
       })
     );
     roadMesh.receiveShadow = true;
@@ -2071,6 +2071,35 @@ export class LeonidaWorld {
       depthWrite: false,
     });
 
+    // Elongated additive light streak decal along wet asphalt under each streetlamp
+    const streakCanvas = document.createElement('canvas');
+    streakCanvas.width = 64;
+    streakCanvas.height = 128;
+    const sctx = streakCanvas.getContext('2d')!;
+    const sGradX = sctx.createLinearGradient(0, 0, 64, 0);
+    sGradX.addColorStop(0, 'rgba(255, 180, 100, 0)');
+    sGradX.addColorStop(0.5, 'rgba(255, 225, 175, 0.9)');
+    sGradX.addColorStop(1, 'rgba(255, 180, 100, 0)');
+    sctx.fillStyle = sGradX;
+    sctx.fillRect(0, 0, 64, 128);
+    sctx.globalCompositeOperation = 'destination-in';
+    const sGradY = sctx.createLinearGradient(0, 0, 0, 128);
+    sGradY.addColorStop(0, 'rgba(0,0,0,0)');
+    sGradY.addColorStop(0.5, 'rgba(0,0,0,1)');
+    sGradY.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = sGradY;
+    sctx.fillRect(0, 0, 64, 128);
+    const streakTex = new THREE.CanvasTexture(streakCanvas);
+    const lampStreakGeo = new THREE.PlaneGeometry(2.5, 15.5);
+    const lampStreakMat = new THREE.MeshBasicMaterial({
+      map: streakTex,
+      color: 0xffbe73,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
     const isMobileCity = window.innerWidth < 768;
     const cityStep = isMobileCity ? 2 : 1;
     const palmRows = Math.ceil((86 - 2) / cityStep) * 2;
@@ -2087,6 +2116,7 @@ export class LeonidaWorld {
     const mergedPoleGeos: THREE.BufferGeometry[] = [];
     const mergedBulbGeos: THREE.BufferGeometry[] = [];
     const mergedPoolGeos: THREE.BufferGeometry[] = [];
+    const mergedStreakGeos: THREE.BufferGeometry[] = [];
     const pushMerged = (list: THREE.BufferGeometry[], srcGeo: THREE.BufferGeometry, m4: THREE.Matrix4) => {
       const g = srcGeo.clone();
       g.applyMatrix4(m4);
@@ -2148,6 +2178,10 @@ export class LeonidaWorld {
           lampPartDummy.rotation.set(-Math.PI / 2, 0, 0);
           lampGrp.updateMatrixWorld(true);
           pushMerged(mergedPoolGeos, lampPoolGeo, lampPartDummy.matrixWorld);
+
+          lampPartDummy.position.set(-dir * 1.6, 0.038, 0);
+          lampGrp.updateMatrixWorld(true);
+          pushMerged(mergedStreakGeos, lampStreakGeo, lampPartDummy.matrixWorld);
 
           const halo = new THREE.Sprite(haloMat);
           halo.position.set(-dir * 1.2, 5.26, 0);
@@ -2462,6 +2496,10 @@ export class LeonidaWorld {
     if (mergedPoolGeos.length) {
       const mPool = mergeGeometries(mergedPoolGeos, false);
       if (mPool) this.scene.add(new THREE.Mesh(mPool, lampPoolMat));
+    }
+    if (mergedStreakGeos.length) {
+      const mStreak = mergeGeometries(mergedStreakGeos, false);
+      if (mStreak) this.scene.add(new THREE.Mesh(mStreak, lampStreakMat));
     }
   }
 
