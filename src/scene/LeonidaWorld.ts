@@ -129,6 +129,8 @@ export interface WorldCallbacks {
   onCollision?: () => void;
   onPassCar?: () => void;
   onCarReady?: () => void;
+  onWorldReady?: () => void;
+  onLoadProgress?: (pct: number) => void;
 }
 
 interface Landmark {
@@ -221,8 +223,17 @@ export class LeonidaWorld {
   private speedParticles!: THREE.Points;
   private speedParticleMat!: THREE.PointsMaterial;
   private rainLines!: THREE.LineSegments;
-  private loadLuciaFn?: () => void;
-  private loadPedestrianGlbsFn?: () => void;
+  private loadLuciaFn?: (gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => void;
+  private loadPedestrianGlbsFn?: (
+    humanGltf: { scene: THREE.Group; animations: THREE.AnimationClip[] } | null,
+    michelleGltf: { scene: THREE.Group; animations: THREE.AnimationClip[] } | null
+  ) => void;
+  private applySecondaryCarsFn?: (
+    ferrariGltf: { scene: THREE.Group } | null,
+    lamboGltf: { scene: THREE.Group } | null,
+    p900Gltf: { scene: THREE.Group } | null,
+    porscheGltf: { scene: THREE.Group } | null
+  ) => void;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -328,6 +339,7 @@ export class LeonidaWorld {
     window.addEventListener('pointerdown', this.onPointerDown, { passive: true });
     window.addEventListener('pointerup', this.onPointerUp);
 
+    void this.preloadAllModelsAndWarmup();
     this.animate();
   }
 
@@ -996,97 +1008,92 @@ export class LeonidaWorld {
     tagSprite.scale.set(1.6, 0.4, 1);
     luciaSpot.add(tagSprite);
 
-    this.loadLuciaFn = () => {
-      const luciaLoader = new GLTFLoader();
-      luciaLoader.setDRACOLoader(this.getSharedDraco());
+    this.loadLuciaFn = (gltf) => {
+      const luciaModel = gltf.scene;
+      const box = new THREE.Box3().setFromObject(luciaModel);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = 1.72 / Math.max(0.01, size.y);
+      luciaModel.scale.setScalar(scale);
 
-      luciaLoader.load('/models/gta_6_lucia.glb', (gltf) => {
-        const luciaModel = gltf.scene;
-        const box = new THREE.Box3().setFromObject(luciaModel);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const scale = 1.72 / Math.max(0.01, size.y);
-        luciaModel.scale.setScalar(scale);
+      const scaledBox = new THREE.Box3().setFromObject(luciaModel);
+      const center = new THREE.Vector3();
+      scaledBox.getCenter(center);
+      luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
+      this.luciaModel = luciaModel;
+      luciaSpot.add(luciaModel);
 
-        const scaledBox = new THREE.Box3().setFromObject(luciaModel);
-        const center = new THREE.Vector3();
-        scaledBox.getCenter(center);
-        luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
-        this.luciaModel = luciaModel;
-        luciaSpot.add(luciaModel);
+      // Soft fill light on Lucia so her outfit and face are clearly lit in the plaza
+      const luciaFill = new THREE.PointLight(0xffe6d4, 3.4, 9, 1.5);
+      luciaFill.position.set(0.3, 2.1, 1.6);
+      luciaSpot.add(luciaFill);
 
-        // Soft fill light on Lucia so her outfit and face are clearly lit in the plaza
-        const luciaFill = new THREE.PointLight(0xffe6d4, 3.4, 9, 1.5);
-        luciaFill.position.set(0.3, 2.1, 1.6);
-        luciaSpot.add(luciaFill);
-
-        // Fix glTF default metallicFactor=1.0 on cloth/skin and prevent skinned-mesh frustum culling
-        luciaModel.traverse((obj) => {
-          const m = obj as THREE.Mesh;
-          if (m.isMesh) {
-            m.frustumCulled = false;
-            m.castShadow = true;
-            m.receiveShadow = true;
-            const mats = Array.isArray(m.material) ? m.material : [m.material];
-            for (const mt of mats) {
-              const std = mt as THREE.MeshStandardMaterial;
-              if (!std || !('metalness' in std)) continue;
-              const mName = (std.name || '').toLowerCase();
-              const isEyelashOrHair = mName.includes('eyelash') || mName.includes('hair');
-              // Hide separate innerwear meshes so they never clip through outer clothes
-              if (mName.includes('bra') || mName.includes('panties')) {
-                m.visible = false;
-                continue;
-              }
-              if (mName.includes('tanktop')) {
-                std.map = null;
-                std.color.setHex(0xd81b60); // Solid Vice coral-pink top
-                std.polygonOffset = true;
-                std.polygonOffsetFactor = -2;
-                std.polygonOffsetUnits = -2;
-              } else if (mName.includes('shorts')) {
-                std.map = null;
-                std.color.setHex(0x1b2d4f); // Solid dark denim shorts
-                std.polygonOffset = true;
-                std.polygonOffsetFactor = -2;
-                std.polygonOffsetUnits = -2;
-              } else if (mName.includes('bandana')) {
-                std.map = null;
-                std.color.setHex(0x00bcd4);
-              } else if (mName.includes('shoe')) {
-                std.color.setHex(0xe8e8ee);
-              }
-              if (!mName.includes('earring') && !mName.includes('weapon')) {
-                std.metalness = 0.04;
-                std.roughness = isEyelashOrHair ? 0.65 : 0.72;
-              }
-              std.side = THREE.DoubleSide;
-              std.envMapIntensity = 1.1;
-              if (!isEyelashOrHair) {
-                std.transparent = false;
-                std.opacity = 1.0;
-                std.depthWrite = true;
-              }
-              std.needsUpdate = true;
+      // Fix glTF default metallicFactor=1.0 on cloth/skin and prevent skinned-mesh frustum culling
+      luciaModel.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.isMesh) {
+          m.frustumCulled = false;
+          m.castShadow = true;
+          m.receiveShadow = true;
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          for (const mt of mats) {
+            const std = mt as THREE.MeshStandardMaterial;
+            if (!std || !('metalness' in std)) continue;
+            const mName = (std.name || '').toLowerCase();
+            const isEyelashOrHair = mName.includes('eyelash') || mName.includes('hair');
+            // Hide separate innerwear meshes so they never clip through outer clothes
+            if (mName.includes('bra') || mName.includes('panties')) {
+              m.visible = false;
+              continue;
             }
+            if (mName.includes('tanktop')) {
+              std.map = null;
+              std.color.setHex(0xd81b60); // Solid Vice coral-pink top
+              std.polygonOffset = true;
+              std.polygonOffsetFactor = -2;
+              std.polygonOffsetUnits = -2;
+            } else if (mName.includes('shorts')) {
+              std.map = null;
+              std.color.setHex(0x1b2d4f); // Solid dark denim shorts
+              std.polygonOffset = true;
+              std.polygonOffsetFactor = -2;
+              std.polygonOffsetUnits = -2;
+            } else if (mName.includes('bandana')) {
+              std.map = null;
+              std.color.setHex(0x00bcd4);
+            } else if (mName.includes('shoe')) {
+              std.color.setHex(0xe8e8ee);
+            }
+            if (!mName.includes('earring') && !mName.includes('weapon')) {
+              std.metalness = 0.04;
+              std.roughness = isEyelashOrHair ? 0.65 : 0.72;
+            }
+            std.side = THREE.DoubleSide;
+            std.envMapIntensity = 1.1;
+            if (!isEyelashOrHair) {
+              std.transparent = false;
+              std.opacity = 1.0;
+              std.depthWrite = true;
+            }
+            std.needsUpdate = true;
           }
-          const n = obj.name.toLowerCase();
-          if (!this.luciaBones.head && (n.includes('head') || n.includes('neck'))) {
-            this.luciaBones.head = { bone: obj, rest: obj.quaternion.clone() };
-          } else if (!this.luciaBones.spine && (n.includes('spine2') || n.includes('spine1') || n.includes('spine'))) {
-            this.luciaBones.spine = { bone: obj, rest: obj.quaternion.clone() };
-          }
-        });
-
-        const idleClip =
-          gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
-        if (idleClip) {
-          this.luciaMixer = new THREE.AnimationMixer(luciaModel);
-          const action = this.luciaMixer.clipAction(idleClip);
-          action.timeScale = idleClip.name.toLowerCase().includes('idle') ? 1.0 : 0.65;
-          action.play();
+        }
+        const n = obj.name.toLowerCase();
+        if (!this.luciaBones.head && (n.includes('head') || n.includes('neck'))) {
+          this.luciaBones.head = { bone: obj, rest: obj.quaternion.clone() };
+        } else if (!this.luciaBones.spine && (n.includes('spine2') || n.includes('spine1') || n.includes('spine'))) {
+          this.luciaBones.spine = { bone: obj, rest: obj.quaternion.clone() };
         }
       });
+
+      const idleClip =
+        gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
+      if (idleClip) {
+        this.luciaMixer = new THREE.AnimationMixer(luciaModel);
+        const action = this.luciaMixer.clipAction(idleClip);
+        action.timeScale = idleClip.name.toLowerCase().includes('idle') ? 1.0 : 0.65;
+        action.play();
+      }
     };
 
     // Overhead Finale Gantry Archway at the plaza entrance (z = +14, well before the parking stall)
@@ -2988,117 +2995,6 @@ export class LeonidaWorld {
     this.taillights = built.taillights;
     this.carGroup.add(this.carBody);
 
-    const loader = new GLTFLoader();
-    loader.setDRACOLoader(this.getSharedDraco());
-
-    // 1. Load Ferrari FIRST with full bandwidth, then stagger secondary GLBs with generous yields so scroll stays responsive
-    const loadSecondaryCars = () => {
-      setTimeout(() => {
-        loader.load('/models/2010_lamborghini_reventon_roadster.glb', (gltf) => {
-          lamboScene = gltf.scene;
-          applyNpcAndShowCars();
-          setTimeout(() => {
-            loader.load('/models/2023_de_tomaso_p900.glb', (gltf2) => {
-              p900Scene = gltf2.scene;
-              applyNpcAndShowCars();
-              setTimeout(() => {
-                this.loadLuciaFn?.();
-                setTimeout(() => {
-                  loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf3) => {
-                    porscheScene = gltf3.scene;
-                    applyNpcAndShowCars();
-                    setTimeout(() => this.loadPedestrianGlbsFn?.(), 900);
-                  }, undefined, () => setTimeout(() => this.loadPedestrianGlbsFn?.(), 900));
-                }, 800);
-              }, 800);
-            }, undefined, () => {
-              this.loadLuciaFn?.();
-              setTimeout(() => this.loadPedestrianGlbsFn?.(), 900);
-            });
-          }, 800);
-        }, undefined, () => {
-          this.loadLuciaFn?.();
-          setTimeout(() => this.loadPedestrianGlbsFn?.(), 900);
-        });
-      }, 1200);
-    };
-
-    const loadPlayerFerrari = (retriesLeft: number) => {
-      loader.load(
-        '/models/ferrari.glb',
-        (gltf) => {
-          const model = gltf.scene;
-          model.scale.setScalar(0.95);
-
-          const playerPaint = new THREE.MeshStandardMaterial({
-            name: 'body_color',
-            color: 0x0c0d12,
-            metalness: 0.85,
-            roughness: 0.16,
-            envMapIntensity: 1.3,
-          });
-
-          const realWheels: THREE.Mesh[] = [];
-          model.traverse((child) => {
-            if ((child as THREE.Mesh).isMesh) {
-              const m = child as THREE.Mesh;
-              m.castShadow = true;
-              if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
-                m.material = playerPaint;
-              }
-              if (m.name.startsWith('wheel_')) {
-                realWheels.push(m);
-              }
-            }
-          });
-
-          const shadow = new THREE.Mesh(
-            new THREE.PlaneGeometry(2.6, 4.8),
-            new THREE.MeshBasicMaterial({
-              map: this.createContactShadowTexture(),
-              transparent: true,
-              opacity: 0.9,
-              depthWrite: false,
-            })
-          );
-          shadow.rotation.x = -Math.PI / 2;
-          shadow.position.y = 0.022;
-
-          this.carBody.clear();
-          this.carBody.add(shadow, model);
-          this.allWheels = realWheels;
-          this.frontWheels = [];
-          this.taillights = [];
-          this.playerBrakeSprites = [];
-          this.applyTransparentGlass(model, true);
-          this.renderer.initTexture(this.oceanMap);
-          this.renderer.initTexture(this.oceanBump);
-          this.renderer.compile(this.scene, this.camera);
-          this.callbacks.onCarReady?.();
-
-          ferrariScene = gltf.scene;
-          applyNpcAndShowCars();
-          loadSecondaryCars();
-        },
-        undefined,
-        () => {
-          if (retriesLeft > 0) {
-            setTimeout(() => loadPlayerFerrari(retriesLeft - 1), 800);
-          } else {
-            this.callbacks.onCarReady?.();
-            loadSecondaryCars();
-          }
-        }
-      );
-    };
-
-    loadPlayerFerrari(2);
-
-    // 2. Load Lamborghini Reventon, De Tomaso P900 & 1975 Porsche 911 Turbo for NPCs + Plaza Show Cars
-    let lamboScene: THREE.Group | null = null;
-    let p900Scene: THREE.Group | null = null;
-    let porscheScene: THREE.Group | null = null;
-    let ferrariScene: THREE.Group | null = null;
     const protoCache = new Map<THREE.Object3D, THREE.Group>();
     const getNormalizedProto = (src: THREE.Object3D, targetLen: number, flip180: boolean) => {
       let cached = protoCache.get(src);
@@ -3109,36 +3005,86 @@ export class LeonidaWorld {
       return cached.clone(true);
     };
 
-    const applyNpcAndShowCars = () => {
+    this.applySecondaryCarsFn = (ferrariGltf, lamboGltf, p900Gltf, porscheGltf) => {
+      let ferrariScene: THREE.Group | null = null;
+      if (ferrariGltf) {
+        const model = ferrariGltf.scene;
+        model.scale.setScalar(0.95);
+
+        const playerPaint = new THREE.MeshStandardMaterial({
+          name: 'body_color',
+          color: 0x0c0d12,
+          metalness: 0.85,
+          roughness: 0.16,
+          envMapIntensity: 1.3,
+        });
+
+        const realWheels: THREE.Mesh[] = [];
+        model.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const m = child as THREE.Mesh;
+            m.castShadow = true;
+            if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+              m.material = playerPaint;
+            }
+            if (m.name.startsWith('wheel_')) {
+              realWheels.push(m);
+            }
+          }
+        });
+
+        const shadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.6, 4.8),
+          new THREE.MeshBasicMaterial({
+            map: this.createContactShadowTexture(),
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+          })
+        );
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.y = 0.022;
+
+        this.carBody.clear();
+        this.carBody.add(shadow, model);
+        this.allWheels = realWheels;
+        this.frontWheels = [];
+        this.taillights = [];
+        this.playerBrakeSprites = [];
+        this.applyTransparentGlass(model, true);
+        ferrariScene = model;
+      }
+
+      const lamboScene = lamboGltf?.scene ?? null;
+      const p900Scene = p900Gltf?.scene ?? null;
+      const porscheScene = porscheGltf?.scene ?? null;
+
       const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed, 0xff2e93, 0x00f0ff, 0xf59e0b, 0x3b82f6, 0xec4899, 0x22c55e];
       this.npcCars.forEach((npc, idx) => {
         const mod = idx % 3;
         const isLambo = mod === 0 && lamboScene;
         const isP900 = mod === 1 && p900Scene;
         const src = isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
-        if (!src || npc.group.userData.srcModel === src) return;
-        npc.group.userData.srcModel = src;
+        if (!src) return;
 
-        setTimeout(() => {
-          const norm = getNormalizedProto(src, 4.45, Boolean(isLambo || isP900));
-          if (!isLambo && !isP900) {
-            const npcPaint = new THREE.MeshStandardMaterial({
-              color: npcColors[idx % npcColors.length],
-              metalness: 0.88,
-              roughness: 0.16,
-            });
-            norm.traverse((child) => {
-              if ((child as THREE.Mesh).isMesh) {
-                const m = child as THREE.Mesh;
-                if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
-                  m.material = npcPaint;
-                }
+        const norm = getNormalizedProto(src, 4.45, Boolean(isLambo || isP900));
+        if (!isLambo && !isP900) {
+          const npcPaint = new THREE.MeshStandardMaterial({
+            color: npcColors[idx % npcColors.length],
+            metalness: 0.88,
+            roughness: 0.16,
+          });
+          norm.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const m = child as THREE.Mesh;
+              if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+                m.material = npcPaint;
               }
-            });
-          }
-          npc.group.clear();
-          npc.group.add(norm);
-        }, idx * 45);
+            }
+          });
+        }
+        npc.group.clear();
+        npc.group.add(norm);
       });
 
       this.plazaShowCars.forEach((slot, idx) => {
@@ -3146,8 +3092,7 @@ export class LeonidaWorld {
         const isLambo = idx === 1 && lamboScene;
         const isP900 = idx === 2 && p900Scene;
         const src = isPorsche ? porscheScene : isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
-        if (!src || slot.userData.srcModel === src) return;
-        slot.userData.srcModel = src;
+        if (!src) return;
 
         const norm = getNormalizedProto(src, 4.5, Boolean(isPorsche || isLambo || isP900));
         norm.traverse((child) => {
@@ -3159,8 +3104,6 @@ export class LeonidaWorld {
         slot.add(norm);
       });
     };
-
-    // Secondary car GLBs are staggered inside loadSecondaryCars() after Ferrari loads
   }
 
   private spawnNpcTraffic() {
@@ -3228,68 +3171,160 @@ export class LeonidaWorld {
       indices.forEach((pedIdx, k) => {
         const ped = this.pedestrians[pedIdx];
         if (!ped) return;
-        setTimeout(() => {
-          const clone = SkeletonUtils.clone(gltf.scene);
-          const heightVar = 0.94 + (pedIdx % 4) * 0.05;
-          clone.scale.setScalar(baseScale * heightVar);
-          clone.rotation.y = extraRotY;
+        const clone = SkeletonUtils.clone(gltf.scene);
+        const heightVar = 0.94 + (pedIdx % 4) * 0.05;
+        clone.scale.setScalar(baseScale * heightVar);
+        clone.rotation.y = extraRotY;
 
-          // Give each NPC a distinct outfit tint
-          const tint = outfitTints[(pedIdx + k) % outfitTints.length];
-          clone.traverse((child) => {
-            if ((child as THREE.Mesh).isMesh) {
-              const m = child as THREE.Mesh;
-              if (m.material && !Array.isArray(m.material)) {
-                const matClone = m.material.clone() as THREE.MeshStandardMaterial;
-                if (matClone.color) {
-                  matClone.color.multiply(new THREE.Color(tint));
-                }
-                m.material = matClone;
+        // Give each NPC a distinct outfit tint
+        const tint = outfitTints[(pedIdx + k) % outfitTints.length];
+        clone.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const m = child as THREE.Mesh;
+            if (m.material && !Array.isArray(m.material)) {
+              const matClone = m.material.clone() as THREE.MeshStandardMaterial;
+              if (matClone.color) {
+                matClone.color.multiply(new THREE.Color(tint));
               }
+              m.material = matClone;
             }
-          });
-
-          ped.group.add(clone);
-
-          if (walkClip) {
-            const mixer = new THREE.AnimationMixer(clone);
-            const action = mixer.clipAction(walkClip);
-            action.play();
-            mixer.update(pedIdx * 0.37);
-            ped.mixer = mixer;
           }
-        }, k * 90);
+        });
+
+        ped.group.add(clone);
+
+        if (walkClip) {
+          const mixer = new THREE.AnimationMixer(clone);
+          const action = mixer.clipAction(walkClip);
+          action.play();
+          mixer.update(pedIdx * 0.37);
+          ped.mixer = mixer;
+        }
       });
     };
 
-    // Defer Mixamo human models (5.2 MB) until Ferrari & song have loaded, with retry on slow networks
-    this.loadPedestrianGlbsFn = () => {
-      const loadHuman = (retries: number) => {
-        loader.load(
-          '/models/human.glb',
-          (gltf) => {
-            attachPedestrianModel(gltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
-            loadMichelle(2);
-          },
-          undefined,
-          () => {
-            if (retries > 0) setTimeout(() => loadHuman(retries - 1), 1000);
-            else loadMichelle(2);
-          }
-        );
-      };
-      const loadMichelle = (retries: number) => {
-        loader.load(
-          '/models/michelle.glb',
-          (gltf2) => attachPedestrianModel(gltf2, [1, 3, 5, 7, 9, 11, 13], 0),
-          undefined,
-          () => {
-            if (retries > 0) setTimeout(() => loadMichelle(retries - 1), 1000);
-          }
-        );
-      };
-      loadHuman(2);
+    this.loadPedestrianGlbsFn = (humanGltf, michelleGltf) => {
+      if (humanGltf) attachPedestrianModel(humanGltf, [0, 2, 4, 6, 8, 10, 12], Math.PI);
+      if (michelleGltf) attachPedestrianModel(michelleGltf, [1, 3, 5, 7, 9, 11, 13], 0);
     };
+  }
+
+  private async preloadAllModelsAndWarmup() {
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(this.getSharedDraco());
+
+    const urls = [
+      '/models/ferrari.glb',
+      '/models/2010_lamborghini_reventon_roadster.glb',
+      '/models/2023_de_tomaso_p900.glb',
+      '/models/free_1975_porsche_911_930_turbo.glb',
+      '/models/gta_6_lucia.glb',
+      '/models/human.glb',
+      '/models/michelle.glb',
+    ] as const;
+
+    const progress = new Float32Array(urls.length);
+    const reportProgress = () => {
+      let sum = 0;
+      for (let i = 0; i < progress.length; i++) sum += progress[i];
+      const pct = Math.min(92, Math.round((sum / urls.length) * 92));
+      this.callbacks.onLoadProgress?.(pct);
+    };
+
+    const loadOne = (url: string, idx: number) =>
+      new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] } | null>((resolve) => {
+        loader.load(
+          url,
+          (gltf) => {
+            progress[idx] = 1;
+            reportProgress();
+            resolve(gltf);
+          },
+          (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              progress[idx] = Math.min(0.95, ev.loaded / ev.total);
+              reportProgress();
+            }
+          },
+          () => {
+            progress[idx] = 1;
+            reportProgress();
+            resolve(null);
+          }
+        );
+      });
+
+    // Download all car, pedestrian, and Lucia models in parallel starting immediately
+    const [ferrari, lambo, p900, porsche, lucia, human, michelle] = await Promise.all(
+      urls.map((u, i) => loadOne(u, i))
+    );
+
+    this.callbacks.onLoadProgress?.(94);
+
+    // Clone and attach all loaded models (falling back gracefully if any failed)
+    this.applySecondaryCarsFn?.(ferrari, lambo, p900, porsche);
+    if (lucia) this.loadLuciaFn?.(lucia);
+    this.loadPedestrianGlbsFn?.(human, michelle);
+
+    this.callbacks.onLoadProgress?.(96);
+
+    // Warm up GPU: compileAsync shaders, initTexture on every texture, and render 1 full-visibility frame
+    try {
+      if (typeof this.renderer.compileAsync === 'function') {
+        await this.renderer.compileAsync(this.scene, this.camera);
+      } else {
+        this.renderer.compile(this.scene, this.camera);
+      }
+
+      const textures = new Set<THREE.Texture>();
+      if (this.scene.environment) textures.add(this.scene.environment);
+      if (this.oceanMap) textures.add(this.oceanMap);
+      if (this.oceanBump) textures.add(this.oceanBump);
+
+      this.scene.traverse((obj) => {
+        const matOrMats = (obj as THREE.Mesh).material;
+        if (!matOrMats) return;
+        const mats = Array.isArray(matOrMats) ? matOrMats : [matOrMats];
+        for (const m of mats) {
+          const rec = m as unknown as Record<string, unknown>;
+          for (const key of [
+            'map',
+            'normalMap',
+            'roughnessMap',
+            'metalnessMap',
+            'emissiveMap',
+            'bumpMap',
+            'aoMap',
+            'alphaMap',
+            'clearcoatNormalMap',
+          ]) {
+            const tex = rec[key];
+            if (tex instanceof THREE.Texture) textures.add(tex);
+          }
+        }
+      });
+      textures.forEach((tex) => this.renderer.initTexture(tex));
+
+      // Render one warmup frame with hidden objects visible and frustum culling off, then restore both
+      const prevStates: { obj: THREE.Object3D; visible: boolean; frustumCulled: boolean }[] = [];
+      this.scene.traverse((obj) => {
+        prevStates.push({ obj, visible: obj.visible, frustumCulled: obj.frustumCulled });
+        obj.visible = true;
+        obj.frustumCulled = false;
+      });
+      this.renderer.render(this.scene, this.camera);
+      for (let i = 0; i < prevStates.length; i++) {
+        const s = prevStates[i];
+        s.obj.visible = s.visible;
+        s.obj.frustumCulled = s.frustumCulled;
+      }
+    } catch {
+      // keep going even if async warmup hits an edge case
+    }
+
+    this.callbacks.onLoadProgress?.(100);
+    this.callbacks.onCarReady?.();
+    this.callbacks.onWorldReady?.();
   }
 
   private createSignTexture(title: string, subtitle: string, accent: string): THREE.CanvasTexture {

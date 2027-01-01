@@ -357,37 +357,27 @@ const tipTimer = setInterval(() => {
   loadingTip.textContent = LOADING_TIPS[tipIdx].replace('Tip: ', '');
 }, 1400);
 
-let loadPct = 0;
-let carAssetsReady = false;
+let worldReady = false;
 const statusText = document.getElementById('loading-status-text')!;
 
+const setLoadProgress = (pct: number) => {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  loadingBar.style.width = `${clamped}%`;
+  loadingPct.textContent = `${clamped}%`;
+};
+
 const finishLoading = () => {
-  loadPct = 100;
-  loadingBar.style.width = '100%';
-  loadingPct.textContent = '100%';
+  if (worldReady) return;
+  worldReady = true;
+  setLoadProgress(100);
   statusText.textContent = 'READY TO LAUNCH';
   enterWrap.style.display = 'block';
 };
 
-const loadTimer = setInterval(() => {
-  const cap = carAssetsReady ? 100 : 92;
-  loadPct = Math.min(cap, loadPct + 12);
-  loadingBar.style.width = `${loadPct}%`;
-  loadingPct.textContent = `${loadPct}%`;
-  if (loadPct >= 100) {
-    clearInterval(loadTimer);
-    finishLoading();
-  }
-}, 75);
-
-// Safety fallback so ultra-slow networks never stall forever
+// 30s safety fallback so ultra-slow networks never stall forever
 setTimeout(() => {
-  if (!carAssetsReady) {
-    carAssetsReady = true;
-    clearInterval(loadTimer);
-    finishLoading();
-  }
-}, 8000);
+  finishLoading();
+}, 30000);
 
 btnEnterLeonida.addEventListener('click', () => {
   clearInterval(tipTimer);
@@ -442,9 +432,10 @@ let prevMph = 0;
 let lastHeroT = -1;
 
 const world = new LeonidaWorld(canvas, {
-  onCarReady: () => {
-    carAssetsReady = true;
-    clearInterval(loadTimer);
+  onLoadProgress: (pct) => {
+    if (!worldReady) setLoadProgress(pct);
+  },
+  onWorldReady: () => {
     finishLoading();
   },
   onSpeedChange: (mph, dir) => {
