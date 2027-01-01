@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -185,6 +186,10 @@ export class LeonidaWorld {
   private readonly _look = new THREE.Vector3();
   private readonly _playerPos = new THREE.Vector3();
   private readonly _laneNextPos = new THREE.Vector3();
+  private readonly _camPos = new THREE.Vector3();
+  private readonly _camLook = new THREE.Vector3();
+  private readonly _targetLampPos = new THREE.Vector3();
+  private readonly _targetBoardPos = new THREE.Vector3();
   private luciaBones: {
     head?: { bone: THREE.Object3D; rest: THREE.Quaternion };
     spine?: { bone: THREE.Object3D; rest: THREE.Quaternion };
@@ -251,14 +256,10 @@ export class LeonidaWorld {
 
     const isLowEnd = window.innerWidth < 768;
     this.useComposer = false;
-    const area = Math.max(1, window.innerWidth * window.innerHeight);
-    const maxPixels = 460_000;
-    const initialPr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
-      : Math.min(window.devicePixelRatio, 1.0);
+    const initialPr = Math.min(window.devicePixelRatio, 2);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: false,
+      antialias: true,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(initialPr);
@@ -267,7 +268,7 @@ export class LeonidaWorld {
     this.renderer.toneMappingExposure = 0.86;
     this.renderer.shadowMap.enabled = !isLowEnd;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.maxAniso = isLowEnd ? 1 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    this.maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x1b1f2a, 0.0082);
@@ -2076,6 +2077,17 @@ export class LeonidaWorld {
     palmGrp.add(palmTrunkDummy, frondHolderDummy);
     let palmIdx = 0;
     let frondIdx = 0;
+    const mergedPoleGeos: THREE.BufferGeometry[] = [];
+    const mergedBulbGeos: THREE.BufferGeometry[] = [];
+    const mergedPoolGeos: THREE.BufferGeometry[] = [];
+    const pushMerged = (list: THREE.BufferGeometry[], srcGeo: THREE.BufferGeometry, m4: THREE.Matrix4) => {
+      const g = srcGeo.clone();
+      g.applyMatrix4(m4);
+      list.push(g);
+    };
+    const lampGrp = new THREE.Group();
+    const lampPartDummy = new THREE.Object3D();
+    lampGrp.add(lampPartDummy);
 
     for (let i = 2; i < 86; i += cityStep) {
       const t = i / 88;
@@ -2101,26 +2113,41 @@ export class LeonidaWorld {
         }
 
         if (i % 4 === 0) {
-          const lamp = new THREE.Group();
-          lamp.position.copy(p).addScaledVector(right, dir * 6.3);
-          const post = new THREE.Mesh(postGeo, poleMat);
-          post.position.y = 2.7;
-          const base = new THREE.Mesh(lampBaseGeo, poleMat);
-          base.position.y = 0.28;
-          const arm = new THREE.Mesh(armGeo, poleMat);
-          arm.position.set(-dir * 0.65, 5.35, 0);
-          const hood = new THREE.Mesh(lampHoodGeo, poleMat);
-          hood.position.set(-dir * 1.2, 5.36, 0);
-          const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-          bulb.position.set(-dir * 1.2, 5.28, 0);
+          lampGrp.position.copy(p).addScaledVector(right, dir * 6.3);
+          lampGrp.rotation.set(0, Math.atan2(tan.x, tan.z), 0);
+
+          lampPartDummy.position.set(0, 2.7, 0);
+          lampPartDummy.rotation.set(0, 0, 0);
+          lampGrp.updateMatrixWorld(true);
+          pushMerged(mergedPoleGeos, postGeo, lampPartDummy.matrixWorld);
+
+          lampPartDummy.position.set(0, 0.28, 0);
+          lampGrp.updateMatrixWorld(true);
+          pushMerged(mergedPoleGeos, lampBaseGeo, lampPartDummy.matrixWorld);
+
+          lampPartDummy.position.set(-dir * 0.65, 5.35, 0);
+          lampGrp.updateMatrixWorld(true);
+          pushMerged(mergedPoleGeos, armGeo, lampPartDummy.matrixWorld);
+
+          lampPartDummy.position.set(-dir * 1.2, 5.36, 0);
+          lampGrp.updateMatrixWorld(true);
+          pushMerged(mergedPoleGeos, lampHoodGeo, lampPartDummy.matrixWorld);
+
+          lampPartDummy.position.set(-dir * 1.2, 5.28, 0);
+          lampGrp.updateMatrixWorld(true);
+          pushMerged(mergedBulbGeos, bulbGeo, lampPartDummy.matrixWorld);
+
+          lampPartDummy.position.set(-dir * 1.4, 0.036, 0);
+          lampPartDummy.rotation.set(-Math.PI / 2, 0, 0);
+          lampGrp.updateMatrixWorld(true);
+          pushMerged(mergedPoolGeos, lampPoolGeo, lampPartDummy.matrixWorld);
+
           const halo = new THREE.Sprite(haloMat);
           halo.position.set(-dir * 1.2, 5.26, 0);
           halo.scale.set(0.95, 0.52, 1);
-          const roadPool = new THREE.Mesh(lampPoolGeo, lampPoolMat);
-          roadPool.rotation.x = -Math.PI / 2;
-          roadPool.position.set(-dir * 1.4, 0.036, 0);
-          lamp.add(post, base, arm, hood, bulb, halo, roadPool);
-          this.scene.add(lamp);
+          lampGrp.updateMatrixWorld(true);
+          halo.position.applyMatrix4(lampGrp.matrixWorld);
+          this.scene.add(halo);
         }
 
         if (!this.USE_GLB_WORLD && dir === -1) {
@@ -2172,14 +2199,11 @@ export class LeonidaWorld {
           bldg.position.y = h / 2 - 0.1;
           this.scene.add(bldg);
 
-          // Rooftop penthouse / neon crown for realistic skyline silhouette
+          // Rooftop penthouse / neon crown for realistic skyline silhouette (merged into poleMat batch)
           if (!isMobileCity) {
-            const crown = new THREE.Mesh(
-              new THREE.BoxGeometry(w * 0.65, 2.4, w * 0.65),
-              poleMat
-            );
-            crown.position.set(bldg.position.x, h + 1.1, bldg.position.z);
-            this.scene.add(crown);
+            const crownGeo = new THREE.BoxGeometry(w * 0.65, 2.4, w * 0.65);
+            crownGeo.translate(bldg.position.x, h + 1.1, bldg.position.z);
+            mergedPoleGeos.push(crownGeo);
           }
 
           // Second deeper tier of tall Vice City skyscrapers behind the first row
@@ -2419,6 +2443,19 @@ export class LeonidaWorld {
     trunkInst.instanceMatrix.needsUpdate = true;
     frondInst.instanceMatrix.needsUpdate = true;
     this.scene.add(trunkInst, frondInst);
+
+    if (mergedPoleGeos.length) {
+      const mPole = mergeGeometries(mergedPoleGeos, false);
+      if (mPole) this.scene.add(new THREE.Mesh(mPole, poleMat));
+    }
+    if (mergedBulbGeos.length) {
+      const mBulb = mergeGeometries(mergedBulbGeos, false);
+      if (mBulb) this.scene.add(new THREE.Mesh(mBulb, bulbMat));
+    }
+    if (mergedPoolGeos.length) {
+      const mPool = mergeGeometries(mergedPoolGeos, false);
+      if (mPool) this.scene.add(new THREE.Mesh(mPool, lampPoolMat));
+    }
   }
 
   private createCarMesh(
@@ -2785,6 +2822,7 @@ export class LeonidaWorld {
     carObj.traverse((child) => {
       if (!(child as THREE.Mesh).isMesh) return;
       const m = child as THREE.Mesh;
+      m.frustumCulled = false;
       const origMat = m.material as THREE.MeshStandardMaterial;
       const matName = (origMat?.name ?? '').toLowerCase();
       const meshName = m.name.toLowerCase();
@@ -3033,6 +3071,9 @@ export class LeonidaWorld {
           this.taillights = [];
           this.playerBrakeSprites = [];
           this.applyTransparentGlass(model, true);
+          this.renderer.initTexture(this.oceanMap);
+          this.renderer.initTexture(this.oceanBump);
+          this.renderer.compile(this.scene, this.camera);
           this.callbacks.onCarReady?.();
 
           ferrariScene = gltf.scene;
@@ -3413,11 +3454,7 @@ export class LeonidaWorld {
 
     const isLowEnd = w < 768;
     this.useComposer = false;
-    const area = Math.max(1, w * h);
-    const maxPixels = 460_000;
-    const pr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
-      : Math.min(window.devicePixelRatio, 1.0);
+    const pr = Math.min(window.devicePixelRatio, 2);
     this.carHeadlightR.visible = false;
     this.carNeonLight.visible = !isLowEnd;
     this.boardPoolLight.visible = !isLowEnd;
@@ -3453,6 +3490,8 @@ export class LeonidaWorld {
       if (npc.t < 0.02) npc.t = 0.98;
 
       const tDist = Math.abs(npc.t - this.currentT);
+      npc.group.visible = tDist < 0.19;
+      if (!npc.group.visible) continue;
       const lDist = Math.abs(npc.laneOffset - this.laneOffset);
       if (npc.avoidLane === null) {
         if (tDist < 0.055 && lDist < 2.65) {
@@ -3486,11 +3525,14 @@ export class LeonidaWorld {
       npc.group.lookAt(this._look.copy(pos).addScaledVector(tan, lookDir * 5));
     }
 
-    // Update Realistic Animated Human Pedestrians
+    // Update Realistic Animated Human Pedestrians (cull distant off-screen pedestrians)
     for (const ped of this.pedestrians) {
       ped.baseT += ped.walkSpeed * dt;
       if (ped.baseT > 0.97) ped.baseT = 0.03;
       if (ped.baseT < 0.03) ped.baseT = 0.97;
+
+      ped.group.visible = Math.abs(ped.baseT - this.currentT) < 0.14;
+      if (!ped.group.visible) continue;
 
       const p = this.roadCurve.getPointAt(ped.baseT, this._p);
       const tan = this.roadCurve.getTangentAt(ped.baseT, this._tan).normalize();
@@ -3679,25 +3721,25 @@ export class LeonidaWorld {
       // Cinematic 360° GTA-style showcase orbit around the car in the center of the plaza
       this.finaleOrbitAngle += dt * 0.35;
       const orbitRadius = isPortrait ? 10.5 : isMobile ? 8.6 : 7.6;
-      highwayCamPos = new THREE.Vector3(
+      highwayCamPos = this._camPos.set(
         playerPos.x + Math.sin(this.finaleOrbitAngle) * orbitRadius,
         isPortrait ? 3.3 : isMobile ? 2.85 : 2.6,
         playerPos.z + Math.cos(this.finaleOrbitAngle) * orbitRadius
       );
-      highwayCamLook = new THREE.Vector3(playerPos.x, 1.15, playerPos.z);
+      highwayCamLook = this._camLook.set(playerPos.x, 1.15, playerPos.z);
     } else if (this.isFirstPerson) {
       this.finaleOrbitAngle = 0;
       // Smooth first-person cockpit driver seat view without high-frequency jitter
-      highwayCamPos = playerPos
-        .clone()
+      highwayCamPos = this._camPos
+        .copy(playerPos)
         .addScaledVector(tangent, -0.05 * dirSign)
-        .addScaledVector(right, -0.35)
-        .add(new THREE.Vector3(0, 1.06, 0));
-      highwayCamLook = playerPos
-        .clone()
+        .addScaledVector(right, -0.35);
+      highwayCamPos.y += 1.06;
+      highwayCamLook = this._camLook
+        .copy(playerPos)
         .addScaledVector(tangent, 22 * dirSign)
-        .addScaledVector(right, -0.35 + this.focusSideYaw * (isMobile ? 4.5 : 7.5))
-        .add(new THREE.Vector3(0, 0.98, 0));
+        .addScaledVector(right, -0.35 + this.focusSideYaw * (isMobile ? 4.5 : 7.5));
+      highwayCamLook.y += 0.98;
     } else {
       this.finaleOrbitAngle = 0;
       const speedNorm = Math.min(1, mph / 150);
@@ -3722,16 +3764,16 @@ export class LeonidaWorld {
         (isPortrait ? 3.2 : isMobile ? 2.75 : 2.35) - speedNorm * 0.52 + heroSweepY + cineBreathY + showcaseDrop;
       const lookAhead = (isPortrait ? 13 : 10.5) + speedNorm * 4.5;
 
-      highwayCamPos = playerPos
-        .clone()
+      highwayCamPos = this._camPos
+        .copy(playerPos)
         .addScaledVector(tangent, -camBack * dirSign)
-        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.4 : 5.8) + heroSweepX + showcaseSwing + this.camLateralLag)
-        .add(new THREE.Vector3(0, camHeight, 0));
-      highwayCamLook = playerPos
-        .clone()
+        .addScaledVector(right, -this.focusSideYaw * (isMobile ? 3.4 : 5.8) + heroSweepX + showcaseSwing + this.camLateralLag);
+      highwayCamPos.y += camHeight;
+      highwayCamLook = this._camLook
+        .copy(playerPos)
         .addScaledVector(tangent, lookAhead * dirSign)
-        .addScaledVector(right, this.focusSideYaw * (isMobile ? 6 : 10.5) - this.camLateralLag * 0.25)
-        .add(new THREE.Vector3(0, 1.15 - speedNorm * 0.12, 0));
+        .addScaledVector(right, this.focusSideYaw * (isMobile ? 6 : 10.5) - this.camLateralLag * 0.25);
+      highwayCamLook.y += 1.15 - speedNorm * 0.12;
     }
 
     // Speed-reactive action FOV surge (+12 deg at top speed, -3 deg braking compression)
@@ -3752,21 +3794,21 @@ export class LeonidaWorld {
     this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
 
     const nearestLampT = THREE.MathUtils.clamp(Math.round(this.currentT * 22) / 22, 0.04, 0.96);
-    const lampPos = this.roadCurve.getPointAt(nearestLampT);
-    const lampTan = this.roadCurve.getTangentAt(nearestLampT).normalize();
-    const lampRight = new THREE.Vector3().crossVectors(lampTan, new THREE.Vector3(0, 1, 0)).normalize();
+    const lampPos = this.roadCurve.getPointAt(nearestLampT, this._p);
+    const lampTan = this.roadCurve.getTangentAt(nearestLampT, this._tan).normalize();
+    const lampRight = this._right.crossVectors(lampTan, this._up).normalize();
     const lampSide = this.laneOffset >= 0 ? 5.2 : -5.2;
-    const targetLampPos = lampPos.clone().addScaledVector(lampRight, lampSide).setY(5.0);
+    const targetLampPos = this._targetLampPos.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
     this.streetPoolLight.position.lerp(targetLampPos, 1 - Math.exp(-8.0 * dt));
 
     // Nearest event board casts neon cyan/pink light onto the wet road & car
     if (nearest && nearest.id !== 'hero' && nearest.id !== 'register') {
       const bRoadT = this.toRoadT(nearest.t);
-      const bp = this.roadCurve.getPointAt(bRoadT);
-      const bTan = this.roadCurve.getTangentAt(bRoadT).normalize();
-      const bRight = new THREE.Vector3().crossVectors(bTan, new THREE.Vector3(0, 1, 0)).normalize();
+      const bp = this.roadCurve.getPointAt(bRoadT, this._p);
+      const bTan = this.roadCurve.getTangentAt(bRoadT, this._tan).normalize();
+      const bRight = this._right.crossVectors(bTan, this._up).normalize();
       const bSide = nearest.side === 'left' ? -1 : 1;
-      const targetBoardPos = bp.clone().addScaledVector(bRight, bSide * 7.2).setY(4.5);
+      const targetBoardPos = this._targetBoardPos.copy(bp).addScaledVector(bRight, bSide * 7.2).setY(4.5);
       this.boardPoolLight.position.lerp(targetBoardPos, 1 - Math.exp(-8.0 * dt));
       const bEv = EVENTS.find((e) => e.id === nearest.id);
       this.boardPoolLight.color.setHex(bEv ? bEv.accentHex : nearest.side === 'left' ? 0x00f0ff : 0xff2e93);
