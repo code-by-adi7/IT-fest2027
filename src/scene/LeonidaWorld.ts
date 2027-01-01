@@ -1503,7 +1503,7 @@ export class LeonidaWorld {
   }
 
   private buildRoadAndSidewalks() {
-    const segments = 380;
+    const segments = this.isPhone ? 150 : 380;
     const roadHalfWidth = 5.8;
 
     const positions: number[] = [];
@@ -2255,12 +2255,14 @@ export class LeonidaWorld {
           lampGrp.updateMatrixWorld(true);
           pushMerged(mergedStreakGeos, lampStreakGeo, lampPartDummy.matrixWorld);
 
-          const halo = new THREE.Sprite(haloMat);
-          halo.position.set(-dir * 1.2, 5.26, 0);
-          halo.scale.set(0.95, 0.52, 1);
-          lampGrp.updateMatrixWorld(true);
-          halo.position.applyMatrix4(lampGrp.matrixWorld);
-          this.scene.add(halo);
+          if (!this.isPhone) {
+            const halo = new THREE.Sprite(haloMat);
+            halo.position.set(-dir * 1.2, 5.26, 0);
+            halo.scale.set(0.95, 0.52, 1);
+            lampGrp.updateMatrixWorld(true);
+            halo.position.applyMatrix4(lampGrp.matrixWorld);
+            this.scene.add(halo);
+          }
         }
 
         if (!this.USE_GLB_WORLD && dir === -1) {
