@@ -13,18 +13,20 @@
       href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/loading/hero.webp" as="image" />
   </head>
   <body>
     <!-- GTA 6 Official Launch Screen Style -->
     <div id="loading-screen">
-      <div class="gta6-sunset-bg"></div>
-      <svg class="gta6-palms" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <path d="M0,420 L0,330 Q180,300 360,340 T720,320 T1080,350 T1440,310 L1440,420 Z" fill="#090314" opacity="0.85"/>
-        <path d="M95,355 Q115,240 135,155 L146,158 Q125,245 110,355 Z" fill="#070210"/>
-        <path d="M138,158 Q80,120 35,155 Q88,142 135,165 Q95,180 65,215 Q108,185 138,168 Q175,195 215,210 Q182,175 144,162 Q195,135 235,152 Q185,120 138,158 Z" fill="#070210"/>
-        <path d="M1325,360 Q1305,230 1280,135 L1268,138 Q1292,235 1310,360 Z" fill="#070210"/>
-        <path d="M1275,138 Q1215,105 1170,145 Q1225,125 1272,146 Q1230,175 1200,205 Q1245,172 1276,152 Q1320,180 1365,195 Q1325,158 1282,144 Q1340,115 1385,132 Q1330,98 1275,138 Z" fill="#070210"/>
-      </svg>
+      <div class="gta-collage" aria-hidden="true">
+        <div class="gta-panel p-dancer" style="--d: 0.00s"><i style="background-image: url(/loading/dancer.webp)"></i></div>
+        <div class="gta-panel p-porsche" style="--d: 0.12s"><i style="background-image: url(/loading/porsche.webp)"></i></div>
+        <div class="gta-panel p-beach" style="--d: 0.24s"><i style="background-image: url(/loading/beach.webp)"></i></div>
+        <div class="gta-panel p-hero" style="--d: 0.36s"><i style="background-image: url(/loading/hero.webp)"></i></div>
+        <div class="gta-panel p-lambo" style="--d: 0.48s"><i style="background-image: url(/loading/lambo.webp)"></i></div>
+        <div class="gta-panel p-city" style="--d: 0.60s"><i style="background-image: url(/loading/city.webp)"></i></div>
+      </div>
 
       <div class="loading-top">
         <span class="loading-college">SHREE DEVI COLLEGE OF INFORMATION SCIENCE</span>

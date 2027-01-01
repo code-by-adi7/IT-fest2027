@@ -1264,7 +1264,7 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({ map: wallTex, color: 0x261a3d, metalness: 0.35, roughness: 0.65 })
     );
     boothBase.position.y = 1.8;
-    const boothScreenTex = this.createSignTexture('JOIN THE HEIST', 'REGISTRATION DESK • FREE ENTRY', '#ff2e93');
+    const boothScreenTex = this.createSignTexture('JOIN THE HEIST', 'REGISTRATION DESK • FREE ENTRY', '#ff47a0ff');
     const boothScreen = new THREE.Mesh(
       new THREE.PlaneGeometry(5.8, 2.6),
       new THREE.MeshBasicMaterial({ map: boothScreenTex, toneMapped: false })

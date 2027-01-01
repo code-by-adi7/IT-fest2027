@@ -2101,3 +2101,118 @@ body.phone-lite * {
     font-size: 0.68rem;
   }
 }
+
+/* ===== Loading screen: comic-art collage (transform/opacity only) ===== */
+@font-face {
+  font-family: 'Anton';
+  src: url('/fonts/anton.woff2') format('woff2');
+  font-display: swap;
+}
+
+#loading-screen { background: #0b0216; }
+
+.gta-collage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+
+.gta-panel {
+  position: absolute;
+  overflow: hidden;
+  animation: panelIn 0.7s cubic-bezier(0.2, 0.9, 0.25, 1) var(--d) both;
+}
+.gta-panel i {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  animation: panelZoom 9s ease-in-out var(--d) infinite alternate;
+}
+.p-dancer  { left: 0;                 top: 0;               width: calc(29% - 3px);   height: calc(68% - 3px); clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%); }
+.p-porsche { left: 0;                 top: calc(68% + 3px); width: calc(27.6% - 3px); height: calc(32% - 3px); clip-path: polygon(0 0, 97% 0, 94% 100%, 0 100%); }
+.p-beach   { left: calc(26.6% + 3px); top: 0;               width: calc(46% - 6px);   height: calc(40% - 3px); clip-path: polygon(5% 0, 100% 0, 96% 100%, 0 100%); }
+.p-hero    { left: calc(25.6% + 3px); top: calc(40% + 3px); width: calc(46% - 6px);   height: calc(60% - 3px); clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); }
+.p-lambo   { left: calc(70.6% + 3px); top: 0;               width: calc(29.4% - 3px); height: calc(52% - 3px); clip-path: polygon(7% 0, 100% 0, 100% 100%, 0 100%); }
+.p-city    { left: calc(69.6% + 3px); top: calc(52% + 3px); width: calc(30.4% - 3px); height: calc(48% - 3px); clip-path: polygon(3.5% 0, 100% 0, 100% 100%, 0 100%); }
+
+@keyframes panelIn {
+  from { opacity: 0; transform: translateY(40px) scale(1.06); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes panelZoom {
+  from { transform: scale(1); }
+  to   { transform: scale(1.09); }
+}
+
+/* darken only where text sits */
+.gta-collage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to top, rgba(11, 2, 22, 0.94), rgba(11, 2, 22, 0.35) 14%, transparent 26%),
+    radial-gradient(ellipse 36% 38% at 50% 28%, rgba(11, 2, 22, 0.55), transparent 100%);
+}
+
+#loading-screen .loading-top,
+#loading-screen .loading-bottom { position: relative; z-index: 2; }
+#loading-screen .loading-top span { background: #0b0216; color: #fff; padding: 0.25rem 0.6rem; }
+
+#loading-screen .gta6-center-lockup {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 6vh;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  margin: 0;
+}
+#loading-screen .gta6-kicker { background: #0b0216; padding: 0.25rem 0.8rem; margin-bottom: 0.5rem; }
+#loading-screen .gta6-wordmark,
+#loading-screen .gta6-numeral { font-family: 'Anton', var(--font-display); letter-spacing: 0.02em; line-height: 1; }
+#loading-screen .gta6-wordmark {
+  font-size: min(7.6vw, 13vh);
+  -webkit-text-stroke: 3px #0b0216;
+  paint-order: stroke fill;
+  text-shadow: 5px 6px 0 #ff2e93;
+}
+#loading-screen .gta6-numeral {
+  font-size: min(11vw, 20vh);
+  margin-top: 0;
+  background: linear-gradient(180deg, #fff3a8 10%, #ff9f5a 38%, #ff3d8f 66%, #8b2cf5 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(5px 6px 0 #0b0216);
+}
+#loading-screen .gta6-tagline { background: #0b0216; padding: 0.2rem 0.75rem; margin-top: 0.4rem; font-size: 0.95rem; }
+#loading-screen .enter-wrap { margin-top: 0.8rem; }
+#loading-screen .btn-enter-gta { font-family: 'Anton', var(--font-display); border: 3px solid #0b0216; border-radius: 4px; box-shadow: 5px 6px 0 #0b0216; }
+#loading-screen .enter-hint { display: none; }
+
+#loading-screen.hidden .gta-panel,
+#loading-screen.hidden .gta-panel i { animation-play-state: paused; }
+
+@media (max-width: 768px) and (orientation: portrait) {
+  .p-dancer  { left: 0;              top: 0;               width: calc(48% - 2px); height: calc(40% - 2px); clip-path: polygon(0 0, 100% 0, 94% 100%, 0 100%); }
+  .p-lambo   { left: calc(47% + 2px); top: 0;              width: calc(53% - 2px); height: calc(21% - 2px); clip-path: polygon(6% 0, 100% 0, 100% 100%, 0 100%); }
+  .p-city    { left: calc(45% + 2px); top: calc(21% + 2px); width: calc(55% - 2px); height: calc(19% - 4px); clip-path: polygon(6% 0, 100% 0, 100% 100%, 0 100%); }
+  .p-beach   { left: 0;              top: calc(40% + 2px); width: 100%;            height: calc(22% - 4px); clip-path: none; }
+  .p-hero    { left: 0;              top: calc(62% + 2px); width: 100%;            height: calc(38% - 2px); clip-path: none; }
+  .p-porsche { display: none; }
+  .p-hero i { top: -13%; bottom: 13%; }
+  .p-hero { background: #2a0c30; }
+  .gta-collage::after {
+    background:
+      linear-gradient(to top, rgba(11, 2, 22, 0.94), rgba(11, 2, 22, 0.35) 12%, transparent 22%),
+      radial-gradient(ellipse 80% 24% at 50% 47%, rgba(11, 2, 22, 0.6), transparent 100%);
+  }
+  #loading-screen .gta6-center-lockup { top: 47%; transform: translate(-50%, -50%); }
+  #loading-screen .gta6-wordmark { font-size: min(15vw, 10vh); }
+  #loading-screen .gta6-numeral { font-size: min(21vw, 14vh); }
+  #loading-screen .gta6-tagline { font-size: 0.72rem; max-width: 92vw; padding: 0.2rem 0.5rem; }
+  #loading-screen .btn-enter-gta { max-width: 100%; font-size: min(1.05rem, 4.1vw); letter-spacing: 0.04em; padding: 0.65rem 0.9rem; }
+  #loading-screen .loading-top span:first-child { font-size: 0.52rem; }
+  #loading-screen .loading-top .loading-build { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gta-panel, .gta-panel i { animation: none; }
+}
