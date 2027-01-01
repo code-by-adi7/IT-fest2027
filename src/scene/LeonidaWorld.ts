@@ -3048,6 +3048,15 @@ export class LeonidaWorld {
     let p900Scene: THREE.Group | null = null;
     let porscheScene: THREE.Group | null = null;
     let ferrariScene: THREE.Group | null = null;
+    const protoCache = new Map<THREE.Object3D, THREE.Group>();
+    const getNormalizedProto = (src: THREE.Object3D, targetLen: number, flip180: boolean) => {
+      let cached = protoCache.get(src);
+      if (!cached) {
+        cached = this.normalizeCarModel(src, targetLen, flip180);
+        protoCache.set(src, cached);
+      }
+      return cached.clone(true);
+    };
 
     const applyNpcAndShowCars = () => {
       const npcColors = [0xdc2626, 0x1d4ed8, 0xfacc15, 0xe2e8f0, 0x111827, 0x10b981, 0xb91c1c, 0xf97316, 0x64748b, 0x7c3aed, 0xff2e93, 0x00f0ff, 0xf59e0b, 0x3b82f6, 0xec4899, 0x22c55e];
@@ -3056,9 +3065,10 @@ export class LeonidaWorld {
         const isLambo = mod === 0 && lamboScene;
         const isP900 = mod === 1 && p900Scene;
         const src = isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
-        if (!src) return;
+        if (!src || npc.group.userData.srcModel === src) return;
+        npc.group.userData.srcModel = src;
 
-        const norm = this.normalizeCarModel(src, 4.45, Boolean(isLambo || isP900));
+        const norm = getNormalizedProto(src, 4.45, Boolean(isLambo || isP900));
         if (!isLambo && !isP900) {
           const npcPaint = new THREE.MeshStandardMaterial({
             color: npcColors[idx % npcColors.length],
@@ -3083,8 +3093,10 @@ export class LeonidaWorld {
         const isLambo = idx === 1 && lamboScene;
         const isP900 = idx === 2 && p900Scene;
         const src = isPorsche ? porscheScene : isLambo ? lamboScene : isP900 ? p900Scene : ferrariScene;
-        if (!src) return;
-        const norm = this.normalizeCarModel(src, 4.5, Boolean(isPorsche || isLambo || isP900));
+        if (!src || slot.userData.srcModel === src) return;
+        slot.userData.srcModel = src;
+
+        const norm = getNormalizedProto(src, 4.5, Boolean(isPorsche || isLambo || isP900));
         norm.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
             (child as THREE.Mesh).castShadow = true;
