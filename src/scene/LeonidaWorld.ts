@@ -430,10 +430,10 @@ export class LeonidaWorld {
 
     if (window.innerWidth >= 768) {
       this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(512, 512);
-      this.sunLight.shadow.camera.near = 2;
-      this.sunLight.shadow.camera.far = 120;
-      const d = 28;
+      this.sunLight.shadow.mapSize.set(1024, 1024);
+      this.sunLight.shadow.camera.near = 4;
+      this.sunLight.shadow.camera.far = 85;
+      const d = 12;
       this.sunLight.shadow.camera.left = -d;
       this.sunLight.shadow.camera.right = d;
       this.sunLight.shadow.camera.top = d;
@@ -1033,7 +1033,7 @@ export class LeonidaWorld {
         const m = obj as THREE.Mesh;
         if (m.isMesh) {
           m.frustumCulled = false;
-          m.castShadow = true;
+          m.castShadow = window.innerWidth >= 768;
           m.receiveShadow = true;
           const mats = Array.isArray(m.material) ? m.material : [m.material];
           for (const mt of mats) {
@@ -1373,7 +1373,7 @@ export class LeonidaWorld {
       });
       const bMesh = new THREE.Mesh(this.applyBuildingVertexAO(new THREE.BoxGeometry(b.w, b.h, b.d), b.h, 0.26), bMat);
       bMesh.position.set(b.x, b.h * 0.5, b.z);
-      bMesh.castShadow = true;
+      bMesh.castShadow = false;
       bMesh.receiveShadow = true;
 
       // Pastel stucco podium base
@@ -3061,7 +3061,7 @@ export class LeonidaWorld {
         model.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
             const m = child as THREE.Mesh;
-            m.castShadow = true;
+            m.castShadow = window.innerWidth >= 768;
             if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
               m.material = playerPaint;
             }
@@ -3135,7 +3135,7 @@ export class LeonidaWorld {
         const norm = getNormalizedProto(src, 4.5, Boolean(isPorsche || isLambo || isP900));
         norm.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
-            (child as THREE.Mesh).castShadow = true;
+            (child as THREE.Mesh).castShadow = window.innerWidth >= 768;
           }
         });
         slot.clear();
@@ -3565,6 +3565,13 @@ export class LeonidaWorld {
       const tDist = Math.abs(npc.t - this.currentT);
       npc.group.visible = tDist < 0.19;
       if (!npc.group.visible) continue;
+      const nearCarShadow = this.sunLight.castShadow && tDist < 0.032;
+      if (npc.group.userData.lastCast !== nearCarShadow) {
+        npc.group.userData.lastCast = nearCarShadow;
+        npc.group.traverse((c) => {
+          if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).castShadow = nearCarShadow;
+        });
+      }
       const lDist = Math.abs(npc.laneOffset - this.laneOffset);
       if (npc.avoidLane === null) {
         if (tDist < 0.055 && lDist < 2.65) {
