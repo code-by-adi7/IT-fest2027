@@ -252,7 +252,7 @@ export class ViceRadio {
     startBass.connect(this.ctx.destination);
 
     // 1. Heavy starter motor cranking (0.0s - 0.30s)
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const t = now + i * 0.1;
       const crank = this.ctx.createOscillator();
       const cFilter = this.ctx.createBiquadFilter();
@@ -272,7 +272,7 @@ export class ViceRadio {
     }
 
     // 2. Heavy supercar cold-start growl & bark (0.28s - 1.85s)
-    const catchTime = now + 0.28;
+    const catchTime = now + 0.48;
     const o1 = this.ctx.createOscillator();
     const o2 = this.ctx.createOscillator();
     const o3 = this.ctx.createOscillator();
@@ -331,8 +331,8 @@ export class ViceRadio {
     o4.stop(catchTime + 1.5);
 
     // Cold-start overrun exhaust pops
-    this.playExhaustPop(0.72, 0.95);
-    this.playExhaustPop(0.91, 0.75);
+    this.playExhaustPop(0.72, 1.95);
+    this.playExhaustPop(0.91, 1.75);
     this.playExhaustPop(1.12, 0.65);
   }
 

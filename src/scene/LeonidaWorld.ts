@@ -166,6 +166,7 @@ export class LeonidaWorld {
   private frontWheels: THREE.Group[] = [];
   private allWheels: THREE.Mesh[] = [];
   private taillights: THREE.Mesh[] = [];
+  private playerHeadlights: THREE.Mesh[] = [];
   private playerBrakeSprites: THREE.Sprite[] = [];
   private headlightFlareTex?: THREE.CanvasTexture;
   private brakelightFlareTex?: THREE.CanvasTexture;
@@ -205,8 +206,11 @@ export class LeonidaWorld {
   private carHeadlightTargetR = new THREE.Object3D();
   private carBrakeLight?: THREE.PointLight;
   private carNeonLight?: THREE.PointLight;
-  private streetPoolLight?: THREE.PointLight;
-  private boardPoolLight?: THREE.PointLight;
+  private streetLampSpot?: THREE.SpotLight;
+  private streetLampTarget = new THREE.Object3D();
+  private boardPoolLight?: THREE.SpotLight;
+  private boardPoolTarget = new THREE.Object3D();
+  private lampBulbPositions: { pos: THREE.Vector3; target: THREE.Vector3 }[] = [];
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
@@ -304,7 +308,7 @@ export class LeonidaWorld {
     this.renderer.setPixelRatio(initialPr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.86;
+    this.renderer.toneMappingExposure = 0.56;
     this.renderer.shadowMap.enabled = !this.isPhone;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
@@ -453,7 +457,7 @@ export class LeonidaWorld {
     this.hemiLight = new THREE.HemisphereLight(0x8c527a, 0x090412, 0.34);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xff6840, 1.45);
+    this.sunLight = new THREE.DirectionalLight(0xff6840, 0.95);
     this.sunLight.position.set(38, 11.5, -28);
     this.sunLight.target = this.sunTarget;
     this.scene.add(this.sunLight, this.sunTarget);
@@ -469,29 +473,56 @@ export class LeonidaWorld {
       this.sunLight.shadow.camera.top = d;
       this.sunLight.shadow.camera.bottom = -d;
       this.sunLight.shadow.bias = -0.0005;
+      this.sunLight.shadow.normalBias = 0.02;
 
-      // Procedural dynamic lighting: white headlight, crimson brake light, streetlamp, neon, & billboard reflections on dark wet asphalt
-      this.carHeadlight = new THREE.SpotLight(0xfff2d2, 125, 58, Math.PI * 0.23, 0.9, 1.05);
+      // Procedural dynamic lighting: headlight, crimson brake light, streetlamp spot, neon, & billboard reflections on dark wet asphalt
+      this.carHeadlight = new THREE.SpotLight(0xfff2d2, 125, 58, Math.PI * 0.23, 0.9, 1.25);
       this.carHeadlight.target = this.carHeadlightTarget;
-      this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
+      this.carHeadlight.castShadow = true;
+      this.carHeadlight.shadow.mapSize.set(512, 512);
+      this.carHeadlight.shadow.camera.near = 0.8;
+      this.carHeadlight.shadow.camera.far = 42;
+      this.carHeadlight.shadow.bias = -0.0006;
+      this.carHeadlight.shadow.normalBias = 0.02;
+
+      this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.15);
       this.carHeadlightR.target = this.carHeadlightTargetR;
-      this.carHeadlightR.visible = false;
-      this.carBrakeLight = new THREE.PointLight(0x800000, 1.0, 18, 1.35);
-      this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
-      this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
-      this.boardPoolLight = new THREE.PointLight(0x00f0ff, 9.0, 26, 1.55);
+      this.carHeadlightR.visible = true;
+      this.carBrakeLight = new THREE.PointLight(0x800000, 1.0, 18, 1.75);
+      this.carNeonLight = new THREE.PointLight(0x00f0ff, 7.5, 20, 1.45);
+
+      this.streetLampSpot = new THREE.SpotLight(0xffb662, 48, 28, Math.PI * 0.36, 0.75, 1.45);
+      this.streetLampSpot.target = this.streetLampTarget;
+      this.streetLampSpot.castShadow = true;
+      this.streetLampSpot.shadow.mapSize.set(512, 512);
+      this.streetLampSpot.shadow.camera.near = 0.6;
+      this.streetLampSpot.shadow.camera.far = 20;
+      this.streetLampSpot.shadow.bias = -0.0005;
+      this.streetLampSpot.shadow.normalBias = 0.02;
+
+      this.boardPoolLight = new THREE.SpotLight(0x00f0ff, 34, 30, Math.PI * 0.36, 0.78, 1.35);
+      this.boardPoolLight.target = this.boardPoolTarget;
+      this.boardPoolLight.castShadow = true;
+      this.boardPoolLight.shadow.mapSize.set(512, 512);
+      this.boardPoolLight.shadow.camera.near = 1.0;
+      this.boardPoolLight.shadow.camera.far = 28;
+      this.boardPoolLight.shadow.bias = -0.0005;
+      this.boardPoolLight.shadow.normalBias = 0.02;
+
       this.scene.add(
         this.carHeadlight,
         this.carHeadlightTarget,
         this.carBrakeLight,
         this.carNeonLight,
-        this.streetPoolLight,
-        this.boardPoolLight
+        this.streetLampSpot,
+        this.streetLampTarget,
+        this.boardPoolLight,
+        this.boardPoolTarget
       );
     }
   }
 
-  private downscaleTexture(tex: THREE.Texture, maxDim = 512) {
+  private downscaleTexture(tex: THREE.Texture, maxDim = 552) {
     const img = tex.image as { width?: number; height?: number } | undefined;
     if (!img || !img.width || !img.height) return;
     if (img.width <= maxDim && img.height <= maxDim) return;
@@ -882,7 +913,7 @@ export class LeonidaWorld {
         bumpMap: grassBump,
         bumpScale: 0.32,
         color: 0x5d7854,
-        roughness: 0.98,
+        roughness: 1.98,
         metalness: 0.0,
         envMapIntensity: 0.25,
       })
@@ -2236,30 +2267,36 @@ export class LeonidaWorld {
           lampGrp.updateMatrixWorld(true);
           pushMerged(mergedPoleGeos, lampBaseGeo, lampPartDummy.matrixWorld);
 
-          lampPartDummy.position.set(-dir * 0.65, 5.35, 0);
+          lampPartDummy.position.set(dir * 0.65, 5.35, 0);
           lampGrp.updateMatrixWorld(true);
           pushMerged(mergedPoleGeos, armGeo, lampPartDummy.matrixWorld);
 
-          lampPartDummy.position.set(-dir * 1.2, 5.36, 0);
+          lampPartDummy.position.set(dir * 1.2, 5.36, 0);
           lampGrp.updateMatrixWorld(true);
           pushMerged(mergedPoleGeos, lampHoodGeo, lampPartDummy.matrixWorld);
 
-          lampPartDummy.position.set(-dir * 1.2, 5.28, 0);
+          lampPartDummy.position.set(dir * 1.2, 5.28, 0);
           lampGrp.updateMatrixWorld(true);
           pushMerged(mergedBulbGeos, bulbGeo, lampPartDummy.matrixWorld);
+          if (!this.isPhone) {
+            const bulbWorldPos = new THREE.Vector3();
+            lampPartDummy.getWorldPosition(bulbWorldPos);
+            const roadTargetPos = p.clone().addScaledVector(right, dir * 1.8).setY(0);
+            this.lampBulbPositions.push({ pos: bulbWorldPos, target: roadTargetPos });
+          }
 
-          lampPartDummy.position.set(-dir * 1.4, 0.036, 0);
+          lampPartDummy.position.set(dir * 1.4, 0.036, 0);
           lampPartDummy.rotation.set(-Math.PI / 2, 0, 0);
           lampGrp.updateMatrixWorld(true);
           pushMerged(mergedPoolGeos, lampPoolGeo, lampPartDummy.matrixWorld);
 
-          lampPartDummy.position.set(-dir * 1.6, 0.038, 0);
+          lampPartDummy.position.set(dir * 1.6, 0.038, 0);
           lampGrp.updateMatrixWorld(true);
           pushMerged(mergedStreakGeos, lampStreakGeo, lampPartDummy.matrixWorld);
 
           if (!this.isPhone) {
             const halo = new THREE.Sprite(haloMat);
-            halo.position.set(-dir * 1.2, 5.26, 0);
+            halo.position.set(dir * 1.2, 5.26, 0);
             halo.scale.set(0.95, 0.52, 1);
             lampGrp.updateMatrixWorld(true);
             halo.position.applyMatrix4(lampGrp.matrixWorld);
@@ -3008,10 +3045,21 @@ export class LeonidaWorld {
           full.includes('turn_signal'));
       if (isFrontLight) {
         const isDrl = meshName === 'leds' || full.includes('turn_signal');
-        m.material = new THREE.MeshBasicMaterial({
-          color: isDrl ? 0xffe4a0 : 0xfff8e8,
-          toneMapped: false,
-        });
+        if (trackPlayerBrakes) {
+          m.material = new THREE.MeshStandardMaterial({
+            color: 0x1e222b,
+            emissive: new THREE.Color(isDrl ? 0xffe4a0 : 0xfff8e8),
+            emissiveIntensity: 0,
+            roughness: 0.14,
+            metalness: 0.15,
+          });
+          this.playerHeadlights.push(m);
+        } else {
+          m.material = new THREE.MeshBasicMaterial({
+            color: isDrl ? 0xffe4a0 : 0xfff8e8,
+            toneMapped: false,
+          });
+        }
         m.castShadow = false;
         return;
       }
@@ -3167,6 +3215,7 @@ export class LeonidaWorld {
         this.allWheels = realWheels;
         this.frontWheels = [];
         this.taillights = [];
+        this.playerHeadlights = [];
         this.playerBrakeSprites = [];
         this.applyTransparentGlass(model, true);
         ferrariScene = model;
@@ -3956,13 +4005,23 @@ export class LeonidaWorld {
       fw.rotation.y = THREE.MathUtils.lerp(fw.rotation.y, wheelSteer, 0.15);
     });
 
-    // Brighten brake lights when braking, reversing, or stopped!
-    const isBraking = mph < this.prevMph - 1 || this.velocity < -0.0005 || mph < 2;
+    // Turn Ferrari GLB headlights & taillights on/off according to driving state
+    const isDriving = !isParkedAtEnd && (mph >= 1 || Math.abs(this.velocity) > 0.0001 || normProgress > 0.005);
+    const isBraking = !isParkedAtEnd && (mph < this.prevMph - 1 || this.velocity < -0.0005 || mph < 2);
     this.prevMph = mph;
+    const headTargetIntensity = isDriving ? 2.4 : 0.0;
+    const headLerp = 1 - Math.exp(-10 * dt);
+    this.playerHeadlights.forEach((h) => {
+      const mat = h.material as THREE.MeshStandardMaterial;
+      if ('emissiveIntensity' in mat) {
+        mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, headTargetIntensity, headLerp);
+      }
+    });
+    const tailTargetIntensity = isParkedAtEnd ? 0.05 : isBraking ? 2.2 : 0.75;
     this.taillights.forEach((t) => {
       const mat = t.material as THREE.MeshPhysicalMaterial | THREE.MeshBasicMaterial;
       if ('emissiveIntensity' in mat) {
-        mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, isBraking ? 2.1 : 0.75, 0.25);
+        mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, tailTargetIntensity, 0.25);
       } else {
         mat.color.setHex(isBraking ? 0xff1e3c : 0xc40a26);
       }
@@ -4058,23 +4117,36 @@ export class LeonidaWorld {
     }
 
     // Procedural dynamic lighting updates (desktop only; phones use hemiLight + sunLight + emissives/decals)
-    if (!this.isPhone && this.carHeadlight && this.carBrakeLight && this.carNeonLight && this.streetPoolLight && this.boardPoolLight) {
-      this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).setY(0.78);
-      this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 15.0).setY(0.0);
+    if (!this.isPhone && this.carHeadlight && this.carBrakeLight && this.carNeonLight && this.streetLampSpot && this.boardPoolLight) {
+      this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.25).setY(0.72);
+      this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 18.0).setY(0.0);
+      this.carHeadlight.intensity = THREE.MathUtils.lerp(this.carHeadlight.intensity, isDriving ? 125 : 0, 1 - Math.exp(-10 * dt));
+      if (this.carHeadlightR) {
+        this.carHeadlightR.intensity = THREE.MathUtils.lerp(this.carHeadlightR.intensity, isDriving ? 95 : 0, 1 - Math.exp(-10 * dt));
+      }
       this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
-      this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 18.0 : 6.8, 0.2);
+      this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isParkedAtEnd ? 0.5 : isBraking ? 18.0 : 6.8, 0.2);
       this.carNeonLight.position.copy(playerPos).setY(0.55);
       this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
 
-      const nearestLampT = THREE.MathUtils.clamp(Math.round(this.currentT * 22) / 22, 0.04, 0.96);
-      const lampPos = this.roadCurve.getPointAt(nearestLampT, this._p);
-      const lampTan = this.roadCurve.getTangentAt(nearestLampT, this._tan).normalize();
-      const lampRight = this._right.crossVectors(lampTan, this._up).normalize();
-      const lampSide = this.laneOffset >= 0 ? 5.2 : -5.2;
-      const targetLampPos = this._targetLampPos.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
-      this.streetPoolLight.position.lerp(targetLampPos, 1 - Math.exp(-8.0 * dt));
+      // Snap the shadow-casting streetlamp spotlight to the actual nearest streetlamp bulb object
+      if (this.lampBulbPositions.length > 0) {
+        let bestBulb = this.lampBulbPositions[0];
+        let bestDistSq = playerPos.distanceToSquared(bestBulb.pos);
+        for (let i = 1; i < this.lampBulbPositions.length; i++) {
+          const dSq = playerPos.distanceToSquared(this.lampBulbPositions[i].pos);
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestBulb = this.lampBulbPositions[i];
+          }
+        }
+        this.streetLampSpot.position.copy(bestBulb.pos);
+        this.streetLampTarget.position.copy(bestBulb.target);
+        const fade = THREE.MathUtils.clamp(1 - bestDistSq / (22 * 22), 0.15, 1);
+        this.streetLampSpot.intensity = 48 * fade;
+      }
 
-      // Nearest event board casts neon cyan/pink light onto the wet road & car
+      // Nearest event board casts neon cyan/pink light & shadow onto the wet road & car
       if (nearest && nearest.id !== 'hero' && nearest.id !== 'register') {
         const bRoadT = this.toRoadT(nearest.t);
         const bp = this.roadCurve.getPointAt(bRoadT, this._p);
@@ -4082,7 +4154,9 @@ export class LeonidaWorld {
         const bRight = this._right.crossVectors(bTan, this._up).normalize();
         const bSide = nearest.side === 'left' ? -1 : 1;
         const targetBoardPos = this._targetBoardPos.copy(bp).addScaledVector(bRight, bSide * 7.2).setY(4.5);
-        this.boardPoolLight.position.lerp(targetBoardPos, 1 - Math.exp(-8.0 * dt));
+        const lerpAlpha = 1 - Math.exp(-8.0 * dt);
+        this.boardPoolLight.position.lerp(targetBoardPos, lerpAlpha);
+        this.boardPoolTarget.position.lerp(bp, lerpAlpha);
         const bEv = EVENTS.find((e) => e.id === nearest.id);
         this.boardPoolLight.color.setHex(bEv ? bEv.accentHex : nearest.side === 'left' ? 0x00f0ff : 0xff2e93);
       }
