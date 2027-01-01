@@ -690,6 +690,18 @@ export class LeonidaWorld {
     return new THREE.CanvasTexture(c);
   }
 
+  private sharedDraco: DRACOLoader | null = null;
+
+  private getSharedDraco(): DRACOLoader {
+    if (!this.sharedDraco) {
+      const draco = new DRACOLoader();
+      draco.setDecoderPath('/draco/');
+      draco.setWorkerLimit(1);
+      this.sharedDraco = draco;
+    }
+    return this.sharedDraco;
+  }
+
   private applyBuildingVertexAO(geom: THREE.BufferGeometry, height: number, minAO = 0.28): THREE.BufferGeometry {
     const pos = geom.attributes.position;
     const colors = new Float32Array(pos.count * 3);
@@ -985,9 +997,7 @@ export class LeonidaWorld {
 
     this.loadLuciaFn = () => {
       const luciaLoader = new GLTFLoader();
-      const draco = new DRACOLoader();
-      draco.setDecoderPath('/draco/');
-      luciaLoader.setDRACOLoader(draco);
+      luciaLoader.setDRACOLoader(this.getSharedDraco());
 
       luciaLoader.load('/models/gta_6_lucia.glb', (gltf) => {
         const luciaModel = gltf.scene;
@@ -2940,12 +2950,10 @@ export class LeonidaWorld {
     this.taillights = built.taillights;
     this.carGroup.add(this.carBody);
 
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('/draco/');
     const loader = new GLTFLoader();
-    loader.setDRACOLoader(draco);
+    loader.setDRACOLoader(this.getSharedDraco());
 
-    // 1. Load Ferrari FIRST with full bandwidth, then stagger secondary GLBs with brief yields
+    // 1. Load Ferrari FIRST with full bandwidth, then stagger secondary GLBs with generous yields so scroll stays responsive
     const loadSecondaryCars = () => {
       setTimeout(() => {
         loader.load('/models/2010_lamborghini_reventon_roadster.glb', (gltf) => {
@@ -2957,22 +2965,24 @@ export class LeonidaWorld {
               applyNpcAndShowCars();
               setTimeout(() => {
                 this.loadLuciaFn?.();
-                loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf3) => {
-                  porscheScene = gltf3.scene;
-                  applyNpcAndShowCars();
-                  setTimeout(() => this.loadPedestrianGlbsFn?.(), 400);
-                }, undefined, () => setTimeout(() => this.loadPedestrianGlbsFn?.(), 400));
-              }, 350);
+                setTimeout(() => {
+                  loader.load('/models/free_1975_porsche_911_930_turbo.glb', (gltf3) => {
+                    porscheScene = gltf3.scene;
+                    applyNpcAndShowCars();
+                    setTimeout(() => this.loadPedestrianGlbsFn?.(), 900);
+                  }, undefined, () => setTimeout(() => this.loadPedestrianGlbsFn?.(), 900));
+                }, 800);
+              }, 800);
             }, undefined, () => {
               this.loadLuciaFn?.();
-              setTimeout(() => this.loadPedestrianGlbsFn?.(), 400);
+              setTimeout(() => this.loadPedestrianGlbsFn?.(), 900);
             });
-          }, 350);
+          }, 800);
         }, undefined, () => {
           this.loadLuciaFn?.();
-          setTimeout(() => this.loadPedestrianGlbsFn?.(), 400);
+          setTimeout(() => this.loadPedestrianGlbsFn?.(), 900);
         });
-      }, 600);
+      }, 1200);
     };
 
     const loadPlayerFerrari = (retriesLeft: number) => {
@@ -3068,24 +3078,26 @@ export class LeonidaWorld {
         if (!src || npc.group.userData.srcModel === src) return;
         npc.group.userData.srcModel = src;
 
-        const norm = getNormalizedProto(src, 4.45, Boolean(isLambo || isP900));
-        if (!isLambo && !isP900) {
-          const npcPaint = new THREE.MeshStandardMaterial({
-            color: npcColors[idx % npcColors.length],
-            metalness: 0.88,
-            roughness: 0.16,
-          });
-          norm.traverse((child) => {
-            if ((child as THREE.Mesh).isMesh) {
-              const m = child as THREE.Mesh;
-              if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
-                m.material = npcPaint;
+        setTimeout(() => {
+          const norm = getNormalizedProto(src, 4.45, Boolean(isLambo || isP900));
+          if (!isLambo && !isP900) {
+            const npcPaint = new THREE.MeshStandardMaterial({
+              color: npcColors[idx % npcColors.length],
+              metalness: 0.88,
+              roughness: 0.16,
+            });
+            norm.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) {
+                const m = child as THREE.Mesh;
+                if (m.name === 'body' || (m.material as THREE.MeshStandardMaterial)?.name === 'body') {
+                  m.material = npcPaint;
+                }
               }
-            }
-          });
-        }
-        npc.group.clear();
-        npc.group.add(norm);
+            });
+          }
+          npc.group.clear();
+          npc.group.add(norm);
+        }, idx * 45);
       });
 
       this.plazaShowCars.forEach((slot, idx) => {
@@ -3174,35 +3186,38 @@ export class LeonidaWorld {
 
       indices.forEach((pedIdx, k) => {
         const ped = this.pedestrians[pedIdx];
-        const clone = SkeletonUtils.clone(gltf.scene);
-        const heightVar = 0.94 + (pedIdx % 4) * 0.05;
-        clone.scale.setScalar(baseScale * heightVar);
-        clone.rotation.y = extraRotY;
+        if (!ped) return;
+        setTimeout(() => {
+          const clone = SkeletonUtils.clone(gltf.scene);
+          const heightVar = 0.94 + (pedIdx % 4) * 0.05;
+          clone.scale.setScalar(baseScale * heightVar);
+          clone.rotation.y = extraRotY;
 
-        // Give each NPC a distinct outfit tint
-        const tint = outfitTints[(pedIdx + k) % outfitTints.length];
-        clone.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const m = child as THREE.Mesh;
-            if (m.material && !Array.isArray(m.material)) {
-              const matClone = m.material.clone() as THREE.MeshStandardMaterial;
-              if (matClone.color) {
-                matClone.color.multiply(new THREE.Color(tint));
+          // Give each NPC a distinct outfit tint
+          const tint = outfitTints[(pedIdx + k) % outfitTints.length];
+          clone.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const m = child as THREE.Mesh;
+              if (m.material && !Array.isArray(m.material)) {
+                const matClone = m.material.clone() as THREE.MeshStandardMaterial;
+                if (matClone.color) {
+                  matClone.color.multiply(new THREE.Color(tint));
+                }
+                m.material = matClone;
               }
-              m.material = matClone;
             }
+          });
+
+          ped.group.add(clone);
+
+          if (walkClip) {
+            const mixer = new THREE.AnimationMixer(clone);
+            const action = mixer.clipAction(walkClip);
+            action.play();
+            mixer.update(pedIdx * 0.37);
+            ped.mixer = mixer;
           }
-        });
-
-        ped.group.add(clone);
-
-        if (walkClip) {
-          const mixer = new THREE.AnimationMixer(clone);
-          const action = mixer.clipAction(walkClip);
-          action.play();
-          mixer.update(pedIdx * 0.37);
-          ped.mixer = mixer;
-        }
+        }, k * 90);
       });
     };
 
