@@ -15,6 +15,56 @@
     />
   </head>
   <body>
+    <!-- GTA 6 Official Launch Screen Style -->
+    <div id="loading-screen">
+      <div class="gta6-sunset-bg"></div>
+      <svg class="gta6-palms" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <path d="M0,420 L0,330 Q180,300 360,340 T720,320 T1080,350 T1440,310 L1440,420 Z" fill="#090314" opacity="0.85"/>
+        <path d="M95,355 Q115,240 135,155 L146,158 Q125,245 110,355 Z" fill="#070210"/>
+        <path d="M138,158 Q80,120 35,155 Q88,142 135,165 Q95,180 65,215 Q108,185 138,168 Q175,195 215,210 Q182,175 144,162 Q195,135 235,152 Q185,120 138,158 Z" fill="#070210"/>
+        <path d="M1325,360 Q1305,230 1280,135 L1268,138 Q1292,235 1310,360 Z" fill="#070210"/>
+        <path d="M1275,138 Q1215,105 1170,145 Q1225,125 1272,146 Q1230,175 1200,205 Q1245,172 1276,152 Q1320,180 1365,195 Q1325,158 1282,144 Q1340,115 1385,132 Q1330,98 1275,138 Z" fill="#070210"/>
+      </svg>
+
+      <div class="loading-top">
+        <span class="loading-college">SHREE DEVI COLLEGE OF INFORMATION SCIENCE</span>
+        <span class="loading-build">LEONIDA // 26-27</span>
+      </div>
+
+      <div class="gta6-center-lockup">
+        <div class="gta6-kicker">GRAND TECHNICAL FEST</div>
+        <div class="gta6-logo-stack">
+          <div class="gta6-wordmark">TECHFIESTA</div>
+          <div class="gta6-numeral">26–27</div>
+        </div>
+        <p class="gta6-tagline">Welcome to Leonida. Pick your mission. Own the city.</p>
+        <div id="enter-wrap" class="enter-wrap" style="display:none;">
+          <button class="btn-enter-gta" id="btn-enter-leonida">
+            <span class="btn-enter-dot"></span>
+            START ENGINE &amp; ENTER LEONIDA
+          </button>
+          <div class="enter-hint">FULLSCREEN • V8 COLD START • FLOWER IN A HURRICANE</div>
+        </div>
+      </div>
+
+      <div class="loading-bottom">
+        <div class="loading-tip-row">
+          <span class="tip-pill">TIP</span>
+          <span class="loading-tip" id="loading-tip">Read the rules before you start the heist.</span>
+        </div>
+        <div class="loading-bar-wrap">
+          <div class="loading-bar-fill" id="loading-bar"></div>
+        </div>
+        <div class="loading-status-row">
+          <span style="display:inline-flex; align-items:center; gap:0.5rem;">
+            <span class="gta-spinner"></span>
+            <span id="loading-status-text">LOADING LEONIDA...</span>
+          </span>
+          <span id="loading-pct">0%</span>
+        </div>
+      </div>
+    </div>
+
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

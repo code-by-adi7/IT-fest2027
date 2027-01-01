@@ -32,56 +32,6 @@ app.innerHTML = `
   <canvas id="scene-canvas"></canvas>
   <div class="vignette-overlay"></div>
 
-  <!-- GTA 6 Official Launch Screen Style -->
-  <div id="loading-screen">
-    <div class="gta6-sunset-bg"></div>
-    <svg class="gta6-palms" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <path d="M0,420 L0,330 Q180,300 360,340 T720,320 T1080,350 T1440,310 L1440,420 Z" fill="#090314" opacity="0.85"/>
-      <path d="M95,355 Q115,240 135,155 L146,158 Q125,245 110,355 Z" fill="#070210"/>
-      <path d="M138,158 Q80,120 35,155 Q88,142 135,165 Q95,180 65,215 Q108,185 138,168 Q175,195 215,210 Q182,175 144,162 Q195,135 235,152 Q185,120 138,158 Z" fill="#070210"/>
-      <path d="M1325,360 Q1305,230 1280,135 L1268,138 Q1292,235 1310,360 Z" fill="#070210"/>
-      <path d="M1275,138 Q1215,105 1170,145 Q1225,125 1272,146 Q1230,175 1200,205 Q1245,172 1276,152 Q1320,180 1365,195 Q1325,158 1282,144 Q1340,115 1385,132 Q1330,98 1275,138 Z" fill="#070210"/>
-    </svg>
-
-    <div class="loading-top">
-      <span class="loading-college">SHREE DEVI COLLEGE OF INFORMATION SCIENCE</span>
-      <span class="loading-build">LEONIDA // 26-27</span>
-    </div>
-
-    <div class="gta6-center-lockup">
-      <div class="gta6-kicker">GRAND TECHNICAL FEST</div>
-      <div class="gta6-logo-stack">
-        <div class="gta6-wordmark">TECHFIESTA</div>
-        <div class="gta6-numeral">26–27</div>
-      </div>
-      <p class="gta6-tagline">${HERO_DATA.subtitle}</p>
-      <div id="enter-wrap" class="enter-wrap" style="display:none;">
-        <button class="btn-enter-gta" id="btn-enter-leonida">
-          <span class="btn-enter-dot"></span>
-          START ENGINE &amp; ENTER LEONIDA
-        </button>
-        <div class="enter-hint">FULLSCREEN • V8 COLD START • FLOWER IN A HURRICANE</div>
-      </div>
-    </div>
-
-    <div class="loading-bottom">
-      <div class="loading-tip-row">
-        <span class="tip-pill">TIP</span>
-        <span class="loading-tip" id="loading-tip">${LOADING_TIPS[0].replace('Tip: ', '')}</span>
-      </div>
-      <div class="loading-bar-wrap">
-        <div class="loading-bar-fill" id="loading-bar"></div>
-      </div>
-      <div class="loading-status-row">
-        <span style="display:inline-flex; align-items:center; gap:0.5rem;">
-          <span class="gta-spinner"></span>
-          <span id="loading-status-text">LOADING LEONIDA...</span>
-        </span>
-        <span id="loading-pct">0%</span>
-      </div>
-    </div>
-  </div>
-
   <!-- Top HUD -->
   <header class="top-hud">
     <div class="brand-pill" id="brand-home">
@@ -98,13 +48,25 @@ app.innerHTML = `
       <button class="nav-pill" data-jump="crew">CREW</button>
     </nav>
 
-    <div class="top-right-actions">
-      <button class="radio-pill" id="btn-radio" title="GTA 6 - Flower In A Hurricane">
-        <span class="radio-bars"><span></span><span></span><span></span></span>
-        <span id="radio-label">FLOWER IN A HURRICANE</span>
-      </button>
-      <button class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Open Menu">☰ MENU</button>
-      <button class="hud-cta" id="btn-register-top">REGISTER</button>
+    <div class="top-right-col">
+      <div class="top-right-actions">
+        <button class="radio-pill" id="btn-radio" title="Vice FM - Flower In A Hurricane">
+          <span class="radio-bars"><span></span><span></span><span></span></span>
+          <span id="radio-label">FLOWER IN A HURRICANE</span>
+        </button>
+        <button class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Open Menu">☰ MENU</button>
+        <button class="hud-cta" id="btn-register-top">REGISTER</button>
+      </div>
+      <div class="wanted-hud" id="wanted-hud" aria-label="Drive Progress and Missions Visited">
+        <div class="wanted-stars" id="wanted-stars">
+          ${[0, 1, 2, 3, 4]
+            .map(
+              (i) => `<svg class="wanted-star" data-star="${i}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>`
+            )
+            .join('')}
+        </div>
+        <span class="missions-counter" id="missions-counter">MISSIONS 0/${EVENTS.length}</span>
+      </div>
     </div>
   </header>
 
@@ -151,10 +113,16 @@ app.innerHTML = `
     </div>
   </section>
 
-  <!-- Smooth Floating Interactive Event Console (No teleportation, no round walls) -->
+  <!-- New Mission Slide-In Banner -->
+  <div class="mission-banner" id="mission-banner" aria-hidden="true">
+    <div class="mission-banner-kicker">NEW MISSION</div>
+    <div class="mission-banner-name" id="mission-banner-name">WEB DESIGNING</div>
+  </div>
+
+  <!-- Smooth Floating Interactive Event Console (Mission Briefing) -->
   <aside class="event-console side-left" id="event-console">
     <div class="console-top">
-      <span class="console-kicker" id="console-kicker">LEFT SIDE • MISSION</span>
+      <span class="console-kicker" id="console-kicker">MISSION BRIEFING • LEFT SIDE</span>
       <div class="console-nav">
         <button class="console-arrow" id="console-prev" title="Previous Stop">◀</button>
         <button class="console-arrow" id="console-next" title="Next Stop">▶</button>
@@ -166,40 +134,59 @@ app.innerHTML = `
     <div class="console-tabs" id="console-tabs"></div>
     <div class="console-body" id="console-body"></div>
     <div class="console-footer" id="console-footer">
-      <button class="btn-primary" id="console-reg-btn" style="flex:1; padding:0.55rem 1rem; font-size:1.05rem;">REGISTER NOW</button>
+      <button class="btn-primary" id="console-reg-btn" style="flex:1; padding:0.55rem 1rem; font-size:1.05rem;">ACCEPT MISSION • REGISTER</button>
     </div>
   </aside>
 
   <!-- Bottom HUD -->
   <div class="bottom-hud" id="bottom-hud">
-    <div class="minimap-box">
-      <div class="minimap-header">
-        <span>LEONIDA GPS MAP</span>
-        <span id="gps-pct">0%</span>
-      </div>
-      <svg viewBox="0 0 180 120" style="width:100%; height:92px; border-radius:8px; background:#0d1326 url('/textures/miami-map.jpg') center/cover no-repeat; margin-bottom:0.4rem; border:1px solid rgba(255,255,255,0.18);">
-        <!-- Ocean & Beach -->
-        <rect x="125" y="0" width="55" height="120" fill="#0a2b4a" />
-        <rect x="115" y="0" width="10" height="120" fill="#4f3e38" />
-        <!-- City Blocks -->
-        <rect x="10" y="10" width="32" height="22" rx="3" fill="#1b1530" />
-        <rect x="14" y="42" width="28" height="26" rx="3" fill="#1b1530" />
-        <rect x="12" y="78" width="30" height="28" rx="3" fill="#1b1530" />
-        <!-- Winding Highway -->
-        <path d="M 80 112 C 95 90, 62 72, 92 52 C 110 38, 66 22, 82 8" fill="none" stroke="#3b364d" stroke-width="10" stroke-linecap="round" />
-        <path d="M 80 112 C 95 90, 62 72, 92 52 C 110 38, 66 22, 82 8" fill="none" stroke="#eab308" stroke-width="1.2" stroke-dasharray="4 3" />
-        <!-- Live Player Blip -->
-        <circle id="map-player-dot" cx="80" cy="110" r="4.5" fill="#00f0ff" stroke="#ffffff" stroke-width="1.5" />
-      </svg>
-      <div class="minimap-track">
-        ${ROAD_STOPS.map(
+    <div class="radar-wrap" id="radar-wrap">
+      <div class="radar-stoplist" id="radar-stoplist">
+        <div class="minimap-header">
+          <span>LEONIDA RADAR</span>
+          <span id="gps-pct">0%</span>
+        </div>
+        <div class="minimap-track" id="radar-track">
+          ${ROAD_STOPS.map(
   (s) => `
-          <button class="minimap-stop" data-stop-id="${s.id}" data-t="${s.t}">
-            <span class="blip"></span>
-            <span>${s.label}</span>
-          </button>`
+            <button class="minimap-stop" data-stop-id="${s.id}" data-t="${s.t}">
+              <span class="blip"></span>
+              <span>${s.label}</span>
+            </button>`
 ).join('')}
+        </div>
       </div>
+      <button class="radar-btn" id="radar-btn" type="button" title="Toggle Mission Stops" aria-expanded="false">
+        <svg class="radar-svg" viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <radialGradient id="radarBg" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#11192c" />
+              <stop offset="100%" stop-color="#060911" />
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="60" r="58" fill="url(#radarBg)" />
+          <!-- Radar Grid Rings & Crosshairs -->
+          <circle cx="60" cy="60" r="42" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1" />
+          <circle cx="60" cy="60" r="24" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1" />
+          <line x1="60" y1="4" x2="60" y2="116" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+          <line x1="4" y1="60" x2="116" y2="60" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+          <!-- Dark District Blocks -->
+          <rect x="20" y="24" width="22" height="16" rx="2" fill="rgba(255,255,255,0.05)" />
+          <rect x="18" y="50" width="20" height="22" rx="2" fill="rgba(255,255,255,0.05)" />
+          <rect x="76" y="26" width="22" height="18" rx="2" fill="rgba(255,255,255,0.05)" />
+          <rect x="78" y="56" width="20" height="24" rx="2" fill="rgba(255,255,255,0.05)" />
+          <!-- Winding Highway -->
+          <path d="M 60 108 C 72 86, 46 68, 68 48 C 82 34, 50 20, 60 10" fill="none" stroke="#263147" stroke-width="7" stroke-linecap="round" />
+          <path d="M 60 108 C 72 86, 46 68, 68 48 C 82 34, 50 20, 60 10" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1" stroke-dasharray="3 3" />
+          <!-- Event Blips -->
+          <g id="radar-blips"></g>
+          <!-- Player Directional Arrow -->
+          <g id="radar-player-arrow" transform="translate(60, 106)">
+            <polygon points="0,-6 4.5,4.5 0,2.2 -4.5,4.5" fill="#00f0ff" stroke="#ffffff" stroke-width="1" />
+          </g>
+        </svg>
+        <span class="radar-north">N</span>
+      </button>
     </div>
 
     <div class="mobile-drive-controls">
@@ -308,6 +295,15 @@ app.innerHTML = `
       </form>
     </div>
   </div>
+
+  <!-- Full-Screen Mission Passed Overlay -->
+  <div class="mission-passed-overlay" id="mission-passed-overlay" aria-hidden="true">
+    <div class="mission-passed-card">
+      <div class="mission-passed-title">MISSION PASSED</div>
+      <div class="mission-passed-sub">REGISTRATION CONFIRMED</div>
+      <div class="mission-passed-code" id="mission-passed-code">TF26-000000</div>
+    </div>
+  </div>
 `;
 
 // ================= RADIO (GTA 6 SYNTHWAVE) =================
@@ -408,12 +404,94 @@ const speedVal = document.getElementById('speed-val')!;
 const gearVal = document.getElementById('gear-val')!;
 const zoneLabel = document.getElementById('zone-label')!;
 const gpsPct = document.getElementById('gps-pct')!;
+const radarWrap = document.getElementById('radar-wrap')!;
+const radarBtn = document.getElementById('radar-btn')!;
+const radarStoplist = document.getElementById('radar-stoplist')!;
+const radarTrack = document.getElementById('radar-track')!;
+const radarBlips = document.getElementById('radar-blips')!;
+const radarPlayerArrow = document.getElementById('radar-player-arrow');
+const wantedStarEls = Array.from(document.querySelectorAll<SVGElement>('#wanted-stars .wanted-star'));
+const missionsCounter = document.getElementById('missions-counter')!;
+const missionBanner = document.getElementById('mission-banner')!;
+const missionBannerName = document.getElementById('mission-banner-name')!;
+const missionPassedOverlay = document.getElementById('mission-passed-overlay')!;
+const missionPassedCode = document.getElementById('mission-passed-code')!;
 const regModal = document.getElementById('register-modal')!;
 const endFooter = document.getElementById('end-footer')!;
 const hasTeammateCheck = document.getElementById('reg-has-teammate') as HTMLInputElement;
 const teammateFields = document.getElementById('teammate-fields')!;
 const regYearSelect = document.getElementById('reg-year') as HTMLSelectElement;
 const regNoInput = document.getElementById('reg-regno') as HTMLInputElement;
+
+const visitedEvents = new Set<string>();
+const announcedEvents = new Set<string>();
+let missionBannerTimer: number | undefined;
+let missionPassedTimer: number | undefined;
+
+function getRadarRoadPoint(t: number): { x: number; y: number } {
+  const clamped = Math.max(0, Math.min(1, t));
+  return {
+    x: 60 + Math.sin(clamped * Math.PI * 3.2) * 10,
+    y: 106 - clamped * 94,
+  };
+}
+
+function renderRadarBlips() {
+  radarBlips.innerHTML = EVENTS.map((ev) => {
+    const pt = getRadarRoadPoint(ev.tPos);
+    const offsetX = ev.side === 'left' ? -7 : 7;
+    return `<circle cx="${(pt.x + offsetX).toFixed(1)}" cy="${pt.y.toFixed(1)}" r="3.4" fill="${ev.accentColor}" stroke="#060911" stroke-width="1" />`;
+  }).join('');
+}
+
+function updateMissionsCounter() {
+  missionsCounter.textContent = `MISSIONS ${visitedEvents.size}/${EVENTS.length}`;
+}
+
+function showNewMissionBanner(eventName: string) {
+  missionBannerName.textContent = eventName;
+  missionBanner.classList.add('visible');
+  if (missionBannerTimer) window.clearTimeout(missionBannerTimer);
+  missionBannerTimer = window.setTimeout(() => {
+    missionBanner.classList.remove('visible');
+  }, 1500);
+}
+
+function showMissionPassed(code: string) {
+  missionPassedCode.textContent = code;
+  missionPassedOverlay.classList.add('visible');
+  if (missionPassedTimer) window.clearTimeout(missionPassedTimer);
+  missionPassedTimer = window.setTimeout(() => {
+    missionPassedOverlay.classList.remove('visible');
+  }, 2500);
+}
+
+function bindRadarStopClicks() {
+  radarTrack.querySelectorAll<HTMLButtonElement>('.minimap-stop').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      scrollToT(parseFloat(btn.dataset.t || '0.02'));
+      radarStoplist.classList.remove('open');
+      radarBtn.setAttribute('aria-expanded', 'false');
+    });
+  });
+}
+
+renderRadarBlips();
+updateMissionsCounter();
+bindRadarStopClicks();
+
+radarBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isOpen = radarStoplist.classList.toggle('open');
+  radarBtn.setAttribute('aria-expanded', String(isOpen));
+});
+
+document.addEventListener('click', (e) => {
+  if (!radarWrap.contains(e.target as Node)) {
+    radarStoplist.classList.remove('open');
+    radarBtn.setAttribute('aria-expanded', 'false');
+  }
+});
 
 const updateRegNoPlaceholder = () => {
   const prefix = regYearSelect.value === '3' ? 'U05IS24S0' : 'U05IS25S0';
@@ -430,6 +508,9 @@ let currentStopIndex = 0;
 let activeConsoleStopId: string | null = null;
 let prevMph = 0;
 let lastHeroT = -1;
+
+// Let the loading screen paint before the heavy 3D setup starts
+await new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 0)));
 
 const world = new LeonidaWorld(canvas, {
   onLoadProgress: (pct) => {
@@ -455,14 +536,18 @@ const world = new LeonidaWorld(canvas, {
   onStopChange: (stop, progress) => {
     gpsPct.textContent = `${Math.round(progress * 100)}%`;
 
-    // Update live player dot on GTA GPS Map
-    const dot = document.getElementById('map-player-dot');
-    if (dot) {
-      const y = 110 - progress * 100;
-      const x = 82 + Math.sin(progress * Math.PI * 3.2) * 14;
-      dot.setAttribute('cx', x.toFixed(1));
-      dot.setAttribute('cy', y.toFixed(1));
+    // Update live player arrow on round radar
+    if (radarPlayerArrow) {
+      const pt = getRadarRoadPoint(progress);
+      const nextPt = getRadarRoadPoint(Math.min(1, progress + 0.02));
+      const angleDeg = (Math.atan2(nextPt.x - pt.x, -(nextPt.y - pt.y)) * 180) / Math.PI;
+      radarPlayerArrow.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) rotate(${angleDeg.toFixed(1)})`);
     }
+
+    // Light up wanted stars as user drives further
+    wantedStarEls.forEach((star, i) => {
+      star.classList.toggle('lit', progress >= (i + 1) * 0.18);
+    });
 
     // Scroll-driven 3D fly-through zoom (GPU-friendly scale & cached DOM updates)
     const heroT = Math.min(1, Math.max(0, (progress - 0.015) / 0.075));
@@ -506,6 +591,15 @@ const world = new LeonidaWorld(canvas, {
 
     if (stop.id !== activeConsoleStopId) {
       activeConsoleStopId = stop.id;
+      const reachedEvent = EVENTS.find((e) => e.id === stop.id);
+      if (reachedEvent) {
+        visitedEvents.add(reachedEvent.id);
+        updateMissionsCounter();
+        if (!announcedEvents.has(reachedEvent.id)) {
+          announcedEvents.add(reachedEvent.id);
+          showNewMissionBanner(reachedEvent.name);
+        }
+      }
       renderEventConsole(stop);
     }
   },
@@ -568,11 +662,11 @@ function renderEventConsole(stop: RoadStop) {
   const ev = EVENTS.find((e) => e.id === stop.id);
 
   if (ev) {
-    consoleKicker.textContent = `${sideText} • EVENT`;
+    consoleKicker.textContent = `MISSION BRIEFING • ${sideText}`;
     consoleTitle.textContent = ev.name;
     consoleTagline.textContent = ev.tagline;
     consoleRegBtn.style.display = 'block';
-    consoleRegBtn.textContent = 'REGISTER FOR THIS EVENT';
+    consoleRegBtn.textContent = 'ACCEPT MISSION • REGISTER';
     consoleRegBtn.onclick = () => openRegisterModal(ev.id);
 
     const vt = ev.visibleTabs ?? {};
@@ -852,12 +946,6 @@ document.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((btn) => {
   });
 });
 
-document.querySelectorAll<HTMLButtonElement>('.minimap-stop').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    scrollToT(parseFloat(btn.dataset.t || '0.02'));
-  });
-});
-
 // ================= REGISTRATION FORM =================
 const regForm = document.getElementById('reg-form') as HTMLFormElement;
 const regStatus = document.getElementById('reg-status')!;
@@ -944,6 +1032,7 @@ regForm.addEventListener('submit', async (e) => {
     regStatus.textContent = `${REGISTER_TEXT.successPrefix} ${baseCode}`;
     regForm.reset();
     teammateFields.style.display = 'grid';
+    showMissionPassed(baseCode);
   } catch {
     regStatus.classList.add('error');
     regStatus.textContent = REGISTER_TEXT.error;
@@ -991,6 +1080,17 @@ function refreshDynamicEventUI() {
       ).join('')}
     `;
   }
+
+  renderRadarBlips();
+  radarTrack.innerHTML = ROAD_STOPS.map(
+    (s) => `
+      <button class="minimap-stop" data-stop-id="${s.id}" data-t="${s.t}">
+        <span class="blip"></span>
+        <span>${s.label}</span>
+      </button>`
+  ).join('');
+  bindRadarStopClicks();
+  updateMissionsCounter();
 
   const activeStop = ROAD_STOPS[currentStopIndex];
   if (activeStop && eventConsole.classList.contains('visible')) {

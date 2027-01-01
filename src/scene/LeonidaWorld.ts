@@ -1005,7 +1005,7 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: plazaAsphalt,
         normalMap: plazaAsphaltNm,
-        normalScale: new THREE.Vector2(3.6, 3.6),
+        normalScale: new THREE.Vector2(1.4, 1.4),
         color: 0x282832,
         roughness: 0.14,
         metalness: 0.1,
@@ -1328,9 +1328,9 @@ export class LeonidaWorld {
     // Create 3 show-car slots in the plaza (skipped on phones in lite mode)
     if (!this.isPhone) {
       const showCarPositions: [number, number, number][] = [
-        [-6.5, -10.5, 0.55],
-        [7.8, -9.8, -0.65],
-        [-11.2, 2.2, 1.15],
+        [-4.2, -5.2, 0.5],
+        [6.2, -4.0, -0.65],
+        [-3.4, -12.0, 0.25],
       ];
       showCarPositions.forEach(([sx, sz, srot]) => {
         const slot = new THREE.Group();
@@ -2852,7 +2852,7 @@ export class LeonidaWorld {
           m.visible = false;
           return;
         }
-        tmp.setFromObject(m);
+        tmp.setFromObject(m, true);
         const s = new THREE.Vector3();
         tmp.getSize(s);
         // Ignore stray huge studio floor planes if any exist inside a GLB
@@ -3077,7 +3077,7 @@ export class LeonidaWorld {
         ? m.material.map((mt) => mt?.name || '').join(' ')
         : (m.material as THREE.Material | undefined)?.name || '';
       if (wheelRe.test(m.name || '') || wheelRe.test(matName)) {
-        wheelTmp.setFromObject(m);
+        wheelTmp.setFromObject(m, true);
         if (!wheelTmp.isEmpty()) wheelBox.union(wheelTmp);
       }
     });
@@ -3257,6 +3257,105 @@ export class LeonidaWorld {
     }
   }
 
+  private meetMixers: THREE.AnimationMixer[] = [];
+
+  // Parking bays, string lights and dancers around the cars (desktop only)
+  private buildCarMeet(
+    michelle: { scene: THREE.Group; animations: THREE.AnimationClip[] } | null
+  ) {
+    if (this.isPhone) return;
+
+    const end = this.roadCurve.getPointAt(1.0);
+    const meet = new THREE.Group();
+    meet.position.copy(end);
+    this.scene.add(meet);
+
+    // Parking bay lines
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45 });
+    const lineGeo = new THREE.PlaneGeometry(0.12, 5.2).rotateX(-Math.PI / 2);
+    ([[-4.2, -5.2, 0.5], [6.2, -4.0, -0.65], [-3.4, -12.0, 0.25]] as const).forEach(([x, z, r]) => {
+      [-1.5, 1.5].forEach((off) => {
+        const line = new THREE.Mesh(lineGeo, lineMat);
+        line.position.set(x + Math.cos(r) * off, 0.062, z - Math.sin(r) * off);
+        line.rotation.y = r;
+        meet.add(line);
+      });
+    });
+
+    // Sagging string lights overhead: one instanced draw call
+    const strands: [number, number, number, number][] = [
+      [-10, 3, 10, 1], [-10, -5, 10, -5], [-10, -12, 10, -10],
+    ];
+    const perStrand = 28;
+    const bulbs = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.075, 6, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffc97a, toneMapped: false }),
+      strands.length * perStrand
+    );
+    const mat4 = new THREE.Matrix4();
+    const wirePts: THREE.Vector3[] = [];
+    let n = 0;
+    strands.forEach(([x1, z1, x2, z2]) => {
+      let prev: THREE.Vector3 | null = null;
+      for (let i = 0; i < perStrand; i++) {
+        const t = i / (perStrand - 1);
+        const pt = new THREE.Vector3(x1 + (x2 - x1) * t, 4.6 - Math.sin(t * Math.PI) * 1.1, z1 + (z2 - z1) * t);
+        bulbs.setMatrixAt(n++, mat4.makeTranslation(pt.x, pt.y, pt.z));
+        if (prev) wirePts.push(prev, pt);
+        prev = pt;
+      }
+    });
+    const wires = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(wirePts),
+      new THREE.LineBasicMaterial({ color: 0x0b0814 })
+    );
+    const poleGeo = new THREE.CylinderGeometry(0.06, 0.08, 4.7, 6);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x1f1930, roughness: 0.5 });
+    strands.forEach(([x1, z1, x2, z2]) => {
+      [[x1, z1], [x2, z2]].forEach(([x, z]) => {
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(x, 2.35, z);
+        meet.add(pole);
+      });
+    });
+    meet.add(bulbs, wires);
+    this.cullableObjects.push({ obj: meet, z: end.z });
+
+    const addPeople = (
+      gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] } | null,
+      clipName: string,
+      extraRotY: number,
+      spots: [number, number, number, number][]
+    ) => {
+      if (!gltf) return;
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const scale = 1.75 / Math.max(0.01, box.max.y - box.min.y);
+      const clip = gltf.animations.find((a) => a.name === clipName);
+      spots.forEach(([x, z, lx, lz], i) => {
+        const person = SkeletonUtils.clone(gltf.scene);
+        person.scale.setScalar(scale * (0.96 + (i % 3) * 0.035));
+        person.position.set(x, 0.06, z);
+        person.rotation.y = Math.atan2(lx - x, lz - z) + extraRotY;
+        meet.add(person);
+        if (clip) {
+          const mixer = new THREE.AnimationMixer(person);
+          mixer.clipAction(clip).play();
+          mixer.update(i * 0.9);
+          this.meetMixers.push(mixer);
+        }
+      });
+    };
+    // Dancers beside the cars: [x, z, lookAtX, lookAtZ]. Only 'michelle' is used: the 'human' model is a soldier.
+    addPeople(michelle, 'SambaDance', 0, [
+      [-1.6, -8.2, 0, 2],
+      [0.1, -9.2, 0, 2],
+      [1.8, -8.0, 0, 2],
+      [3.4, -9.0, 0, 2],
+      [4.2, -6.4, 0, 2],
+      [-2.4, -6.0, 0, 2],
+    ]);
+  }
+
   private spawnNpcPedestrians() {
     const count = window.innerWidth < 768 ? 4 : 14;
     for (let i = 0; i < count; i++) {
@@ -3332,19 +3431,19 @@ export class LeonidaWorld {
 
     const urls = this.isPhone
       ? ([
-          '/models/ferrari.glb',
-          '/models/2010_lamborghini_reventon_roadster.glb',
-          '/models/2023_de_tomaso_p900.glb',
-        ] as const)
+        '/models/ferrari.glb',
+        '/models/2010_lamborghini_reventon_roadster.glb',
+        '/models/2023_de_tomaso_p900.glb',
+      ] as const)
       : ([
-          '/models/ferrari.glb',
-          '/models/2010_lamborghini_reventon_roadster.glb',
-          '/models/2023_de_tomaso_p900.glb',
-          '/models/free_1975_porsche_911_930_turbo.glb',
-          '/models/gta_6_lucia.glb',
-          '/models/human.glb',
-          '/models/michelle.glb',
-        ] as const);
+        '/models/ferrari.glb',
+        '/models/2010_lamborghini_reventon_roadster.glb',
+        '/models/2023_de_tomaso_p900.glb',
+        '/models/free_1975_porsche_911_930_turbo.glb',
+        '/models/gta_6_lucia.glb',
+        '/models/human.glb',
+        '/models/michelle.glb',
+      ] as const);
 
     const progress = new Float32Array(urls.length);
     const reportProgress = () => {
@@ -3388,6 +3487,7 @@ export class LeonidaWorld {
     this.applySecondaryCarsFn?.(ferrari, lambo, p900, porsche);
     if (lucia) this.loadLuciaFn?.(lucia);
     this.loadPedestrianGlbsFn?.(human, michelle);
+    this.buildCarMeet(michelle);
 
     this.callbacks.onLoadProgress?.(96);
 
@@ -3639,6 +3739,9 @@ export class LeonidaWorld {
   private animate = () => {
     this.rafId = requestAnimationFrame(this.animate);
     const dt = Math.min(this.clock.getDelta(), 0.05);
+    if (this.camera.position.z < this.roadCurve.getPointAt(1.0).z + 60) {
+      for (const mx of this.meetMixers) mx.update(dt);
+    }
     const elapsed = this.clock.getElapsedTime();
 
     // Animate ocean wave shimmer
