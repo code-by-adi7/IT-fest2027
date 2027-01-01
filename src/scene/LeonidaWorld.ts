@@ -199,20 +199,26 @@ export class LeonidaWorld {
   private sunLight!: THREE.DirectionalLight;
   private sunTarget = new THREE.Object3D();
   private hemiLight!: THREE.HemisphereLight;
-  private carHeadlight!: THREE.SpotLight;
+  private carHeadlight?: THREE.SpotLight;
   private carHeadlightTarget = new THREE.Object3D();
-  private carHeadlightR!: THREE.SpotLight;
+  private carHeadlightR?: THREE.SpotLight;
   private carHeadlightTargetR = new THREE.Object3D();
-  private carBrakeLight!: THREE.PointLight;
-  private carNeonLight!: THREE.PointLight;
-  private streetPoolLight!: THREE.PointLight;
-  private boardPoolLight!: THREE.PointLight;
+  private carBrakeLight?: THREE.PointLight;
+  private carNeonLight?: THREE.PointLight;
+  private streetPoolLight?: THREE.PointLight;
+  private boardPoolLight?: THREE.PointLight;
   private oceanMap!: THREE.Texture;
   private oceanBump!: THREE.Texture;
   private maxAniso = 1;
-  private composer!: EffectComposer;
-  private aoMotionPass!: ShaderPass;
-  private useComposer = true;
+  private composer?: EffectComposer;
+  private aoMotionPass?: ShaderPass;
+  private useComposer = false;
+  private readonly isPhone: boolean;
+  private cullableObjects: { obj: THREE.Object3D; z: number }[] = [];
+  private debugEl: HTMLDivElement | null = null;
+  private debugFrames = 0;
+  private debugLastSample = performance.now();
+  private debugFps = 0;
   private motionBlurAmount = 0;
   private camRoll = 0;
   private camLateralLag = 0;
@@ -267,56 +273,78 @@ export class LeonidaWorld {
   constructor(canvas: HTMLCanvasElement, callbacks: WorldCallbacks) {
     this.callbacks = callbacks;
 
-    const isLowEnd = window.innerWidth < 768;
+    const shortestSide = Math.min(
+      window.screen?.width || window.innerWidth,
+      window.screen?.height || window.innerHeight
+    );
+    this.isPhone = window.matchMedia('(pointer: coarse)').matches && shortestSide < 768;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('phone-lite', this.isPhone);
+    }
+
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1') {
+      const dbg = document.createElement('div');
+      dbg.id = 'leonida-debug-overlay';
+      dbg.style.cssText =
+        'position:fixed;top:8px;left:8px;z-index:99999;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,0.78);color:#00f0ff;font:600 12px/1.35 ui-monospace,monospace;pointer-events:none;border:1px solid rgba(0,240,255,0.4);';
+      dbg.textContent = 'FPS: -- | Calls: -- | Tris: -- | Tex: --';
+      document.body.appendChild(dbg);
+      this.debugEl = dbg;
+    }
+
     this.useComposer = false;
-    const initialPr = Math.min(window.devicePixelRatio, 2);
+    const initialPr = this.isPhone
+      ? Math.min(window.devicePixelRatio, 1.25)
+      : Math.min(window.devicePixelRatio, 2);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !this.isPhone,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(initialPr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.86;
-    this.renderer.shadowMap.enabled = !isLowEnd;
+    this.renderer.shadowMap.enabled = !this.isPhone;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x1b1f2a, 0.0082);
+    this.scene.fog = new THREE.FogExp2(0x1b1f2a, this.isPhone ? 0.015 : 0.0082);
 
     this.camera = new THREE.PerspectiveCamera(
       window.innerHeight > window.innerWidth ? 72 : 48,
       window.innerWidth / window.innerHeight,
       0.05,
-      820
+      this.isPhone ? 140 : 820
     );
 
-    const pr = this.renderer.getPixelRatio();
-    const rtW = Math.max(1, Math.floor(window.innerWidth * pr));
-    const rtH = Math.max(1, Math.floor(window.innerHeight * pr));
-    const depthTex1 = new THREE.DepthTexture(rtW, rtH);
-    depthTex1.type = THREE.UnsignedShortType;
-    const depthTex2 = new THREE.DepthTexture(rtW, rtH);
-    depthTex2.type = THREE.UnsignedShortType;
-    const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
-      type: THREE.UnsignedByteType,
-      depthBuffer: true,
-      depthTexture: depthTex1,
-    });
-    this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.renderTarget2.depthTexture = depthTex2;
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.aoMotionPass = new ShaderPass(LeonidaAoMotionShader);
-    this.aoMotionPass.uniforms.uResolution.value.set(rtW, rtH);
-    this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
-    this.aoMotionPass.uniforms.uAspect.value = this.camera.aspect;
-    this.aoMotionPass.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
-    this.composer.addPass(this.aoMotionPass);
-    this.composer.addPass(new OutputPass());
+    if (!this.isPhone) {
+      const pr = this.renderer.getPixelRatio();
+      const rtW = Math.max(1, Math.floor(window.innerWidth * pr));
+      const rtH = Math.max(1, Math.floor(window.innerHeight * pr));
+      const depthTex1 = new THREE.DepthTexture(rtW, rtH);
+      depthTex1.type = THREE.UnsignedShortType;
+      const depthTex2 = new THREE.DepthTexture(rtW, rtH);
+      depthTex2.type = THREE.UnsignedShortType;
+      const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
+        type: THREE.UnsignedByteType,
+        depthBuffer: true,
+        depthTexture: depthTex1,
+      });
+      this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.renderTarget2.depthTexture = depthTex2;
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(window.innerWidth, window.innerHeight);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.aoMotionPass = new ShaderPass(LeonidaAoMotionShader);
+      this.aoMotionPass.uniforms.uResolution.value.set(rtW, rtH);
+      this.aoMotionPass.uniforms.uIsMobile.value = 0.0;
+      this.aoMotionPass.uniforms.uAspect.value = this.camera.aspect;
+      this.aoMotionPass.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+      this.composer.addPass(this.aoMotionPass);
+      this.composer.addPass(new OutputPass());
+    }
 
     this.roadCurve = this.createRoadCurve();
     this.setupEnvironmentAndLights();
@@ -331,8 +359,8 @@ export class LeonidaWorld {
 
     this.buildLandmarks();
     this.spawnNpcTraffic();
-    this.spawnNpcPedestrians();
-    if (!isLowEnd) {
+    if (!this.isPhone) {
+      this.spawnNpcPedestrians();
       this.buildSpeedParticles();
     }
 
@@ -430,7 +458,7 @@ export class LeonidaWorld {
     this.sunLight.target = this.sunTarget;
     this.scene.add(this.sunLight, this.sunTarget);
 
-    if (window.innerWidth >= 768) {
+    if (!this.isPhone) {
       this.sunLight.castShadow = true;
       this.sunLight.shadow.mapSize.set(1024, 1024);
       this.sunLight.shadow.camera.near = 4;
@@ -441,29 +469,43 @@ export class LeonidaWorld {
       this.sunLight.shadow.camera.top = d;
       this.sunLight.shadow.camera.bottom = -d;
       this.sunLight.shadow.bias = -0.0005;
-    }
 
-    // Procedural dynamic lighting: white headlight, crimson brake light, streetlamp, neon, & billboard reflections on dark wet asphalt
-    this.carHeadlight = new THREE.SpotLight(0xfff2d2, 125, 58, Math.PI * 0.23, 0.9, 1.05);
-    this.carHeadlight.target = this.carHeadlightTarget;
-    this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
-    this.carHeadlightR.target = this.carHeadlightTargetR;
-    this.carHeadlightR.visible = false;
-    const isDesktopInit = window.innerWidth >= 768;
-    this.carBrakeLight = new THREE.PointLight(0x800000, 1.0, 18, 1.35);
-    this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
-    this.carNeonLight.visible = isDesktopInit;
-    this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
-    this.boardPoolLight = new THREE.PointLight(0x00f0ff, 9.0, 26, 1.55);
-    this.boardPoolLight.visible = isDesktopInit;
-    this.scene.add(
-      this.carHeadlight,
-      this.carHeadlightTarget,
-      this.carBrakeLight,
-      this.carNeonLight,
-      this.streetPoolLight,
-      this.boardPoolLight
-    );
+      // Procedural dynamic lighting: white headlight, crimson brake light, streetlamp, neon, & billboard reflections on dark wet asphalt
+      this.carHeadlight = new THREE.SpotLight(0xfff2d2, 125, 58, Math.PI * 0.23, 0.9, 1.05);
+      this.carHeadlight.target = this.carHeadlightTarget;
+      this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
+      this.carHeadlightR.target = this.carHeadlightTargetR;
+      this.carHeadlightR.visible = false;
+      this.carBrakeLight = new THREE.PointLight(0x800000, 1.0, 18, 1.35);
+      this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
+      this.streetPoolLight = new THREE.PointLight(0xffae52, 10.5, 34, 1.45);
+      this.boardPoolLight = new THREE.PointLight(0x00f0ff, 9.0, 26, 1.55);
+      this.scene.add(
+        this.carHeadlight,
+        this.carHeadlightTarget,
+        this.carBrakeLight,
+        this.carNeonLight,
+        this.streetPoolLight,
+        this.boardPoolLight
+      );
+    }
+  }
+
+  private downscaleTexture(tex: THREE.Texture, maxDim = 512) {
+    const img = tex.image as { width?: number; height?: number } | undefined;
+    if (!img || !img.width || !img.height) return;
+    if (img.width <= maxDim && img.height <= maxDim) return;
+    const scale = maxDim / Math.max(img.width, img.height);
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+    tex.image = c;
+    tex.needsUpdate = true;
   }
 
   private configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
@@ -471,6 +513,27 @@ export class LeonidaWorld {
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(rx, ry);
     tex.anisotropy = this.maxAniso;
+    if (this.isPhone) {
+      if (tex.image) {
+        this.downscaleTexture(tex, 512);
+      } else {
+        const origOnUpdate = tex.onUpdate;
+        tex.onUpdate = function (t) {
+          if ((t as THREE.Texture).image) {
+            const im = (t as THREE.Texture).image as { width?: number; height?: number };
+            if (im.width && im.height && (im.width > 512 || im.height > 512)) {
+              const s = 512 / Math.max(im.width, im.height);
+              const c = document.createElement('canvas');
+              c.width = Math.max(1, Math.round(im.width * s));
+              c.height = Math.max(1, Math.round(im.height * s));
+              c.getContext('2d')?.drawImage(im as CanvasImageSource, 0, 0, c.width, c.height);
+              (t as THREE.Texture).image = c;
+            }
+          }
+          origOnUpdate?.call(this, t);
+        };
+      }
+    }
     return tex;
   }
 
@@ -974,129 +1037,131 @@ export class LeonidaWorld {
     this.scene.add(bayFront);
 
     // Warm overhead spotlight & pink/cyan car-meet accent lights reflecting off the wet plaza asphalt
-    const plazaWarmLight = new THREE.PointLight(0xffcf96, 10.5, 28, 1.5);
-    plazaWarmLight.position.set(finalCarPt.x, 6.2, finalCarPt.z + 1.0);
-    const plazaStageLight = new THREE.PointLight(0xff2e93, 7.5, 24, 1.6);
-    plazaStageLight.position.set(10.5, 4.5, -4.5);
-    const plazaBoothLight = new THREE.PointLight(0x00f0ff, 7.5, 24, 1.6);
-    plazaBoothLight.position.set(-10.5, 4.5, -4.5);
-    this.scene.add(plazaWarmLight, plazaStageLight, plazaBoothLight);
+    if (!this.isPhone) {
+      const plazaWarmLight = new THREE.PointLight(0xffcf96, 10.5, 28, 1.5);
+      plazaWarmLight.position.set(finalCarPt.x, 6.2, finalCarPt.z + 1.0);
+      const plazaStageLight = new THREE.PointLight(0xff2e93, 7.5, 24, 1.6);
+      plazaStageLight.position.set(10.5, 4.5, -4.5);
+      const plazaBoothLight = new THREE.PointLight(0x00f0ff, 7.5, 24, 1.6);
+      plazaBoothLight.position.set(-10.5, 4.5, -4.5);
+      this.scene.add(plazaWarmLight, plazaStageLight, plazaBoothLight);
 
-    // Lucia waiting for Jason right beside the center spotlight in the plaza
-    const luciaSpot = new THREE.Group();
-    this.luciaBasePos.set(finalCarPt.x + 2.8, 0.06, finalCarPt.z - 1.2);
-    luciaSpot.position.copy(this.luciaBasePos);
-    luciaSpot.lookAt(finalCarPt.x, 0.06, finalCarPt.z + 4);
-    this.luciaBaseRotY = luciaSpot.rotation.y;
-    this.luciaSpot = luciaSpot;
-    this.scene.add(luciaSpot);
+      // Lucia waiting for Jason right beside the center spotlight in the plaza
+      const luciaSpot = new THREE.Group();
+      this.luciaBasePos.set(finalCarPt.x + 2.8, 0.06, finalCarPt.z - 1.2);
+      luciaSpot.position.copy(this.luciaBasePos);
+      luciaSpot.lookAt(finalCarPt.x, 0.06, finalCarPt.z + 4);
+      this.luciaBaseRotY = luciaSpot.rotation.y;
+      this.luciaSpot = luciaSpot;
+      this.scene.add(luciaSpot);
 
-    const tagCanvas = document.createElement('canvas');
-    tagCanvas.width = 256;
-    tagCanvas.height = 64;
-    const tctx = tagCanvas.getContext('2d')!;
-    tctx.fillStyle = 'rgba(10, 5, 22, 0.85)';
-    tctx.fillRect(16, 8, 224, 48);
-    tctx.strokeStyle = '#ff2e93';
-    tctx.lineWidth = 4;
-    tctx.strokeRect(16, 8, 224, 48);
-    tctx.fillStyle = '#ffffff';
-    tctx.font = 'bold 28px monospace';
-    tctx.textAlign = 'center';
-    tctx.fillText('LUCIA ♥', 128, 42);
-    const tagTex = new THREE.CanvasTexture(tagCanvas);
-    const tagSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true }));
-    tagSprite.position.set(0, 2.25, 0);
-    tagSprite.scale.set(1.6, 0.4, 1);
-    luciaSpot.add(tagSprite);
+      const tagCanvas = document.createElement('canvas');
+      tagCanvas.width = 256;
+      tagCanvas.height = 64;
+      const tctx = tagCanvas.getContext('2d')!;
+      tctx.fillStyle = 'rgba(10, 5, 22, 0.85)';
+      tctx.fillRect(16, 8, 224, 48);
+      tctx.strokeStyle = '#ff2e93';
+      tctx.lineWidth = 4;
+      tctx.strokeRect(16, 8, 224, 48);
+      tctx.fillStyle = '#ffffff';
+      tctx.font = 'bold 28px monospace';
+      tctx.textAlign = 'center';
+      tctx.fillText('LUCIA ♥', 128, 42);
+      const tagTex = new THREE.CanvasTexture(tagCanvas);
+      const tagSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true }));
+      tagSprite.position.set(0, 2.25, 0);
+      tagSprite.scale.set(1.6, 0.4, 1);
+      luciaSpot.add(tagSprite);
 
-    this.loadLuciaFn = (gltf) => {
-      const luciaModel = gltf.scene;
-      const box = new THREE.Box3().setFromObject(luciaModel);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const scale = 1.72 / Math.max(0.01, size.y);
-      luciaModel.scale.setScalar(scale);
+      this.loadLuciaFn = (gltf) => {
+        const luciaModel = gltf.scene;
+        const box = new THREE.Box3().setFromObject(luciaModel);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const scale = 1.72 / Math.max(0.01, size.y);
+        luciaModel.scale.setScalar(scale);
 
-      const scaledBox = new THREE.Box3().setFromObject(luciaModel);
-      const center = new THREE.Vector3();
-      scaledBox.getCenter(center);
-      luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
-      this.luciaModel = luciaModel;
-      luciaSpot.add(luciaModel);
+        const scaledBox = new THREE.Box3().setFromObject(luciaModel);
+        const center = new THREE.Vector3();
+        scaledBox.getCenter(center);
+        luciaModel.position.set(-center.x, -scaledBox.min.y, -center.z);
+        this.luciaModel = luciaModel;
+        luciaSpot.add(luciaModel);
 
-      // Soft fill light on Lucia so her outfit and face are clearly lit in the plaza
-      const luciaFill = new THREE.PointLight(0xffe6d4, 3.4, 9, 1.5);
-      luciaFill.position.set(0.3, 2.1, 1.6);
-      luciaSpot.add(luciaFill);
+        // Soft fill light on Lucia so her outfit and face are clearly lit in the plaza
+        const luciaFill = new THREE.PointLight(0xffe6d4, 3.4, 9, 1.5);
+        luciaFill.position.set(0.3, 2.1, 1.6);
+        luciaSpot.add(luciaFill);
 
-      // Fix glTF default metallicFactor=1.0 on cloth/skin and prevent skinned-mesh frustum culling
-      luciaModel.traverse((obj) => {
-        const m = obj as THREE.Mesh;
-        if (m.isMesh) {
-          m.frustumCulled = false;
-          m.castShadow = window.innerWidth >= 768;
-          m.receiveShadow = true;
-          const mats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const mt of mats) {
-            const std = mt as THREE.MeshStandardMaterial;
-            if (!std || !('metalness' in std)) continue;
-            const mName = (std.name || '').toLowerCase();
-            const isEyelashOrHair = mName.includes('eyelash') || mName.includes('hair');
-            // Hide separate innerwear meshes so they never clip through outer clothes
-            if (mName.includes('bra') || mName.includes('panties')) {
-              m.visible = false;
-              continue;
+        // Fix glTF default metallicFactor=1.0 on cloth/skin and prevent skinned-mesh frustum culling
+        luciaModel.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (m.isMesh) {
+            m.frustumCulled = false;
+            m.castShadow = true;
+            m.receiveShadow = true;
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            for (const mt of mats) {
+              const std = mt as THREE.MeshStandardMaterial;
+              if (!std || !('metalness' in std)) continue;
+              const mName = (std.name || '').toLowerCase();
+              const isEyelashOrHair = mName.includes('eyelash') || mName.includes('hair');
+              // Hide separate innerwear meshes so they never clip through outer clothes
+              if (mName.includes('bra') || mName.includes('panties')) {
+                m.visible = false;
+                continue;
+              }
+              if (mName.includes('tanktop')) {
+                std.map = null;
+                std.color.setHex(0xd81b60); // Solid Vice coral-pink top
+                std.polygonOffset = true;
+                std.polygonOffsetFactor = -2;
+                std.polygonOffsetUnits = -2;
+              } else if (mName.includes('shorts')) {
+                std.map = null;
+                std.color.setHex(0x1b2d4f); // Solid dark denim shorts
+                std.polygonOffset = true;
+                std.polygonOffsetFactor = -2;
+                std.polygonOffsetUnits = -2;
+              } else if (mName.includes('bandana')) {
+                std.map = null;
+                std.color.setHex(0x00bcd4);
+              } else if (mName.includes('shoe')) {
+                std.color.setHex(0xe8e8ee);
+              }
+              if (!mName.includes('earring') && !mName.includes('weapon')) {
+                std.metalness = 0.04;
+                std.roughness = isEyelashOrHair ? 0.65 : 0.72;
+              }
+              std.side = THREE.DoubleSide;
+              std.envMapIntensity = 1.1;
+              if (!isEyelashOrHair) {
+                std.transparent = false;
+                std.opacity = 1.0;
+                std.depthWrite = true;
+              }
+              std.needsUpdate = true;
             }
-            if (mName.includes('tanktop')) {
-              std.map = null;
-              std.color.setHex(0xd81b60); // Solid Vice coral-pink top
-              std.polygonOffset = true;
-              std.polygonOffsetFactor = -2;
-              std.polygonOffsetUnits = -2;
-            } else if (mName.includes('shorts')) {
-              std.map = null;
-              std.color.setHex(0x1b2d4f); // Solid dark denim shorts
-              std.polygonOffset = true;
-              std.polygonOffsetFactor = -2;
-              std.polygonOffsetUnits = -2;
-            } else if (mName.includes('bandana')) {
-              std.map = null;
-              std.color.setHex(0x00bcd4);
-            } else if (mName.includes('shoe')) {
-              std.color.setHex(0xe8e8ee);
-            }
-            if (!mName.includes('earring') && !mName.includes('weapon')) {
-              std.metalness = 0.04;
-              std.roughness = isEyelashOrHair ? 0.65 : 0.72;
-            }
-            std.side = THREE.DoubleSide;
-            std.envMapIntensity = 1.1;
-            if (!isEyelashOrHair) {
-              std.transparent = false;
-              std.opacity = 1.0;
-              std.depthWrite = true;
-            }
-            std.needsUpdate = true;
           }
-        }
-        const n = obj.name.toLowerCase();
-        if (!this.luciaBones.head && (n.includes('head') || n.includes('neck'))) {
-          this.luciaBones.head = { bone: obj, rest: obj.quaternion.clone() };
-        } else if (!this.luciaBones.spine && (n.includes('spine2') || n.includes('spine1') || n.includes('spine'))) {
-          this.luciaBones.spine = { bone: obj, rest: obj.quaternion.clone() };
-        }
-      });
+          const n = obj.name.toLowerCase();
+          if (!this.luciaBones.head && (n.includes('head') || n.includes('neck'))) {
+            this.luciaBones.head = { bone: obj, rest: obj.quaternion.clone() };
+          } else if (!this.luciaBones.spine && (n.includes('spine2') || n.includes('spine1') || n.includes('spine'))) {
+            this.luciaBones.spine = { bone: obj, rest: obj.quaternion.clone() };
+          }
+        });
 
-      const idleClip =
-        gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
-      if (idleClip) {
-        this.luciaMixer = new THREE.AnimationMixer(luciaModel);
-        const action = this.luciaMixer.clipAction(idleClip);
-        action.timeScale = idleClip.name.toLowerCase().includes('idle') ? 1.0 : 0.65;
-        action.play();
-      }
-    };
+        const idleClip =
+          gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) || gltf.animations[0];
+        if (idleClip) {
+          this.luciaMixer = new THREE.AnimationMixer(luciaModel);
+          const action = this.luciaMixer.clipAction(idleClip);
+          action.timeScale = idleClip.name.toLowerCase().includes('idle') ? 1.0 : 0.65;
+          action.play();
+        }
+      };
+    }
 
     // Overhead Finale Gantry Archway at the plaza entrance (z = +14, well before the parking stall)
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x161026, metalness: 0.8, roughness: 0.3 });
@@ -1258,19 +1323,21 @@ export class LeonidaWorld {
       }
     }
 
-    // Create 3 show-car slots in the plaza (populated with ferrari.glb once loaded)
-    const showCarPositions: [number, number, number][] = [
-      [-6.5, -10.5, 0.55],
-      [7.8, -9.8, -0.65],
-      [-11.2, 2.2, 1.15],
-    ];
-    showCarPositions.forEach(([sx, sz, srot]) => {
-      const slot = new THREE.Group();
-      slot.position.set(sx, 0.05, sz);
-      slot.rotation.y = srot;
-      plaza.add(slot);
-      this.plazaShowCars.push(slot);
-    });
+    // Create 3 show-car slots in the plaza (skipped on phones in lite mode)
+    if (!this.isPhone) {
+      const showCarPositions: [number, number, number][] = [
+        [-6.5, -10.5, 0.55],
+        [7.8, -9.8, -0.65],
+        [-11.2, 2.2, 1.15],
+      ];
+      showCarPositions.forEach(([sx, sz, srot]) => {
+        const slot = new THREE.Group();
+        slot.position.set(sx, 0.05, sz);
+        slot.rotation.y = srot;
+        plaza.add(slot);
+        this.plazaShowCars.push(slot);
+      });
+    }
 
     // Bay water, wooden pier, glowing Leonida Wheel, & downtown skyline beyond the seawall
     const bayWater = new THREE.Mesh(
@@ -1419,17 +1486,20 @@ export class LeonidaWorld {
     afterpartySign.rotation.y = Math.PI * 0.5;
     plaza.add(afterpartySign);
 
-    // Warm street light + pink/cyan neon spill illuminating the left harborfront
-    const leftWarmLight = new THREE.PointLight(0xffb35c, 8.5, 32, 1.5);
-    leftWarmLight.position.set(-19, 6.5, 2);
-    const leftPinkLight = new THREE.PointLight(0xff2e93, 6.0, 28, 1.5);
-    leftPinkLight.position.set(-21, 5.5, -16);
-    const leftCyanLight = new THREE.PointLight(0x00f0ff, 6.0, 28, 1.5);
-    leftCyanLight.position.set(-21, 5.5, 19);
-    plaza.add(leftWarmLight, leftPinkLight, leftCyanLight);
+    // Warm street light + pink/cyan neon spill illuminating the left harborfront (desktop only)
+    if (!this.isPhone) {
+      const leftWarmLight = new THREE.PointLight(0xffb35c, 8.5, 32, 1.5);
+      leftWarmLight.position.set(-19, 6.5, 2);
+      const leftPinkLight = new THREE.PointLight(0xff2e93, 6.0, 28, 1.5);
+      leftPinkLight.position.set(-21, 5.5, -16);
+      const leftCyanLight = new THREE.PointLight(0x00f0ff, 6.0, 28, 1.5);
+      leftCyanLight.position.set(-21, 5.5, 19);
+      plaza.add(leftWarmLight, leftPinkLight, leftCyanLight);
+    }
 
     plaza.add(gL, gR, gTop, neonBar, gSign, wall, wallNeon, booth);
     this.scene.add(plaza);
+    this.cullableObjects.push({ obj: plaza, z: finalCarPt.z });
   }
 
   private buildRoadAndSidewalks() {
@@ -2241,6 +2311,7 @@ export class LeonidaWorld {
           bldg.position.copy(p).addScaledVector(right, -(25 + Math.random() * 18));
           bldg.position.y = h / 2 - 0.1;
           this.scene.add(bldg);
+          this.cullableObjects.push({ obj: bldg, z: bldg.position.z });
 
           // Rooftop penthouse / neon crown for realistic skyline silhouette (merged into poleMat batch)
           if (!isMobileCity) {
@@ -2380,6 +2451,7 @@ export class LeonidaWorld {
           }
 
           this.scene.add(venue);
+          this.cullableObjects.push({ obj: venue, z: venue.position.z });
         }
 
         // Beach umbrellas & lifeguard towers placed strictly on dry sand (world X = 21..31, well west of ocean at X = 38)
@@ -2477,6 +2549,7 @@ export class LeonidaWorld {
 
           resort.add(deck, body, winBand, roofTrim);
           this.scene.add(resort);
+          this.cullableObjects.push({ obj: resort, z: resort.position.z });
         }
       });
     }
@@ -3166,7 +3239,7 @@ export class LeonidaWorld {
       { color: 0x22c55e, variant: 'ferrari' },
     ];
 
-    const npcLimit = window.innerWidth < 768 ? 5 : npcFleet.length;
+    const npcLimit = this.isPhone ? 2 : npcFleet.length;
     for (let i = 0; i < npcLimit; i++) {
       const spec = npcFleet[i];
       const built = this.createCarMesh(spec.color, spec.variant);
@@ -3253,15 +3326,21 @@ export class LeonidaWorld {
     const loader = new GLTFLoader();
     loader.setDRACOLoader(this.getSharedDraco());
 
-    const urls = [
-      '/models/ferrari.glb',
-      '/models/2010_lamborghini_reventon_roadster.glb',
-      '/models/2023_de_tomaso_p900.glb',
-      '/models/free_1975_porsche_911_930_turbo.glb',
-      '/models/gta_6_lucia.glb',
-      '/models/human.glb',
-      '/models/michelle.glb',
-    ] as const;
+    const urls = this.isPhone
+      ? ([
+          '/models/ferrari.glb',
+          '/models/2010_lamborghini_reventon_roadster.glb',
+          '/models/2023_de_tomaso_p900.glb',
+        ] as const)
+      : ([
+          '/models/ferrari.glb',
+          '/models/2010_lamborghini_reventon_roadster.glb',
+          '/models/2023_de_tomaso_p900.glb',
+          '/models/free_1975_porsche_911_930_turbo.glb',
+          '/models/gta_6_lucia.glb',
+          '/models/human.glb',
+          '/models/michelle.glb',
+        ] as const);
 
     const progress = new Float32Array(urls.length);
     const reportProgress = () => {
@@ -3343,7 +3422,10 @@ export class LeonidaWorld {
           }
         }
       });
-      textures.forEach((tex) => this.renderer.initTexture(tex));
+      textures.forEach((tex) => {
+        if (this.isPhone) this.downscaleTexture(tex, 512);
+        this.renderer.initTexture(tex);
+      });
 
       // Render one warmup frame with hidden objects visible and frustum culling off, then restore both
       const prevStates: { obj: THREE.Object3D; visible: boolean; frustumCulled: boolean }[] = [];
@@ -3466,6 +3548,7 @@ export class LeonidaWorld {
 
       this.scene.add(group);
       this.landmarks.push({ stop, mesh: group, hitMesh: board });
+      this.cullableObjects.push({ obj: group, z: pos.z });
     });
   }
 
@@ -3524,29 +3607,29 @@ export class LeonidaWorld {
     const w = window.innerWidth;
     const h = window.innerHeight;
     if (w === this.lastResizeW && h === this.lastResizeH) return;
+    // Ignore address-bar height-only changes under 150px on phones
+    if (this.isPhone && w === this.lastResizeW && Math.abs(h - this.lastResizeH) < 150) return;
     this.lastResizeW = w;
     this.lastResizeH = h;
 
-    const isLowEnd = w < 768;
     this.useComposer = false;
-    const pr = Math.min(window.devicePixelRatio, 2);
-    this.carHeadlightR.visible = false;
-    this.carNeonLight.visible = !isLowEnd;
-    this.boardPoolLight.visible = !isLowEnd;
+    const pr = this.isPhone ? Math.min(window.devicePixelRatio, 1.25) : Math.min(window.devicePixelRatio, 2);
 
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h);
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(w, h);
-    this.aoMotionPass.uniforms.uIsMobile.value = isLowEnd ? 1.0 : 0.0;
-    this.aoMotionPass.uniforms.uAspect.value = this.camera.aspect;
-    this.aoMotionPass.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
-    this.aoMotionPass.uniforms.uResolution.value.set(
-      Math.max(1, Math.floor(w * pr)),
-      Math.max(1, Math.floor(h * pr))
-    );
+    if (this.composer && this.aoMotionPass) {
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(w, h);
+      this.aoMotionPass.uniforms.uIsMobile.value = 0.0;
+      this.aoMotionPass.uniforms.uAspect.value = this.camera.aspect;
+      this.aoMotionPass.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+      this.aoMotionPass.uniforms.uResolution.value.set(
+        Math.max(1, Math.floor(w * pr)),
+        Math.max(1, Math.floor(h * pr))
+      );
+    }
   };
 
   private animate = () => {
@@ -3867,35 +3950,46 @@ export class LeonidaWorld {
       this.camera.updateProjectionMatrix();
     }
 
-    // Procedural dynamic lighting updates (single wide soft low-beam SpotLight; never toggle light.visible mid-scroll)
-    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).setY(0.78);
-    this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 15.0).setY(0.0);
-    this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
-    this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 18.0 : 6.8, 0.2);
-    this.carNeonLight.position.copy(playerPos).setY(0.55);
-    this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
+    // Procedural dynamic lighting updates (desktop only; phones use hemiLight + sunLight + emissives/decals)
+    if (!this.isPhone && this.carHeadlight && this.carBrakeLight && this.carNeonLight && this.streetPoolLight && this.boardPoolLight) {
+      this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).setY(0.78);
+      this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 15.0).setY(0.0);
+      this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
+      this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 18.0 : 6.8, 0.2);
+      this.carNeonLight.position.copy(playerPos).setY(0.55);
+      this.carNeonLight.color.setHex(active?.side === 'right' ? 0xff2e93 : 0x00f0ff);
 
-    const nearestLampT = THREE.MathUtils.clamp(Math.round(this.currentT * 22) / 22, 0.04, 0.96);
-    const lampPos = this.roadCurve.getPointAt(nearestLampT, this._p);
-    const lampTan = this.roadCurve.getTangentAt(nearestLampT, this._tan).normalize();
-    const lampRight = this._right.crossVectors(lampTan, this._up).normalize();
-    const lampSide = this.laneOffset >= 0 ? 5.2 : -5.2;
-    const targetLampPos = this._targetLampPos.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
-    this.streetPoolLight.position.lerp(targetLampPos, 1 - Math.exp(-8.0 * dt));
+      const nearestLampT = THREE.MathUtils.clamp(Math.round(this.currentT * 22) / 22, 0.04, 0.96);
+      const lampPos = this.roadCurve.getPointAt(nearestLampT, this._p);
+      const lampTan = this.roadCurve.getTangentAt(nearestLampT, this._tan).normalize();
+      const lampRight = this._right.crossVectors(lampTan, this._up).normalize();
+      const lampSide = this.laneOffset >= 0 ? 5.2 : -5.2;
+      const targetLampPos = this._targetLampPos.copy(lampPos).addScaledVector(lampRight, lampSide).setY(5.0);
+      this.streetPoolLight.position.lerp(targetLampPos, 1 - Math.exp(-8.0 * dt));
 
-    // Nearest event board casts neon cyan/pink light onto the wet road & car
-    if (nearest && nearest.id !== 'hero' && nearest.id !== 'register') {
-      const bRoadT = this.toRoadT(nearest.t);
-      const bp = this.roadCurve.getPointAt(bRoadT, this._p);
-      const bTan = this.roadCurve.getTangentAt(bRoadT, this._tan).normalize();
-      const bRight = this._right.crossVectors(bTan, this._up).normalize();
-      const bSide = nearest.side === 'left' ? -1 : 1;
-      const targetBoardPos = this._targetBoardPos.copy(bp).addScaledVector(bRight, bSide * 7.2).setY(4.5);
-      this.boardPoolLight.position.lerp(targetBoardPos, 1 - Math.exp(-8.0 * dt));
-      const bEv = EVENTS.find((e) => e.id === nearest.id);
-      this.boardPoolLight.color.setHex(bEv ? bEv.accentHex : nearest.side === 'left' ? 0x00f0ff : 0xff2e93);
+      // Nearest event board casts neon cyan/pink light onto the wet road & car
+      if (nearest && nearest.id !== 'hero' && nearest.id !== 'register') {
+        const bRoadT = this.toRoadT(nearest.t);
+        const bp = this.roadCurve.getPointAt(bRoadT, this._p);
+        const bTan = this.roadCurve.getTangentAt(bRoadT, this._tan).normalize();
+        const bRight = this._right.crossVectors(bTan, this._up).normalize();
+        const bSide = nearest.side === 'left' ? -1 : 1;
+        const targetBoardPos = this._targetBoardPos.copy(bp).addScaledVector(bRight, bSide * 7.2).setY(4.5);
+        this.boardPoolLight.position.lerp(targetBoardPos, 1 - Math.exp(-8.0 * dt));
+        const bEv = EVENTS.find((e) => e.id === nearest.id);
+        this.boardPoolLight.color.setHex(bEv ? bEv.accentHex : nearest.side === 'left' ? 0x00f0ff : 0xff2e93);
+      }
     }
     this.hemiLight.intensity = 0.32 + Math.sin(normProgress * Math.PI) * 0.08;
+
+    // On phones, hide static city/buildings/landmarks beyond 120m from camera
+    if (this.isPhone) {
+      const camZ = playerPos.z;
+      for (let i = 0; i < this.cullableObjects.length; i++) {
+        const item = this.cullableObjects[i];
+        item.obj.visible = Math.abs(item.z - camZ) <= 120;
+      }
+    }
 
     // Frame-rate-independent Steadicam camera follow (lock cockpit position in 1st person so it never lags out the rear)
     if (this.isFirstPerson && !isParkedAtEnd) {
@@ -3985,7 +4079,7 @@ export class LeonidaWorld {
       }
     }
 
-    if (this.useComposer) {
+    if (this.useComposer && this.composer && this.aoMotionPass) {
       const targetBlur = isParkedAtEnd || mph < 4 ? 0 : Math.min(1, mph / 150) * 0.075;
       this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
       this.aoMotionPass.uniforms.uBlur.value = this.motionBlurAmount;
@@ -4000,6 +4094,20 @@ export class LeonidaWorld {
     } else {
       this.renderer.render(this.scene, this.camera);
     }
+
+    if (this.debugEl) {
+      this.debugFrames++;
+      const nowMs = performance.now();
+      const span = nowMs - this.debugLastSample;
+      if (span >= 250) {
+        this.debugFps = Math.round((this.debugFrames / span) * 1000);
+        this.debugFrames = 0;
+        this.debugLastSample = nowMs;
+      }
+      const rInfo = this.renderer.info.render;
+      const mInfo = this.renderer.info.memory;
+      this.debugEl.textContent = `${this.isPhone ? 'PHONE' : 'DESKTOP'} | FPS: ${this.debugFps} | Calls: ${rInfo.calls} | Tris: ${rInfo.triangles.toLocaleString()} | Tex: ${mInfo.textures}`;
+    }
   };
 
   public destroy() {
@@ -4008,7 +4116,8 @@ export class LeonidaWorld {
     document.removeEventListener('fullscreenchange', this.onResize);
     window.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointerup', this.onPointerUp);
-    this.composer.dispose();
+    this.debugEl?.remove();
+    this.composer?.dispose();
     this.renderer.dispose();
   }
 
