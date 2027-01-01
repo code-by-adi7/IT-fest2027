@@ -1221,7 +1221,7 @@ export class LeonidaWorld {
         bumpMap: wallTex,
         bumpScale: 0.14,
         color: 0x483f5c,
-        roughness: 0.85,
+        roughness: 0.95,
       })
     );
     wall.position.set(0, 0.55, -17.5);
@@ -1300,8 +1300,8 @@ export class LeonidaWorld {
     const pTrunkMat = new THREE.MeshStandardMaterial({
       map: pBarkPBR.map,
       bumpMap: pBarkPBR.bumpMap,
-      bumpScale: 0.28,
-      roughness: 0.95,
+      bumpScale: 1.28,
+      roughness: 1.95,
     });
     const pFrondTex = this.createPalmFrondTexture();
     const pLeafMat = new THREE.MeshStandardMaterial({
@@ -1739,17 +1739,17 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: yellowLinePBR.map,
         bumpMap: yellowLinePBR.bumpMap,
-        bumpScale: 0.12,
+        bumpScale: 0.002,
         roughness: 0.42,
         metalness: 0.05,
-        envMapIntensity: 1.15,
+        envMapIntensity: 1.05,
       })
     );
     centerTube.receiveShadow = true;
     const edgeMat = new THREE.MeshStandardMaterial({
       map: whiteEdgePBR.map,
       bumpMap: whiteEdgePBR.bumpMap,
-      bumpScale: 0.12,
+      bumpScale: 0.02,
       roughness: 0.44,
       metalness: 0.05,
       envMapIntensity: 1.15,
@@ -1777,7 +1777,7 @@ export class LeonidaWorld {
       new THREE.MeshStandardMaterial({
         map: swPBR.map,
         bumpMap: swPBR.bumpMap,
-        bumpScale: 0.2,
+        bumpScale: 0.02,
         color: 0x746d82,
         roughness: 0.15,
         metalness: 0.08,
