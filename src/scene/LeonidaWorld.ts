@@ -223,6 +223,8 @@ export class LeonidaWorld {
   private speedParticles!: THREE.Points;
   private speedParticleMat!: THREE.PointsMaterial;
   private rainLines!: THREE.LineSegments;
+  private edgeStreaks?: THREE.LineSegments;
+  private edgeStreakMat?: THREE.LineBasicMaterial;
   private loadLuciaFn?: (gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => void;
   private loadPedestrianGlbsFn?: (
     humanGltf: { scene: THREE.Group; animations: THREE.AnimationClip[] } | null,
@@ -3952,6 +3954,37 @@ export class LeonidaWorld {
       rAttr.needsUpdate = true;
     }
 
+    // Faint peripheral edge speed streaks above 60 mph (no composer needed)
+    if (this.edgeStreaks && this.edgeStreakMat) {
+      const activeStreak = !isParkedAtEnd && mph > 60;
+      this.edgeStreaks.visible = activeStreak;
+      if (activeStreak) {
+        const streakStrength = Math.min(1, (mph - 60) / 85);
+        this.edgeStreakMat.opacity = THREE.MathUtils.lerp(this.edgeStreakMat.opacity, streakStrength * 0.24, 0.16);
+        const sAttr = this.edgeStreaks.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const sArr = sAttr.array as Float32Array;
+        const rush = dt * (8 + streakStrength * 14);
+        for (let i = 0; i < sArr.length; i += 6) {
+          sArr[i + 2] += rush;
+          sArr[i + 5] += rush;
+          if (sArr[i + 5] > -0.6) {
+            const ang = (i / sArr.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+            const rad = 1.05 + Math.random() * 0.45;
+            const zStart = -4.2 - Math.random() * 2.5;
+            const x = Math.cos(ang) * rad * 1.45;
+            const y = Math.sin(ang) * rad;
+            sArr[i] = x;
+            sArr[i + 1] = y;
+            sArr[i + 2] = zStart;
+            sArr[i + 3] = x * 0.92;
+            sArr[i + 4] = y * 0.92;
+            sArr[i + 5] = zStart + 0.85;
+          }
+        }
+        sAttr.needsUpdate = true;
+      }
+    }
+
     if (this.useComposer) {
       const targetBlur = isParkedAtEnd || mph < 4 ? 0 : Math.min(1, mph / 150) * 0.075;
       this.motionBlurAmount = THREE.MathUtils.lerp(this.motionBlurAmount, targetBlur, 0.18);
@@ -4025,5 +4058,37 @@ export class LeonidaWorld {
     });
     this.rainLines = new THREE.LineSegments(rainGeo, rainMat);
     this.scene.add(this.rainLines);
+
+    // Faint peripheral edge streaks above 60 mph attached to camera
+    const streakCount = 36;
+    const streakPos = new Float32Array(streakCount * 6);
+    for (let i = 0; i < streakCount; i++) {
+      const ang = (i / streakCount) * Math.PI * 2;
+      const rad = 1.05 + (i % 3) * 0.18;
+      const zStart = -1.6 - (i % 5) * 0.9;
+      const x = Math.cos(ang) * rad * 1.45;
+      const y = Math.sin(ang) * rad;
+      const idx = i * 6;
+      streakPos[idx] = x;
+      streakPos[idx + 1] = y;
+      streakPos[idx + 2] = zStart;
+      streakPos[idx + 3] = x * 0.92;
+      streakPos[idx + 4] = y * 0.92;
+      streakPos[idx + 5] = zStart + 0.85;
+    }
+    const streakGeo = new THREE.BufferGeometry();
+    streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPos, 3));
+    this.edgeStreakMat = new THREE.LineBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.edgeStreaks = new THREE.LineSegments(streakGeo, this.edgeStreakMat);
+    this.edgeStreaks.visible = false;
+    this.edgeStreaks.frustumCulled = false;
+    this.scene.add(this.camera);
+    this.camera.add(this.edgeStreaks);
   }
 }
