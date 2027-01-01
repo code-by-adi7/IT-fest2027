@@ -175,7 +175,6 @@ export class LeonidaWorld {
   private luciaModel: THREE.Object3D | null = null;
   private luciaBasePos = new THREE.Vector3();
   private luciaBaseRotY = 0;
-  private plazaLights: THREE.PointLight[] = [];
   private luciaTmpQuat = new THREE.Quaternion();
   private luciaTmpEuler = new THREE.Euler();
   private readonly _up = new THREE.Vector3(0, 1, 0);
@@ -954,10 +953,6 @@ export class LeonidaWorld {
     plazaStageLight.position.set(10.5, 4.5, -4.5);
     const plazaBoothLight = new THREE.PointLight(0x00f0ff, 7.5, 24, 1.6);
     plazaBoothLight.position.set(-10.5, 4.5, -4.5);
-    plazaWarmLight.visible = false;
-    plazaStageLight.visible = false;
-    plazaBoothLight.visible = false;
-    this.plazaLights.push(plazaWarmLight, plazaStageLight, plazaBoothLight);
     this.scene.add(plazaWarmLight, plazaStageLight, plazaBoothLight);
 
     // Lucia waiting for Jason right beside the center spotlight in the plaza
@@ -1411,10 +1406,6 @@ export class LeonidaWorld {
     leftPinkLight.position.set(-21, 5.5, -16);
     const leftCyanLight = new THREE.PointLight(0x00f0ff, 6.0, 28, 1.5);
     leftCyanLight.position.set(-21, 5.5, 19);
-    leftWarmLight.visible = false;
-    leftPinkLight.visible = false;
-    leftCyanLight.visible = false;
-    this.plazaLights.push(leftWarmLight, leftPinkLight, leftCyanLight);
     plaza.add(leftWarmLight, leftPinkLight, leftCyanLight);
 
     plaza.add(gL, gR, gTop, neonBar, gSign, wall, wallNeon, booth);
@@ -3725,11 +3716,7 @@ export class LeonidaWorld {
       this.camera.updateProjectionMatrix();
     }
 
-    // Procedural dynamic lighting updates (single wide soft low-beam SpotLight + distance-culled plaza lights)
-    const showPlazaLights = normProgress > 0.72;
-    for (let i = 0; i < this.plazaLights.length; i++) {
-      this.plazaLights[i].visible = showPlazaLights;
-    }
+    // Procedural dynamic lighting updates (single wide soft low-beam SpotLight; never toggle light.visible mid-scroll)
     this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).setY(0.78);
     this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 15.0).setY(0.0);
     this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
