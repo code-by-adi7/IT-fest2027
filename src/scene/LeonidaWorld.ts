@@ -253,6 +253,14 @@ export class LeonidaWorld {
   private luciaBaseRotY = 0;
   private luciaTmpQuat = new THREE.Quaternion();
   private luciaTmpEuler = new THREE.Euler();
+  private readonly _up = new THREE.Vector3(0, 1, 0);
+  private readonly _p = new THREE.Vector3();
+  private readonly _tan = new THREE.Vector3();
+  private readonly _right = new THREE.Vector3();
+  private readonly _pos = new THREE.Vector3();
+  private readonly _look = new THREE.Vector3();
+  private readonly _playerPos = new THREE.Vector3();
+  private readonly _laneNextPos = new THREE.Vector3();
   private luciaBones: {
     head?: { bone: THREE.Object3D; rest: THREE.Quaternion };
     spine?: { bone: THREE.Object3D; rest: THREE.Quaternion };
@@ -274,19 +282,6 @@ export class LeonidaWorld {
   private composer!: EffectComposer;
   private aoMotionPass!: ShaderPass;
   private useComposer = true;
-  private readonly isPhone = window.innerWidth < 768;
-
-  // Reusable scratch vectors to eliminate per-frame GC allocations in animate()
-  private readonly _up = new THREE.Vector3(0, 1, 0);
-  private readonly _vP = new THREE.Vector3();
-  private readonly _vTan = new THREE.Vector3();
-  private readonly _vRight = new THREE.Vector3();
-  private readonly _vPos = new THREE.Vector3();
-  private readonly _vLook = new THREE.Vector3();
-  private readonly _vRoad = new THREE.Vector3();
-  private readonly _vNextRoad = new THREE.Vector3();
-  private readonly _vPlayerPos = new THREE.Vector3();
-  private readonly _vLaneNext = new THREE.Vector3();
   private motionBlurAmount = 0;
   private camRoll = 0;
   private camLateralLag = 0;
@@ -635,25 +630,20 @@ export class LeonidaWorld {
     bumpMap: THREE.CanvasTexture;
     roughnessMap: THREE.CanvasTexture;
   } {
-    const s = this.isPhone ? 0.5 : 1;
-    const sz = 512 * s;
     const c = document.createElement('canvas');
-    c.width = sz;
-    c.height = sz;
+    c.width = 512;
+    c.height = 512;
     const ctx = c.getContext('2d')!;
-    if (s !== 1) ctx.scale(s, s);
 
     const b = document.createElement('canvas');
-    b.width = sz;
-    b.height = sz;
+    b.width = 512;
+    b.height = 512;
     const bctx = b.getContext('2d')!;
-    if (s !== 1) bctx.scale(s, s);
 
     const r = document.createElement('canvas');
-    r.width = sz;
-    r.height = sz;
+    r.width = 512;
+    r.height = 512;
     const rctx = r.getContext('2d')!;
-    if (s !== 1) rctx.scale(s, s);
 
     ctx.fillStyle = '#1d1b24';
     ctx.fillRect(0, 0, 512, 512);
@@ -663,8 +653,7 @@ export class LeonidaWorld {
     rctx.fillRect(0, 0, 512, 512);
 
     // Fine aggregate stone grain (optimized for fast startup on low-end devices)
-    const grainCount = this.isPhone ? 3500 : 12000;
-    for (let i = 0; i < grainCount; i++) {
+    for (let i = 0; i < 12000; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
       const v = 18 + Math.floor(Math.random() * 34);
@@ -1764,32 +1753,25 @@ export class LeonidaWorld {
     bumpMap: THREE.CanvasTexture;
     roughnessMap: THREE.CanvasTexture;
   } {
-    const bs = this.isPhone ? 0.5 : 1;
-    const bw = 256 * bs;
-    const bh = 512 * bs;
     const c = document.createElement('canvas');
-    c.width = bw;
-    c.height = bh;
+    c.width = 256;
+    c.height = 512;
     const ctx = c.getContext('2d')!;
-    if (bs !== 1) ctx.scale(bs, bs);
 
     const e = document.createElement('canvas');
-    e.width = bw;
-    e.height = bh;
+    e.width = 256;
+    e.height = 512;
     const ectx = e.getContext('2d')!;
-    if (bs !== 1) ectx.scale(bs, bs);
 
     const b = document.createElement('canvas');
-    b.width = bw;
-    b.height = bh;
+    b.width = 256;
+    b.height = 512;
     const bctx = b.getContext('2d')!;
-    if (bs !== 1) bctx.scale(bs, bs);
 
     const r = document.createElement('canvas');
-    r.width = bw;
-    r.height = bh;
+    r.width = 256;
+    r.height = 512;
     const rctx = r.getContext('2d')!;
-    if (bs !== 1) rctx.scale(bs, bs);
 
     // Architectural concrete facade + horizontal floor spandrels
     ctx.fillStyle = '#241e33';
@@ -2155,29 +2137,17 @@ export class LeonidaWorld {
 
     const isMobileCity = window.innerWidth < 768;
     const cityStep = isMobileCity ? 2 : 1;
-    const rowCount = Math.ceil((86 - 2) / cityStep);
-    const maxPalms = rowCount * 2;
-    const maxFronds = maxPalms * 7;
-    const maxLamps = rowCount * 2;
-
-    // InstancedMesh pools collapse ~924 palm & streetlamp draw calls down to 8
-    const instTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, maxPalms);
-    const instFronds = new THREE.InstancedMesh(frondGeo, leafMat, maxFronds);
-    const instPosts = new THREE.InstancedMesh(postGeo, poleMat, maxLamps);
-    const instBases = new THREE.InstancedMesh(lampBaseGeo, poleMat, maxLamps);
-    const instArms = new THREE.InstancedMesh(armGeo, poleMat, maxLamps);
-    const instHoods = new THREE.InstancedMesh(lampHoodGeo, poleMat, maxLamps);
-    const instBulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, maxLamps);
-    const instPools = new THREE.InstancedMesh(lampPoolGeo, lampPoolMat, maxLamps);
+    const palmRows = Math.ceil((86 - 2) / cityStep) * 2;
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, palmRows);
+    const frondInst = new THREE.InstancedMesh(frondGeo, leafMat, palmRows * 7);
+    const palmGrp = new THREE.Group();
+    const palmTrunkDummy = new THREE.Object3D();
+    const frondHolderDummy = new THREE.Object3D();
+    const frondLeafDummy = new THREE.Object3D();
+    frondHolderDummy.add(frondLeafDummy);
+    palmGrp.add(palmTrunkDummy, frondHolderDummy);
     let palmIdx = 0;
     let frondIdx = 0;
-    let lampIdx = 0;
-    const dummyParent = new THREE.Object3D();
-    const dummyChild = new THREE.Object3D();
-    const dummyFrondHolder = new THREE.Object3D();
-    const dummyFrondLeaf = new THREE.Object3D();
-    dummyParent.add(dummyChild, dummyFrondHolder);
-    dummyFrondHolder.add(dummyFrondLeaf);
 
     for (let i = 2; i < 86; i += cityStep) {
       const t = i / 88;
@@ -2186,68 +2156,43 @@ export class LeonidaWorld {
       const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
 
       [-1, 1].forEach((dir) => {
-        const px = p.x + right.x * dir * (8.4 + Math.random() * 1.2);
-        const pz = p.z + right.z * dir * (8.4 + Math.random() * 1.2);
+        palmGrp.position.copy(p).addScaledVector(right, dir * (8.4 + Math.random() * 1.2));
         const palmScale = 0.85 + Math.random() * 0.35;
-        dummyParent.position.set(px, 0, pz);
-        dummyParent.rotation.set(0, 0, 0);
-        dummyParent.scale.setScalar(palmScale);
-        dummyParent.updateMatrixWorld(true);
+        palmGrp.scale.setScalar(palmScale);
+        palmTrunkDummy.position.set(0, 3.25, 0);
+        palmTrunkDummy.rotation.set(0, 0, dir * -0.09);
+        palmGrp.updateMatrixWorld(true);
+        trunkInst.setMatrixAt(palmIdx++, palmTrunkDummy.matrixWorld);
 
-        dummyChild.position.set(0, 3.25, 0);
-        dummyChild.rotation.set(0, 0, dir * -0.09);
-        dummyChild.scale.set(1, 1, 1);
-        dummyChild.updateMatrixWorld(true);
-        instTrunks.setMatrixAt(palmIdx++, dummyChild.matrixWorld);
-
-        dummyFrondHolder.position.set(dir * 0.28, 6.35, 0);
         for (let f = 0; f < 7; f++) {
-          dummyFrondHolder.rotation.set(0, (f / 7) * Math.PI * 2 + (i % 3) * 0.3, 0);
-          dummyFrondLeaf.position.set(0, 0, 0);
-          dummyFrondLeaf.rotation.set(0.72 + (f % 2) * 0.22, 0, 0);
-          dummyFrondLeaf.updateMatrixWorld(true);
-          instFronds.setMatrixAt(frondIdx++, dummyFrondLeaf.matrixWorld);
+          frondHolderDummy.position.set(dir * 0.28, 6.35, 0);
+          frondHolderDummy.rotation.set(0, (f / 7) * Math.PI * 2 + (i % 3) * 0.3, 0);
+          frondLeafDummy.rotation.set(0.72 + (f % 2) * 0.22, 0, 0);
+          palmGrp.updateMatrixWorld(true);
+          frondInst.setMatrixAt(frondIdx++, frondLeafDummy.matrixWorld);
         }
 
         if (i % 4 === 0) {
-          dummyParent.position.set(p.x + right.x * dir * 6.3, 0, p.z + right.z * dir * 6.3);
-          dummyParent.rotation.set(0, 0, 0);
-          dummyParent.scale.setScalar(1);
-          dummyParent.updateMatrixWorld(true);
-
-          dummyChild.rotation.set(0, 0, 0);
-          dummyChild.position.set(0, 2.7, 0);
-          dummyChild.updateMatrixWorld(true);
-          instPosts.setMatrixAt(lampIdx, dummyChild.matrixWorld);
-
-          dummyChild.position.set(0, 0.28, 0);
-          dummyChild.updateMatrixWorld(true);
-          instBases.setMatrixAt(lampIdx, dummyChild.matrixWorld);
-
-          dummyChild.position.set(-dir * 0.65, 5.35, 0);
-          dummyChild.updateMatrixWorld(true);
-          instArms.setMatrixAt(lampIdx, dummyChild.matrixWorld);
-
-          dummyChild.position.set(-dir * 1.2, 5.36, 0);
-          dummyChild.updateMatrixWorld(true);
-          instHoods.setMatrixAt(lampIdx, dummyChild.matrixWorld);
-
-          dummyChild.position.set(-dir * 1.2, 5.28, 0);
-          dummyChild.updateMatrixWorld(true);
-          instBulbs.setMatrixAt(lampIdx, dummyChild.matrixWorld);
-
-          dummyChild.position.set(-dir * 1.4, 0.036, 0);
-          dummyChild.rotation.set(-Math.PI / 2, 0, 0);
-          dummyChild.updateMatrixWorld(true);
-          instPools.setMatrixAt(lampIdx, dummyChild.matrixWorld);
-          lampIdx++;
-
-          if (!isMobileCity) {
-            const halo = new THREE.Sprite(haloMat);
-            halo.position.set(dummyParent.position.x - dir * 1.2, 5.26, dummyParent.position.z);
-            halo.scale.set(0.95, 0.52, 1);
-            this.scene.add(halo);
-          }
+          const lamp = new THREE.Group();
+          lamp.position.copy(p).addScaledVector(right, dir * 6.3);
+          const post = new THREE.Mesh(postGeo, poleMat);
+          post.position.y = 2.7;
+          const base = new THREE.Mesh(lampBaseGeo, poleMat);
+          base.position.y = 0.28;
+          const arm = new THREE.Mesh(armGeo, poleMat);
+          arm.position.set(-dir * 0.65, 5.35, 0);
+          const hood = new THREE.Mesh(lampHoodGeo, poleMat);
+          hood.position.set(-dir * 1.2, 5.36, 0);
+          const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+          bulb.position.set(-dir * 1.2, 5.28, 0);
+          const halo = new THREE.Sprite(haloMat);
+          halo.position.set(-dir * 1.2, 5.26, 0);
+          halo.scale.set(0.95, 0.52, 1);
+          const roadPool = new THREE.Mesh(lampPoolGeo, lampPoolMat);
+          roadPool.rotation.x = -Math.PI / 2;
+          roadPool.position.set(-dir * 1.4, 0.036, 0);
+          lamp.add(post, base, arm, hood, bulb, halo, roadPool);
+          this.scene.add(lamp);
         }
 
         if (!this.USE_GLB_WORLD && dir === -1) {
@@ -2262,7 +2207,7 @@ export class LeonidaWorld {
             useBrick
               ? new THREE.MeshStandardMaterial({
                 map: brickTex,
-                bumpMap: isMobileCity ? null : brickTex,
+                bumpMap: brickTex,
                 bumpScale: 0.18,
                 emissiveMap: bTex.emissiveMap,
                 emissive: new THREE.Color(0xffe0b2),
@@ -2274,7 +2219,7 @@ export class LeonidaWorld {
               : useStucco
                 ? new THREE.MeshStandardMaterial({
                   map: stuccoTex,
-                  bumpMap: isMobileCity ? null : stuccoTex,
+                  bumpMap: stuccoTex,
                   bumpScale: 0.16,
                   emissiveMap: bTex.emissiveMap,
                   emissive: new THREE.Color(0xffe0b2),
@@ -2288,9 +2233,9 @@ export class LeonidaWorld {
                   emissiveMap: bTex.emissiveMap,
                   emissive: new THREE.Color(0xffffff),
                   emissiveIntensity: 1.25,
-                  bumpMap: isMobileCity ? null : bTex.bumpMap,
+                  bumpMap: bTex.bumpMap,
                   bumpScale: 0.15,
-                  roughnessMap: isMobileCity ? null : bTex.roughnessMap,
+                  roughnessMap: bTex.roughnessMap,
                   metalness: 0.45,
                   vertexColors: true,
                 })
@@ -2541,19 +2486,11 @@ export class LeonidaWorld {
       });
     }
 
-    instTrunks.count = palmIdx;
-    instFronds.count = frondIdx;
-    instPosts.count = lampIdx;
-    instBases.count = lampIdx;
-    instArms.count = lampIdx;
-    instHoods.count = lampIdx;
-    instBulbs.count = lampIdx;
-    instPools.count = lampIdx;
-    [instTrunks, instFronds, instPosts, instBases, instArms, instHoods, instBulbs, instPools].forEach((inst) => {
-      inst.instanceMatrix.needsUpdate = true;
-      inst.frustumCulled = false;
-      this.scene.add(inst);
-    });
+    trunkInst.count = palmIdx;
+    frondInst.count = frondIdx;
+    trunkInst.instanceMatrix.needsUpdate = true;
+    frondInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(trunkInst, frondInst);
   }
 
   private createCarMesh(
@@ -3594,15 +3531,14 @@ export class LeonidaWorld {
         this.callbacks.onPassCar?.();
       }
 
-      this.roadCurve.getPointAt(npc.t, this._vP);
-      this.roadCurve.getTangentAt(npc.t, this._vTan).normalize();
-      this._vRight.crossVectors(this._vTan, this._up).normalize();
-      this._vPos.copy(this._vP).addScaledVector(this._vRight, npc.laneOffset);
-      npc.group.position.copy(this._vPos);
+      const p = this.roadCurve.getPointAt(npc.t, this._p);
+      const tan = this.roadCurve.getTangentAt(npc.t, this._tan).normalize();
+      const right = this._right.crossVectors(tan, this._up).normalize();
+      const pos = this._pos.copy(p).addScaledVector(right, npc.laneOffset);
+      npc.group.position.copy(pos);
 
       const lookDir = npc.speed > 0 ? -1 : 1;
-      this._vLook.copy(this._vPos).addScaledVector(this._vTan, lookDir * 5);
-      npc.group.lookAt(this._vLook);
+      npc.group.lookAt(this._look.copy(pos).addScaledVector(tan, lookDir * 5));
     }
 
     // Update Realistic Animated Human Pedestrians
@@ -3611,16 +3547,15 @@ export class LeonidaWorld {
       if (ped.baseT > 0.97) ped.baseT = 0.03;
       if (ped.baseT < 0.03) ped.baseT = 0.97;
 
-      this.roadCurve.getPointAt(ped.baseT, this._vP);
-      this.roadCurve.getTangentAt(ped.baseT, this._vTan).normalize();
-      this._vRight.crossVectors(this._vTan, this._up).normalize();
-      this._vPos.copy(this._vP).addScaledVector(this._vRight, ped.sideOffset);
-      this._vPos.y = 0.16;
-      ped.group.position.copy(this._vPos);
+      const p = this.roadCurve.getPointAt(ped.baseT, this._p);
+      const tan = this.roadCurve.getTangentAt(ped.baseT, this._tan).normalize();
+      const right = this._right.crossVectors(tan, this._up).normalize();
+      const pos = this._pos.copy(p).addScaledVector(right, ped.sideOffset);
+      pos.y = 0.16;
+      ped.group.position.copy(pos);
 
       const walkDir = ped.walkSpeed >= 0 ? 1 : -1;
-      this._vLook.copy(this._vPos).addScaledVector(this._vTan, walkDir * 3);
-      ped.group.lookAt(this._vLook);
+      ped.group.lookAt(this._look.copy(pos).addScaledVector(tan, walkDir * 3));
       ped.mixer?.update(dt);
     }
 
@@ -3705,14 +3640,14 @@ export class LeonidaWorld {
     this.laneOffset = THREE.MathUtils.lerp(this.laneOffset, desiredLane, 1 - Math.exp(-4.5 * dt));
     const lateralSpeed = (this.laneOffset - prevLane) / Math.max(dt, 0.008);
 
-    const roadPos = this.roadCurve.getPointAt(this.currentT, this._vRoad);
+    const roadPos = this.roadCurve.getPointAt(this.currentT, this._p);
     const lookT = Math.min(0.999, this.currentT + 0.014);
-    const nextRoadPos = this.roadCurve.getPointAt(lookT, this._vNextRoad);
-    const tangent = this.roadCurve.getTangentAt(this.currentT, this._vTan).normalize();
-    const right = this._vRight.crossVectors(tangent, this._up).normalize();
+    const nextRoadPos = this.roadCurve.getPointAt(lookT, this._look);
+    const tangent = this.roadCurve.getTangentAt(this.currentT, this._tan).normalize();
+    const right = this._right.crossVectors(tangent, this._up).normalize();
 
-    const playerPos = this._vPlayerPos.copy(roadPos).addScaledVector(right, this.laneOffset);
-    const laneNextPos = this._vLaneNext.copy(nextRoadPos).addScaledVector(right, this.laneOffset);
+    const playerPos = this._playerPos.copy(roadPos).addScaledVector(right, this.laneOffset);
+    const laneNextPos = this._laneNextPos.copy(nextRoadPos).addScaledVector(right, this.laneOffset);
 
     const mph = isParkedAtEnd ? 0 : Math.min(165, Math.round(Math.abs(this.velocity) * 2400));
     const dir: 'DRIVE' | 'REVERSE' | 'PARK' =
