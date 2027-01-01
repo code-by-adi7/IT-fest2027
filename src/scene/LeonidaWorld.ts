@@ -815,9 +815,9 @@ export class LeonidaWorld {
       vertexShader: `
         varying vec3 vWorldPos;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          vWorldPos = position;
+          vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+          gl_Position = p.xyww;
         }
       `,
       fragmentShader: `
@@ -865,7 +865,9 @@ export class LeonidaWorld {
         }
       `,
     });
-    this.scene.add(new THREE.Mesh(skyGeo, skyMat));
+    const sky = new THREE.Mesh(skyGeo, skyMat);
+    sky.frustumCulled = false;
+    this.scene.add(sky);
 
     const texLoader = new THREE.TextureLoader();
 
