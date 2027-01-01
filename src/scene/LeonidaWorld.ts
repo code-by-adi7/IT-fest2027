@@ -85,103 +85,27 @@ const LeonidaAoMotionShader = {
       }
 
       float centerZ = getViewZ(vUv);
-      if (centerZ < 82.0 && uIsMobile < 0.5) {
+      if (centerZ < 65.0 && uBlur < 0.025 && uIsMobile < 0.5) {
         vec2 texel = 1.0 / uResolution;
-        vec3 viewPos = getViewPos(vUv, centerZ);
-        vec3 viewDir = normalize(viewPos);
+        float radius = clamp(20.0 / max(centerZ, 3.0), 2.0, 7.0);
+        float occ = 0.0;
 
-        // Finite-difference view-space normal (safe across WebGL1/2)
-        float zR = getViewZ(vUv + vec2(texel.x, 0.0));
-        float zL = getViewZ(vUv - vec2(texel.x, 0.0));
-        float zU = getViewZ(vUv + vec2(0.0, texel.y));
-        float zD = getViewZ(vUv - vec2(0.0, texel.y));
-        vec3 dPdx = (abs(zR - centerZ) < abs(zL - centerZ))
-          ? (getViewPos(vUv + vec2(texel.x, 0.0), zR) - viewPos)
-          : (viewPos - getViewPos(vUv - vec2(texel.x, 0.0), zL));
-        vec3 dPdy = (abs(zU - centerZ) < abs(zD - centerZ))
-          ? (getViewPos(vUv + vec2(0.0, texel.y), zU) - viewPos)
-          : (viewPos - getViewPos(vUv - vec2(0.0, texel.y), zD));
-        vec3 viewNormal = normalize(cross(dPdx, dPdy));
-
-        // 2. Screen-Space Directional Occlusion (SSDO) + Global Illumination (SSGI)
-        float radiusPx = clamp(28.0 / max(centerZ, 2.5), 2.5, 11.0);
-        float dirOcc = 0.0;
-        vec3 giBounce = vec3(0.0);
-        int taps = 4;
-
-        const vec2 dirs[4] = vec2[4](
-          vec2(1.0, 0.0),
-          vec2(0.0, 1.0),
-          vec2(-1.0, 0.0),
+        const vec2 dirs[3] = vec2[3](
+          vec2(0.866, 0.5),
+          vec2(-0.866, 0.5),
           vec2(0.0, -1.0)
         );
 
-        for (int i = 0; i < 4; i++) {
-          float ring = (i == 1 || i == 3) ? 1.0 : 0.62;
-          vec2 sampleUv = clamp(vUv + dirs[i] * texel * radiusPx * ring, 0.002, 0.998);
-          float sZ = getViewZ(sampleUv);
-          vec3 sPos = getViewPos(sampleUv, sZ);
-          vec3 delta = sPos - viewPos;
-          float dist = length(delta);
-          if (dist > 0.001) {
-            vec3 sDir = delta / dist;
-            float nDotS = max(0.0, dot(viewNormal, sDir));
-            float rangeCheck = smoothstep(3.4, 0.15, dist);
-            // Directional occlusion weighted by sun alignment
-            float sunWeight = 0.45 + 0.55 * max(0.0, dot(sDir, uSunViewDir));
-            dirOcc += nDotS * rangeCheck * sunWeight;
-
-            // Indirect 1-bounce color bleeding (GI) from bright neon/lights/sky onto nearby surfaces
-            vec3 sCol = texture2D(tDiffuse, sampleUv).rgb;
-            float sLuma = dot(sCol, vec3(0.299, 0.587, 0.114));
-            giBounce += sCol * nDotS * rangeCheck * (0.28 + 0.72 * smoothstep(0.25, 0.9, sLuma));
-          }
+        for (int i = 0; i < 3; i++) {
+          vec2 sampleUv = clamp(vUv + dirs[i] * texel * radius, 0.002, 0.998);
+          float sampleZ = getViewZ(sampleUv);
+          float dz = centerZ - sampleZ;
+          float rangeCheck = smoothstep(2.4, 0.12, abs(dz));
+          occ += step(0.04, dz) * rangeCheck;
         }
 
-        float distFade = smoothstep(82.0, 18.0, centerZ);
-        float nearBoost = mix(0.52, 0.68, smoothstep(28.0, 6.0, centerZ));
-        float ao = 1.0 - clamp(dirOcc / float(taps), 0.0, 1.0) * nearBoost * distFade;
+        float ao = 1.0 - (occ / 3.0) * 0.42 * smoothstep(65.0, 18.0, centerZ);
         col *= ao;
-
-        // Apply indirect SSGI bounce + subtle dusk hemisphere GI tint
-        vec3 hemiGi = mix(vec3(0.04, 0.015, 0.03), vec3(0.03, 0.02, 0.055), viewNormal.y * 0.5 + 0.5);
-        col += (giBounce / float(taps)) * 0.34 * distFade + hemiGi * 0.35 * distFade;
-
-        // 3. Screen-Space Reflections (SSR) on wet road, plaza, sidewalks & curved car bodywork
-        float nDotV = max(0.0, dot(viewNormal, -viewDir));
-        float fresnel = 0.08 + 0.92 * pow(1.0 - nDotV, 3.2);
-        float carGloss = smoothstep(42.0, 10.0, centerZ) * (0.35 + 0.65 * fresnel);
-        float groundGloss = smoothstep(0.38, 0.86, viewNormal.y) * smoothstep(95.0, 16.0, centerZ);
-        float wetMask = max(groundGloss, carGloss);
-        if (wetMask > 0.04 && uBlur < 0.045) {
-          vec3 reflDir = reflect(viewDir, viewNormal);
-          if (reflDir.y > -0.65) {
-            int steps = 6;
-            float stepLen = mix(0.42, 1.15, smoothstep(10.0, 45.0, centerZ));
-            vec3 marchPos = viewPos + viewNormal * 0.05;
-            vec3 ssrCol = vec3(0.0);
-            float ssrHit = 0.0;
-
-            for (int s = 0; s < 6; s++) {
-              marchPos += reflDir * stepLen;
-              stepLen *= 1.32;
-              vec2 mUv = projectToUv(marchPos);
-              if (mUv.x < 0.01 || mUv.x > 0.99 || mUv.y < 0.01 || mUv.y > 0.99) break;
-              float sceneZ = getViewZ(mUv);
-              float rayZ = -marchPos.z;
-              float dz = rayZ - sceneZ;
-              if (dz > 0.02 && dz < 2.2) {
-                ssrCol = texture2D(tDiffuse, mUv).rgb;
-                float edgeFade = smoothstep(0.01, 0.14, mUv.x) * smoothstep(0.99, 0.86, mUv.x)
-                               * smoothstep(0.01, 0.14, mUv.y) * smoothstep(0.99, 0.86, mUv.y);
-                ssrHit = edgeFade * (1.0 - float(s) / float(steps) * 0.45);
-                break;
-              }
-            }
-
-            col = mix(col, max(col, ssrCol * 0.96), ssrHit * wetMask * fresnel * 0.68);
-          }
-        }
       }
 
       // 4. Soft Sunset/Neon Highlight Glow, Vice City Film Color Grade & Vignette
@@ -328,10 +252,10 @@ export class LeonidaWorld {
     const isLowEnd = window.innerWidth < 768;
     this.useComposer = !isLowEnd;
     const area = Math.max(1, window.innerWidth * window.innerHeight);
-    const maxPixels = isLowEnd ? 460_000 : 1_750_000;
+    const maxPixels = 460_000;
     const initialPr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.max(0.85, Math.sqrt(maxPixels / area)), 1.0)
-      : Math.min(window.devicePixelRatio, Math.max(0.95, Math.sqrt(maxPixels / area)), 1.15);
+      ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
+      : Math.min(window.devicePixelRatio, 1.0);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
@@ -3469,10 +3393,10 @@ export class LeonidaWorld {
     const isLowEnd = w < 768;
     this.useComposer = !isLowEnd;
     const area = Math.max(1, w * h);
-    const maxPixels = isLowEnd ? 460_000 : 1_750_000;
+    const maxPixels = 460_000;
     const pr = isLowEnd
-      ? Math.min(window.devicePixelRatio, Math.max(0.85, Math.sqrt(maxPixels / area)), 1.0)
-      : Math.min(window.devicePixelRatio, Math.max(0.95, Math.sqrt(maxPixels / area)), 1.15);
+      ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
+      : Math.min(window.devicePixelRatio, 1.0);
     this.carHeadlightR.visible = !isLowEnd;
     this.carNeonLight.visible = !isLowEnd;
     this.boardPoolLight.visible = !isLowEnd;
