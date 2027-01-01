@@ -175,6 +175,7 @@ export class LeonidaWorld {
   private luciaModel: THREE.Object3D | null = null;
   private luciaBasePos = new THREE.Vector3();
   private luciaBaseRotY = 0;
+  private plazaLights: THREE.PointLight[] = [];
   private luciaTmpQuat = new THREE.Quaternion();
   private luciaTmpEuler = new THREE.Euler();
   private readonly _up = new THREE.Vector3(0, 1, 0);
@@ -250,7 +251,7 @@ export class LeonidaWorld {
     this.callbacks = callbacks;
 
     const isLowEnd = window.innerWidth < 768;
-    this.useComposer = !isLowEnd;
+    this.useComposer = false;
     const area = Math.max(1, window.innerWidth * window.innerHeight);
     const maxPixels = 460_000;
     const initialPr = isLowEnd
@@ -428,17 +429,13 @@ export class LeonidaWorld {
       this.sunLight.shadow.bias = -0.0005;
     }
 
-    const rearFill = new THREE.DirectionalLight(0x324678, 0.28);
-    rearFill.position.set(-20, 14, 35);
-    this.scene.add(rearFill);
-
     // Procedural dynamic lighting: white headlight, crimson brake light, streetlamp, neon, & billboard reflections on dark wet asphalt
-    this.carHeadlight = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
+    this.carHeadlight = new THREE.SpotLight(0xfff2d2, 125, 58, Math.PI * 0.23, 0.9, 1.05);
     this.carHeadlight.target = this.carHeadlightTarget;
     this.carHeadlightR = new THREE.SpotLight(0xfff2d2, 95, 56, Math.PI * 0.19, 0.88, 1.05);
     this.carHeadlightR.target = this.carHeadlightTargetR;
+    this.carHeadlightR.visible = false;
     const isDesktopInit = window.innerWidth >= 768;
-    this.carHeadlightR.visible = isDesktopInit;
     this.carBrakeLight = new THREE.PointLight(0x800000, 1.0, 18, 1.35);
     this.carNeonLight = new THREE.PointLight(0x00f0ff, 4.2, 18, 1.65);
     this.carNeonLight.visible = isDesktopInit;
@@ -448,8 +445,6 @@ export class LeonidaWorld {
     this.scene.add(
       this.carHeadlight,
       this.carHeadlightTarget,
-      this.carHeadlightR,
-      this.carHeadlightTargetR,
       this.carBrakeLight,
       this.carNeonLight,
       this.streetPoolLight,
@@ -959,6 +954,10 @@ export class LeonidaWorld {
     plazaStageLight.position.set(10.5, 4.5, -4.5);
     const plazaBoothLight = new THREE.PointLight(0x00f0ff, 7.5, 24, 1.6);
     plazaBoothLight.position.set(-10.5, 4.5, -4.5);
+    plazaWarmLight.visible = false;
+    plazaStageLight.visible = false;
+    plazaBoothLight.visible = false;
+    this.plazaLights.push(plazaWarmLight, plazaStageLight, plazaBoothLight);
     this.scene.add(plazaWarmLight, plazaStageLight, plazaBoothLight);
 
     // Lucia waiting for Jason right beside the center spotlight in the plaza
@@ -1412,6 +1411,10 @@ export class LeonidaWorld {
     leftPinkLight.position.set(-21, 5.5, -16);
     const leftCyanLight = new THREE.PointLight(0x00f0ff, 6.0, 28, 1.5);
     leftCyanLight.position.set(-21, 5.5, 19);
+    leftWarmLight.visible = false;
+    leftPinkLight.visible = false;
+    leftCyanLight.visible = false;
+    this.plazaLights.push(leftWarmLight, leftPinkLight, leftCyanLight);
     plaza.add(leftWarmLight, leftPinkLight, leftCyanLight);
 
     plaza.add(gL, gR, gTop, neonBar, gSign, wall, wallNeon, booth);
@@ -3391,13 +3394,13 @@ export class LeonidaWorld {
     this.lastResizeH = h;
 
     const isLowEnd = w < 768;
-    this.useComposer = !isLowEnd;
+    this.useComposer = false;
     const area = Math.max(1, w * h);
     const maxPixels = 460_000;
     const pr = isLowEnd
       ? Math.min(window.devicePixelRatio, Math.max(0.9, Math.sqrt(maxPixels / area)), 1.0)
       : Math.min(window.devicePixelRatio, 1.0);
-    this.carHeadlightR.visible = !isLowEnd;
+    this.carHeadlightR.visible = false;
     this.carNeonLight.visible = !isLowEnd;
     this.boardPoolLight.visible = !isLowEnd;
 
@@ -3722,11 +3725,13 @@ export class LeonidaWorld {
       this.camera.updateProjectionMatrix();
     }
 
-    // Procedural dynamic lighting updates (dual realistic low-beam headlights)
-    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, -0.78).setY(0.78);
-    this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 15.0).addScaledVector(right, -1.05).setY(0.0);
-    this.carHeadlightR.position.copy(playerPos).addScaledVector(tangent, 2.15).addScaledVector(right, 0.78).setY(0.78);
-    this.carHeadlightTargetR.position.copy(playerPos).addScaledVector(tangent, 15.0).addScaledVector(right, 1.05).setY(0.0);
+    // Procedural dynamic lighting updates (single wide soft low-beam SpotLight + distance-culled plaza lights)
+    const showPlazaLights = normProgress > 0.72;
+    for (let i = 0; i < this.plazaLights.length; i++) {
+      this.plazaLights[i].visible = showPlazaLights;
+    }
+    this.carHeadlight.position.copy(playerPos).addScaledVector(tangent, 2.15).setY(0.78);
+    this.carHeadlightTarget.position.copy(playerPos).addScaledVector(tangent, 15.0).setY(0.0);
     this.carBrakeLight.position.copy(playerPos).addScaledVector(tangent, -3.1).setY(0.75);
     this.carBrakeLight.intensity = THREE.MathUtils.lerp(this.carBrakeLight.intensity, isBraking ? 18.0 : 6.8, 0.2);
     this.carNeonLight.position.copy(playerPos).setY(0.55);
