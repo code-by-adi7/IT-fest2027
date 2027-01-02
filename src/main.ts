@@ -720,10 +720,25 @@ function renderEventConsole(stop: RoadStop) {
     const tabs: ConsoleTab[] = [];
 
     if (vt.overview !== false) {
+      const gamingBreakdown =
+        ev.id === 'gaming'
+          ? `
+          <div style="display:grid;gap:0.45rem;margin-top:0.6rem;">
+            <div style="padding:0.5rem 0.65rem;border-radius:8px;background:rgba(0,240,255,0.08);border-left:3px solid var(--cyan);">
+              <strong style="color:var(--cyan);font-size:0.8rem;">GAME 1: BGMI</strong>
+              <div style="font-size:0.78rem;color:#dcd4ee;margin-top:0.15rem;">4 Players / Team (1 team/class) • Mobile only • 3 matches (Erangel, Rondo, Miramar) • 65–75% attendance.</div>
+            </div>
+            <div style="padding:0.5rem 0.65rem;border-radius:8px;background:rgba(255,46,147,0.08);border-left:3px solid var(--pink);">
+              <strong style="color:var(--pink);font-size:0.8rem;">GAME 2: E-FOOTBALL</strong>
+              <div style="font-size:0.78rem;color:#dcd4ee;margin-top:0.15rem;">2 Players / Team (2 teams/class) • Mobile only • 1v1 or 2v2 (6–10m/half) • 2-group knockout • 65–75% attendance.</div>
+            </div>
+          </div>`
+          : '';
       tabs.push({
         label: 'OVERVIEW',
         html: `
           <p>${ev.description}</p>
+          ${gamingBreakdown}
           <div class="console-meta">
             <span class="meta-chip">Team: ${ev.teamSize}</span>
             ${ev.duration ? `<span class="meta-chip">Duration: ${ev.duration}</span>` : ''}
@@ -752,16 +767,29 @@ function renderEventConsole(stop: RoadStop) {
               )
               .join('')
           : `<p>${ev.description}</p>`;
-      tabs.push({ label: 'ROUNDS', html: roundsHtml });
+      tabs.push({ label: ev.id === 'gaming' ? 'GAMES' : 'ROUNDS', html: roundsHtml });
     }
 
     if (vt.rules !== false) {
       const ruleItems = [...(ev.rules ?? []), ...(ev.importantInstructions ?? []), ...(ev.beforeYouArrive ?? [])];
+      let rulesHtml: string;
+      if (ev.id === 'gaming' && ruleItems.some((r) => r.startsWith('[BGMI]') || r.startsWith('[E-FOOTBALL]'))) {
+        const bgmiRules = ruleItems.filter((r) => r.startsWith('[BGMI]')).map((r) => r.replace(/^\[BGMI\]\s*/, ''));
+        const efbRules = ruleItems.filter((r) => r.startsWith('[E-FOOTBALL]')).map((r) => r.replace(/^\[E-FOOTBALL\]\s*/, ''));
+        const otherRules = ruleItems.filter((r) => !r.startsWith('[BGMI]') && !r.startsWith('[E-FOOTBALL]'));
+        rulesHtml = `
+          ${bgmiRules.length ? `<div style="margin-bottom:0.6rem;"><strong style="color:var(--cyan);font-size:0.78rem;letter-spacing:0.06em;">BGMI RULES</strong><ol style="margin-top:0.25rem;">${bgmiRules.map((r) => `<li>${r}</li>`).join('')}</ol></div>` : ''}
+          ${efbRules.length ? `<div style="margin-bottom:0.6rem;"><strong style="color:var(--pink);font-size:0.78rem;letter-spacing:0.06em;">E-FOOTBALL RULES</strong><ol style="margin-top:0.25rem;">${efbRules.map((r) => `<li>${r}</li>`).join('')}</ol></div>` : ''}
+          ${otherRules.length ? `<div><strong style="color:var(--gold);font-size:0.78rem;letter-spacing:0.06em;">GENERAL / ELIGIBILITY</strong><ul style="margin-top:0.25rem;">${otherRules.map((r) => `<li>${r}</li>`).join('')}</ul></div>` : ''}
+        `;
+      } else {
+        rulesHtml = ruleItems.length
+          ? `<ol>${ruleItems.map((r) => `<li>${r}</li>`).join('')}</ol>`
+          : `<p>Standard Techfiesta rules apply. Carry a valid college ID card.</p>`;
+      }
       tabs.push({
         label: 'RULES',
-        html: ruleItems.length
-          ? `<ol>${ruleItems.map((r) => `<li>${r}</li>`).join('')}</ol>`
-          : `<p>Standard Techfiesta rules apply. Carry a valid college ID card.</p>`,
+        html: rulesHtml,
       });
     }
 
