@@ -261,16 +261,38 @@ app.innerHTML = `
         <div class="teammate-box">
           <label class="checkbox-row" style="margin-bottom:0.75rem;">
             <input type="checkbox" id="reg-has-teammate" checked />
-            <span style="font-family:var(--font-mono); font-size:0.76rem; letter-spacing:0.1em;">ADD TEAMMATE (REQUIRED FOR LAUNCHPAD)</span>
+            <span id="teammate-label" style="font-family:var(--font-mono); font-size:0.76rem; letter-spacing:0.1em;">ADD TEAMMATE (REQUIRED FOR LAUNCHPAD / GAMING)</span>
           </label>
           <div class="form-row" id="teammate-fields">
             <div class="form-field">
-              <label for="reg-p2">TEAMMATE NAME</label>
-              <input id="reg-p2" type="text" placeholder="Teammate full name" />
+              <label for="reg-p2">TEAMMATE 1 NAME (PLAYER 2)</label>
+              <input id="reg-p2" type="text" placeholder="Player 2 full name" />
             </div>
             <div class="form-field">
-              <label for="reg-p2-regno">TEAMMATE REGISTER NO</label>
+              <label for="reg-p2-regno">TEAMMATE 1 REGISTER NO</label>
               <input id="reg-p2-regno" type="text" placeholder="e.g. U05IS25S002" />
+            </div>
+          </div>
+          <div id="bgmi-extra-fields" style="display:none; margin-top:0.65rem;">
+            <div class="form-row">
+              <div class="form-field">
+                <label for="reg-p3">PLAYER 3 NAME (BGMI)</label>
+                <input id="reg-p3" type="text" placeholder="Player 3 full name" />
+              </div>
+              <div class="form-field">
+                <label for="reg-p3-regno">PLAYER 3 REGISTER NO</label>
+                <input id="reg-p3-regno" type="text" placeholder="e.g. U05IS25S003" />
+              </div>
+            </div>
+            <div class="form-row" style="margin-top:0.65rem;">
+              <div class="form-field">
+                <label for="reg-p4">PLAYER 4 NAME (BGMI)</label>
+                <input id="reg-p4" type="text" placeholder="Player 4 full name" />
+              </div>
+              <div class="form-field">
+                <label for="reg-p4-regno">PLAYER 4 REGISTER NO</label>
+                <input id="reg-p4-regno" type="text" placeholder="e.g. U05IS25S004" />
+              </div>
             </div>
           </div>
         </div>
@@ -279,12 +301,15 @@ app.innerHTML = `
           <label>SELECT MISSIONS (CHECK ALL THAT APPLY)</label>
           <div class="missions-checklist">
             <div class="missions-phase-header">PHASE 1: LEONIDA EVENTS</div>
-            ${EVENTS.map(
-  (ev, idx) => `
-              <label class="mission-check-item">
-                <input type="checkbox" name="reg-missions" value="${ev.id}" ${idx === 0 ? 'checked' : ''} />
-                <span>${ev.name}</span>
-              </label>`
+            ${EVENTS.flatMap((ev, idx) =>
+  ev.id === 'gaming'
+    ? [
+        `<label class="mission-check-item"><input type="checkbox" name="reg-missions" value="gaming-bgmi" /><span>Gaming: BGMI (4 Players)</span></label>`,
+        `<label class="mission-check-item"><input type="checkbox" name="reg-missions" value="gaming-efootball" /><span>Gaming: E-Football (2 Players)</span></label>`,
+      ]
+    : [
+        `<label class="mission-check-item"><input type="checkbox" name="reg-missions" value="${ev.id}" ${idx === 0 ? 'checked' : ''} /><span>${ev.name}</span></label>`,
+      ]
 ).join('')}
           </div>
         </div>
@@ -420,8 +445,30 @@ const regModal = document.getElementById('register-modal')!;
 const endFooter = document.getElementById('end-footer')!;
 const hasTeammateCheck = document.getElementById('reg-has-teammate') as HTMLInputElement;
 const teammateFields = document.getElementById('teammate-fields')!;
+const teammateLabel = document.getElementById('teammate-label')!;
+const bgmiExtraFields = document.getElementById('bgmi-extra-fields')!;
 const regYearSelect = document.getElementById('reg-year') as HTMLSelectElement;
 const regNoInput = document.getElementById('reg-regno') as HTMLInputElement;
+
+const syncTeammateFields = () => {
+  const selected = new Set(
+    Array.from(document.querySelectorAll<HTMLInputElement>('input[name="reg-missions"]:checked')).map((el) => el.value)
+  );
+  const needsBgmi = selected.has('gaming-bgmi');
+  const needsDuo = selected.has('gaming-efootball') || selected.has('leonida-launchpad');
+  if (needsBgmi || needsDuo) {
+    hasTeammateCheck.checked = true;
+  }
+  teammateFields.style.display = hasTeammateCheck.checked ? 'grid' : 'none';
+  bgmiExtraFields.style.display = needsBgmi ? 'block' : 'none';
+  if (needsBgmi) {
+    teammateLabel.textContent = 'SQUAD TEAMMATES (3 TEAMMATES REQUIRED FOR BGMI • 4 PLAYERS)';
+  } else if (needsDuo) {
+    teammateLabel.textContent = 'TEAMMATE (REQUIRED FOR E-FOOTBALL / LAUNCHPAD)';
+  } else {
+    teammateLabel.textContent = 'ADD TEAMMATE (OPTIONAL)';
+  }
+};
 
 const visitedEvents = new Set<string>();
 const announcedEvents = new Set<string>();
@@ -500,9 +547,9 @@ const updateRegNoPlaceholder = () => {
 regYearSelect.addEventListener('change', updateRegNoPlaceholder);
 updateRegNoPlaceholder();
 
-hasTeammateCheck.addEventListener('change', () => {
-  teammateFields.style.display = hasTeammateCheck.checked ? 'grid' : 'none';
-});
+hasTeammateCheck.addEventListener('change', syncTeammateFields);
+document.querySelector('.missions-checklist')?.addEventListener('change', syncTeammateFields);
+syncTeammateFields();
 
 let currentStopIndex = 0;
 let activeConsoleStopId: string | null = null;
@@ -813,10 +860,12 @@ function renderEventConsole(stop: RoadStop) {
 
 function openRegisterModal(preselectEventId?: string) {
   if (preselectEventId) {
+    const targetVal = preselectEventId === 'gaming' ? 'gaming-bgmi' : preselectEventId;
     document.querySelectorAll<HTMLInputElement>('input[name="reg-missions"]').forEach((cb) => {
-      cb.checked = cb.value === preselectEventId;
+      cb.checked = cb.value === targetVal;
     });
   }
+  syncTeammateFields();
   document.documentElement.style.overflow = 'hidden';
   document.body.style.overflow = 'hidden';
   radio.setEngineMuted(true);
@@ -969,6 +1018,12 @@ regForm.addEventListener('submit', async (e) => {
   const p2RegNo = hasTeammateCheck.checked
     ? (document.getElementById('reg-p2-regno') as HTMLInputElement).value.trim().toUpperCase()
     : '';
+  const hasBgmi = selectedMissions.includes('gaming-bgmi');
+  const hasEfootball = selectedMissions.includes('gaming-efootball');
+  const p3 = hasBgmi ? (document.getElementById('reg-p3') as HTMLInputElement).value.trim() : '';
+  const p3RegNo = hasBgmi ? (document.getElementById('reg-p3-regno') as HTMLInputElement).value.trim().toUpperCase() : '';
+  const p4 = hasBgmi ? (document.getElementById('reg-p4') as HTMLInputElement).value.trim() : '';
+  const p4RegNo = hasBgmi ? (document.getElementById('reg-p4-regno') as HTMLInputElement).value.trim().toUpperCase() : '';
 
   const expectedPrefix = year === '3' ? 'U05IS24S0' : 'U05IS25S0';
   const regNoValid = new RegExp(`^${expectedPrefix}\\d{3}$`).test(regNo);
@@ -976,8 +1031,11 @@ regForm.addEventListener('submit', async (e) => {
   const teammateRegRegex = /^U05IS(24|25)S0\d{3}$/;
   const p2RegValid =
     !hasTeammateCheck.checked || (!p2 && !p2RegNo) || (!!p2 && teammateRegRegex.test(p2RegNo));
-  const launchpadNeedsTwo =
-    selectedMissions.includes('leonida-launchpad') && (!p2 || !teammateRegRegex.test(p2RegNo));
+  const duoNeedsTwo =
+    (selectedMissions.includes('leonida-launchpad') || hasEfootball || hasBgmi) &&
+    (!p2 || !teammateRegRegex.test(p2RegNo));
+  const bgmiNeedsFour =
+    hasBgmi && (!p3 || !teammateRegRegex.test(p3RegNo) || !p4 || !teammateRegRegex.test(p4RegNo));
 
   const missing: string[] = [];
   if (!p1) missing.push('Name');
@@ -986,8 +1044,9 @@ regForm.addEventListener('submit', async (e) => {
   if (!phone) missing.push('Phone No');
   else if (!phoneValid) missing.push('valid 10-digit Phone No');
   if (selectedMissions.length === 0) missing.push('at least one Event');
-  if (launchpadNeedsTwo) missing.push(`Teammate Name & Register No (U05IS24S0XXX / U05IS25S0XXX, required for Launchpad)`);
+  if (duoNeedsTwo) missing.push('Player 2 Name & Register No (U05IS24S0XXX / U05IS25S0XXX)');
   else if (!p2RegValid) missing.push('valid Teammate Name & Register No (U05IS24S0XXX / U05IS25S0XXX)');
+  if (bgmiNeedsFour) missing.push('Player 3 & Player 4 Name and Register No (required for BGMI)');
 
   if (missing.length > 0) {
     regStatus.classList.add('error');
@@ -1003,17 +1062,26 @@ regForm.addEventListener('submit', async (e) => {
 
   try {
     const baseCode = `TF26-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-    const rows = selectedMissions.map((eventId, idx) => ({
-      registration_code: selectedMissions.length > 1 ? `${baseCode}-${idx + 1}` : baseCode,
-      event_id: eventId,
-      participant_name: p1,
-      register_no: regNo,
-      year: parseInt(year, 10),
-      phone,
-      teammate_name: p2 || null,
-      teammate_reg_no: p2RegNo || null,
-      agreed_rules: true,
-    }));
+    const rows = selectedMissions.map((missionVal, idx) => {
+      const isBgmi = missionVal === 'gaming-bgmi';
+      const isEfb = missionVal === 'gaming-efootball';
+      const eventId = isBgmi || isEfb ? 'gaming' : missionVal;
+      const gameTag = isBgmi ? '-BGMI' : isEfb ? '-EFB' : '';
+      const code = selectedMissions.length > 1 ? `${baseCode}${gameTag}-${idx + 1}` : `${baseCode}${gameTag}`;
+      const teammateNames = isBgmi ? [p2, p3, p4].filter(Boolean).join(', ') : p2 || null;
+      const teammateRegs = isBgmi ? [p2RegNo, p3RegNo, p4RegNo].filter(Boolean).join(', ') : p2RegNo || null;
+      return {
+        registration_code: code,
+        event_id: eventId,
+        participant_name: p1,
+        register_no: regNo,
+        year: parseInt(year, 10),
+        phone,
+        teammate_name: teammateNames,
+        teammate_reg_no: teammateRegs,
+        agreed_rules: true,
+      };
+    });
 
     const { error } = await supabase.from('registrations').insert(rows);
 
@@ -1031,7 +1099,7 @@ regForm.addEventListener('submit', async (e) => {
     regStatus.classList.add('success');
     regStatus.textContent = `${REGISTER_TEXT.successPrefix} ${baseCode}`;
     regForm.reset();
-    teammateFields.style.display = 'grid';
+    syncTeammateFields();
     showMissionPassed(baseCode);
   } catch {
     regStatus.classList.add('error');
@@ -1069,16 +1137,20 @@ function refreshDynamicEventUI() {
     );
     checklist.innerHTML = `
       <div class="missions-phase-header">PHASE 1: LEONIDA EVENTS</div>
-      ${EVENTS.map(
-        (ev, idx) => `
-        <label class="mission-check-item">
-          <input type="checkbox" name="reg-missions" value="${ev.id}" ${
-            checked.size ? (checked.has(ev.id) ? 'checked' : '') : idx === 0 ? 'checked' : ''
-          } />
-          <span>${ev.name}</span>
-        </label>`
+      ${EVENTS.flatMap((ev, idx) =>
+        ev.id === 'gaming'
+          ? [
+              `<label class="mission-check-item"><input type="checkbox" name="reg-missions" value="gaming-bgmi" ${checked.has('gaming-bgmi') ? 'checked' : ''} /><span>Gaming: BGMI (4 Players)</span></label>`,
+              `<label class="mission-check-item"><input type="checkbox" name="reg-missions" value="gaming-efootball" ${checked.has('gaming-efootball') ? 'checked' : ''} /><span>Gaming: E-Football (2 Players)</span></label>`,
+            ]
+          : [
+              `<label class="mission-check-item"><input type="checkbox" name="reg-missions" value="${ev.id}" ${
+                checked.size ? (checked.has(ev.id) ? 'checked' : '') : idx === 0 ? 'checked' : ''
+              } /><span>${ev.name}</span></label>`,
+            ]
       ).join('')}
     `;
+    syncTeammateFields();
   }
 
   renderRadarBlips();
