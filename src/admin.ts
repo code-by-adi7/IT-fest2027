@@ -97,19 +97,49 @@ function render() {
       }
     });
     const tdAct = tr.insertCell();
+    tdAct.style.display = 'flex';
+    tdAct.style.gap = '0.4rem';
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.textContent = 'Edit';
     editBtn.style.padding = '0.28rem 0.65rem';
     editBtn.style.fontSize = '0.78rem';
     editBtn.addEventListener('click', () => openRegEdit(r));
-    tdAct.append(editBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn-danger';
+    delBtn.textContent = 'Delete';
+    delBtn.style.padding = '0.28rem 0.65rem';
+    delBtn.style.fontSize = '0.78rem';
+    delBtn.addEventListener('click', () => deleteRegistration(r));
+
+    tdAct.append(editBtn, delBtn);
   });
   $('count').textContent = `${list.length} registrations`;
 }
 
 let editingRegCode: string | null = null;
 const regEditCard = $('reg-edit-card');
+
+async function deleteRegistration(r: Row) {
+  const code = r.registration_code;
+  if (!code) return;
+  if (!confirm(`Delete participant "${r.participant_name ?? ''}" (${code})?`)) return;
+  status.textContent = `Deleting ${code}...`;
+  const { error } = await supabase.from('registrations').delete().eq('registration_code', code);
+  if (error) {
+    status.textContent = `Delete failed: ${error.message}`;
+    return;
+  }
+  rows = rows.filter((x) => x.registration_code !== code);
+  if (editingRegCode === code) {
+    editingRegCode = null;
+    regEditCard.hidden = true;
+  }
+  render();
+  status.textContent = `Deleted registration ${code}.`;
+}
 
 function openRegEdit(r: Row) {
   editingRegCode = r.registration_code;
