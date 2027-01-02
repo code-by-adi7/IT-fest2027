@@ -44,6 +44,12 @@ function updateStats() {
   $('stat-web').textContent = String(rows.filter((r) => r.event_id === 'web-designing').length);
   $('stat-launchpad').textContent = String(rows.filter((r) => r.event_id === 'leonida-launchpad').length);
   $('stat-ctf').textContent = String(rows.filter((r) => r.event_id === 'ctf').length);
+  $('stat-bgmi').textContent = String(
+    rows.filter((r) => r.event_id === 'gaming-bgmi' || (r.event_id === 'gaming' && (r.registration_code ?? '').includes('-BGMI'))).length
+  );
+  $('stat-efootball').textContent = String(
+    rows.filter((r) => r.event_id === 'gaming-efootball' || (r.event_id === 'gaming' && (r.registration_code ?? '').includes('-EFB'))).length
+  );
 }
 
 function render() {
@@ -141,6 +147,12 @@ async function deleteRegistration(r: Row) {
   status.textContent = `Deleted registration ${code}.`;
 }
 
+const edBgmiFields = $('ed-bgmi-fields');
+const syncEdBgmiFields = () => {
+  edBgmiFields.hidden = $<HTMLSelectElement>('ed-event').value !== 'gaming-bgmi';
+};
+$<HTMLSelectElement>('ed-event').addEventListener('change', syncEdBgmiFields);
+
 function openRegEdit(r: Row) {
   editingRegCode = r.registration_code;
   $('reg-edit-title').textContent = `Edit Registration: ${r.registration_code ?? ''}`;
@@ -148,9 +160,25 @@ function openRegEdit(r: Row) {
   $<HTMLInputElement>('ed-regno').value = r.register_no ?? '';
   $<HTMLInputElement>('ed-phone').value = r.phone ?? '';
   $<HTMLSelectElement>('ed-year').value = r.year ?? '1st Year';
-  $<HTMLSelectElement>('ed-event').value = r.event_id ?? 'web-designing';
-  $<HTMLInputElement>('ed-p2-name').value = r.teammate_name ?? '';
-  $<HTMLInputElement>('ed-p2-regno').value = r.teammate_reg_no ?? '';
+  const code = r.registration_code ?? '';
+  const edEventVal =
+    r.event_id === 'gaming' && code.includes('-BGMI')
+      ? 'gaming-bgmi'
+      : r.event_id === 'gaming' && code.includes('-EFB')
+        ? 'gaming-efootball'
+        : r.event_id ?? 'web-designing';
+  $<HTMLSelectElement>('ed-event').value = edEventVal;
+
+  const names = (r.teammate_name ?? '').split(',').map((s) => s.trim());
+  const regs = (r.teammate_reg_no ?? '').split(',').map((s) => s.trim());
+  $<HTMLInputElement>('ed-p2-name').value = names[0] ?? '';
+  $<HTMLInputElement>('ed-p2-regno').value = regs[0] ?? '';
+  $<HTMLInputElement>('ed-p3-name').value = names[1] ?? '';
+  $<HTMLInputElement>('ed-p3-regno').value = regs[1] ?? '';
+  $<HTMLInputElement>('ed-p4-name').value = names[2] ?? '';
+  $<HTMLInputElement>('ed-p4-regno').value = regs[2] ?? '';
+  syncEdBgmiFields();
+
   regEditCard.hidden = false;
   regEditCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -162,14 +190,24 @@ $('reg-edit-cancel').addEventListener('click', () => {
 
 $('reg-edit-save').addEventListener('click', async () => {
   if (!editingRegCode) return;
+  const selEvent = $<HTMLSelectElement>('ed-event').value;
+  const isBgmi = selEvent === 'gaming-bgmi';
+  const isEfb = selEvent === 'gaming-efootball';
+  const p2Name = $<HTMLInputElement>('ed-p2-name').value.trim();
+  const p2Reg = $<HTMLInputElement>('ed-p2-regno').value.trim().toUpperCase();
+  const p3Name = $<HTMLInputElement>('ed-p3-name').value.trim();
+  const p3Reg = $<HTMLInputElement>('ed-p3-regno').value.trim().toUpperCase();
+  const p4Name = $<HTMLInputElement>('ed-p4-name').value.trim();
+  const p4Reg = $<HTMLInputElement>('ed-p4-regno').value.trim().toUpperCase();
+
   const patch = {
     participant_name: $<HTMLInputElement>('ed-name').value.trim(),
     register_no: $<HTMLInputElement>('ed-regno').value.trim().toUpperCase(),
     phone: $<HTMLInputElement>('ed-phone').value.trim(),
     year: $<HTMLSelectElement>('ed-year').value,
-    event_id: $<HTMLSelectElement>('ed-event').value,
-    teammate_name: $<HTMLInputElement>('ed-p2-name').value.trim() || null,
-    teammate_reg_no: $<HTMLInputElement>('ed-p2-regno').value.trim().toUpperCase() || null,
+    event_id: isBgmi || isEfb ? 'gaming' : selEvent,
+    teammate_name: isBgmi ? [p2Name, p3Name, p4Name].filter(Boolean).join(', ') || null : p2Name || null,
+    teammate_reg_no: isBgmi ? [p2Reg, p3Reg, p4Reg].filter(Boolean).join(', ') || null : p2Reg || null,
   };
   status.textContent = `Updating ${editingRegCode}...`;
   const { error } = await supabase

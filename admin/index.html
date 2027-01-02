@@ -443,6 +443,14 @@
             <div class="stat-label">CTF</div>
             <div class="stat-val" id="stat-ctf">0</div>
           </div>
+          <div class="stat-card stat-card--web">
+            <div class="stat-label">BGMI</div>
+            <div class="stat-val" id="stat-bgmi">0</div>
+          </div>
+          <div class="stat-card stat-card--launchpad">
+            <div class="stat-label">E-Football</div>
+            <div class="stat-val" id="stat-efootball">0</div>
+          </div>
         </div>
 
         <div class="toolbar">
@@ -503,6 +511,8 @@
                 <option value="leonida-launchpad">Launchpad</option>
                 <option value="ctf">CTF</option>
                 <option value="gaming">Gaming</option>
+                <option value="gaming-bgmi">Gaming: BGMI (4 Players)</option>
+                <option value="gaming-efootball">Gaming: E-Football (2 Players)</option>
                 <option value="techwalk">Techwalk</option>
                 <option value="surprise-event">Surprise Event</option>
                 <option value="it-manager">IT Manager</option>
@@ -511,12 +521,30 @@
               </select>
             </div>
             <div class="field">
-              <label for="ed-p2-name">Teammate Name(s)</label>
+              <label for="ed-p2-name">Player 2 Name</label>
               <input id="ed-p2-name" type="text" />
             </div>
             <div class="field">
-              <label for="ed-p2-regno">Teammate Register No(s)</label>
+              <label for="ed-p2-regno">Player 2 Register No</label>
               <input id="ed-p2-regno" type="text" />
+            </div>
+          </div>
+          <div id="ed-bgmi-fields" class="form-grid" style="margin-top:0.75rem;" hidden>
+            <div class="field">
+              <label for="ed-p3-name">Player 3 Name (BGMI)</label>
+              <input id="ed-p3-name" type="text" />
+            </div>
+            <div class="field">
+              <label for="ed-p3-regno">Player 3 Register No (BGMI)</label>
+              <input id="ed-p3-regno" type="text" />
+            </div>
+            <div class="field">
+              <label for="ed-p4-name">Player 4 Name (BGMI)</label>
+              <input id="ed-p4-name" type="text" />
+            </div>
+            <div class="field">
+              <label for="ed-p4-regno">Player 4 Register No (BGMI)</label>
+              <input id="ed-p4-regno" type="text" />
             </div>
           </div>
         </div>
