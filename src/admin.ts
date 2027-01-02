@@ -25,7 +25,15 @@ let rows: Row[] = [];
 const visible = () => {
   const q = search.value.trim().toLowerCase();
   return rows.filter((r) => {
-    if (filter.value && r.event_id !== filter.value) return false;
+    if (filter.value === 'gaming-bgmi') {
+      const isBgmi = r.event_id === 'gaming-bgmi' || (r.event_id === 'gaming' && (r.registration_code ?? '').includes('-BGMI'));
+      if (!isBgmi) return false;
+    } else if (filter.value === 'gaming-efootball') {
+      const isEfb = r.event_id === 'gaming-efootball' || (r.event_id === 'gaming' && (r.registration_code ?? '').includes('-EFB'));
+      if (!isEfb) return false;
+    } else if (filter.value && r.event_id !== filter.value) {
+      return false;
+    }
     if (!q) return true;
     return COLUMNS.some((c) => (r[c] ?? '').toLowerCase().includes(q));
   });
@@ -73,7 +81,13 @@ function render() {
               ? 'badge--launchpad'
               : 'badge--ctf';
         badge.className = `badge ${kind}`;
-        badge.textContent = val;
+        const code = r.registration_code ?? '';
+        badge.textContent =
+          val === 'gaming' && code.includes('-BGMI')
+            ? 'gaming (BGMI)'
+            : val === 'gaming' && code.includes('-EFB')
+              ? 'gaming (E-Football)'
+              : val;
         td.append(badge);
       } else if (c === 'created_at' && val) {
         const dt = new Date(val);
